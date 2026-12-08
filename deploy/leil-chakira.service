@@ -1,0 +1,26 @@
+[Unit]
+Description=Leil Chakira - murder mystery game server
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+# עדכנו את המשתמש ואת הנתיב אם התקנתם במקום אחר
+User=pi
+WorkingDirectory=/home/pi/leil-chakira
+ExecStart=/usr/bin/env node server/index.js
+Environment=NODE_ENV=production
+Environment=PORT=8080
+# התיק שנטען כשאין משחק שמור. אפשר להחליף תיק גם מעמוד /admin
+Environment=CASE=demo
+Restart=on-failure
+RestartSec=2
+# הקשחה בסיסית: השירות כותב רק לתיקיית data
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths=/home/pi/leil-chakira/data
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

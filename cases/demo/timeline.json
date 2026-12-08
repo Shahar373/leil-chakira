@@ -1,0 +1,10 @@
+[
+  { "id": "tl1", "day": 0, "time": "22:05", "text": "העוגה נכנסת למקרר" },
+  { "id": "tl2", "day": 0, "time": "23:45", "text": "האוטו של יוסי לא בחניה", "suspect": "s1", "requires": { "all": ["pin:ev_car"] } },
+  { "id": "tl3", "day": 1, "time": "00:30", "text": "יוסי חוזר מהשווארמה. העוגה במקרר", "suspect": "s1", "requires": { "all": ["ver:s1v2"] } },
+  { "id": "tl4", "day": 1, "time": "01:00", "text": "דנה מצלמת את העוגה. שלמה", "suspect": "s2", "requires": { "all": ["pin:ev_story"] } },
+  { "id": "tl5", "day": 1, "time": "02:12", "text": "מישהו יוצא מהבית עם משהו גדול", "requires": { "all": ["pin:ev_door"] } },
+  { "id": "tl6", "day": 1, "time": "02:15", "text": "תא מטען נטרק ברחוב", "requires": { "all": ["pin:ev_neighbor"] } },
+  { "id": "tl7", "day": 1, "time": "02:20", "text": "מוטי כותב בקבוצה ומוחק", "suspect": "s3", "requires": { "all": ["pin:ev_box"] } },
+  { "id": "tl8", "day": 2, "time": "07:00", "text": "סבתא מגלה: העוגה נעלמה" }
+]

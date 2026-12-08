@@ -1,0 +1,22 @@
+{
+  "culprit": "s3",
+  "motive": "m2",
+  "method": "h2",
+  "proof": {
+    "culprit": ["ev_door", "ev_story"],
+    "motive": ["ev_flyer", "ev_recipe"],
+    "method": ["ev_crumbs"]
+  },
+  "crime": { "day": 1, "time": "02:12", "place": "kitchen" },
+  "truth": [
+    { "suspect": "s1", "day": 0, "from": "22:30", "to": "23:40", "place": "bedroom" },
+    { "suspect": "s1", "day": 0, "from": "23:40", "to": "23:59", "place": "shawarma" },
+    { "suspect": "s1", "day": 1, "from": "00:00", "to": "00:30", "place": "shawarma" },
+    { "suspect": "s1", "day": 1, "from": "00:35", "to": "07:00", "place": "bedroom" },
+    { "suspect": "s2", "day": 1, "from": "00:55", "to": "01:05", "place": "kitchen" },
+    { "suspect": "s2", "day": 1, "from": "01:05", "to": "07:00", "place": "dana_room" },
+    { "suspect": "s3", "day": 0, "from": "23:00", "to": "23:59", "place": "living" },
+    { "suspect": "s3", "day": 1, "from": "02:05", "to": "02:12", "place": "kitchen" },
+    { "suspect": "s3", "day": 1, "from": "02:12", "to": "02:20", "place": "parking" }
+  ]
+}

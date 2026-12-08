@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ליל חקירה · ניהול</title>
+<link rel="stylesheet" href="/shared/base.css">
+<style>
+  body { background:#14181f; color:#e8eaf0; }
+  .admin { max-width: 520px; margin: 0 auto; padding: 24px 16px 60px; display:flex; flex-direction:column; gap:14px; }
+  .admin h1 { margin:0; font-size:26px; }
+  .admin .card { background:#1e2530; border:1px solid #2c3544; }
+  .admin select { width:100%; font:inherit; padding:12px; border-radius:10px; background:#14181f; color:inherit; border:1px solid #3a4558; }
+  .kv { display:grid; grid-template-columns:auto 1fr; gap:6px 16px; margin:0; }
+  .kv dt { opacity:.6 } .kv dd { margin:0; font-weight:600 }
+  .warn { color:#ffb4a8; font-size:14px; margin:0; }
+</style>
+</head>
+<body>
+<div id="root" class="admin"></div>
+<script type="module">
+import { connect, esc, fmtClock, toast } from '/shared/util.js';
+const root = document.getElementById('root');
+let view = null, pick = null, confirmReset = false;
+const PH = { lobby: 'לובי', play: 'במשחק', ended: 'הסתיים' };
+const net = connect('admin', (m) => {
+  if (m.t === 'state') { view = m.view; pick ??= view.caseId; render(); }
+  else if (m.t === 'error') toast(m.text, 'err');
+}, (on) => document.body.classList.toggle('offline', !on));
+function render() {
+  const p = view.present;
+  root.innerHTML = `
+    <h1>🔧 ניהול משחק</h1>
+    <div class="card"><dl class="kv">
+      <dt>תיק</dt><dd>${esc(view.title)}</dd>
+      <dt>מצב</dt><dd>${PH[view.phase]}${view.phase === 'play' ? ` · מערכה ${view.act}/${view.acts}` : ''}${view.paused ? ' · בהשהיה' : ''}</dd>
+      <dt>שעון</dt><dd>${fmtClock(view.clock)}</dd>
+      <dt>מחוברים</dt><dd>📺 ${p.tv ? '✓' : '✗'} · 📱 ${p.victim ? '✓' : '✗'} · 🗂️ ${p.police ? '✓' : '✗'}</dd>
+    </dl></div>
+    <div class="card">
+      <h3>במהלך משחק</h3>
+      <div class="row">
+        <button class="btn" data-a="pause" ${view.phase === 'play' ? '' : 'disabled'}>${view.paused ? '▶ המשך' : '⏸ השהה'}</button>
+        <button class="btn" data-a="undo" ${view.undoCount ? '' : 'disabled'}>↩ בטל פעולה אחרונה (${view.undoCount})</button>
+      </div>
+      <p class="hint-text">ביטול מחזיר את המשחק צעד אחד אחורה (סימון, שאלה, הטחה, רמז, מעבר מערכה או האשמה), בלי להציג מה בוטל.</p>
+    </div>
+    <div class="card">
+      <h3>משחק חדש</h3>
+      <select id="case">${view.cases.map((c) => `<option value="${esc(c.id)}" ${c.id === pick ? 'selected' : ''}>${esc(c.title)}</option>`).join('')}</select>
+      ${confirmReset
+        ? `<p class="warn">זה מוחק את כל ההתקדמות במשחק הנוכחי. בטוח?</p><div class="row"><button class="btn danger" data-a="reset">כן, התחל מחדש</button><button class="btn ghost" data-a="cancel">ביטול</button></div>`
+        : `<button class="btn primary" data-a="ask-reset">התחל משחק חדש בתיק הזה</button>`}
+    </div>
+    <a class="entry-admin" href="/">חזרה למסך הכניסה</a>`;
+  root.querySelector('#case').onchange = (e) => (pick = e.target.value);
+}
+root.addEventListener('click', (e) => {
+  const a = e.target.closest('[data-a]')?.dataset.a;
+  if (!a) return;
+  if (a === 'pause') net.act({ a: 'pause', on: !view.paused });
+  else if (a === 'undo') net.act({ a: 'undo' });
+  else if (a === 'ask-reset') { confirmReset = true; render(); }
+  else if (a === 'cancel') { confirmReset = false; render(); }
+  else if (a === 'reset') { confirmReset = false; net.act({ a: 'reset', caseId: pick }); toast('משחק חדש התחיל'); }
+});
+</script>
+</body>
+</html>

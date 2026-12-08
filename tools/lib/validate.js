@@ -1,0 +1,291 @@
+// ולידטור סכמה לקובצי תיק. הודעות השגיאה מכילות נתיבים ומזהים בלבד, אף פעם לא תוכן.
+import fs from 'node:fs';
+import path from 'node:path';
+import { CASE_FILES } from '../../server/caseLoader.js';
+
+const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
+const FLAG = /^(pin|asked|ver|event|open|act|react|broke):.+$/;
+
+export function validateCaseDir(dir) {
+  const errors = [];
+  const c = {};
+  for (const [key, file] of Object.entries(CASE_FILES)) {
+    const p = path.join(dir, file);
+    if (!fs.existsSync(p)) {
+      errors.push(`${file}: קובץ חסר`);
+      continue;
+    }
+    try {
+      c[key] = JSON.parse(fs.readFileSync(p, 'utf8'));
+    } catch {
+      errors.push(`${file}: JSON לא תקין`);
+    }
+  }
+  if (errors.length) return { errors, stats: {} };
+  return validateCase(c);
+}
+
+export function validateCase(c) {
+  const errors = [];
+  const err = (where, msg) => errors.push(`${where}: ${msg}`);
+  const isStr = (v) => typeof v === 'string' && v.length > 0;
+  const isArr = Array.isArray;
+  const need = (obj, where, fields) => {
+    for (const f of fields) if (!isStr(obj?.[f])) err(where, `שדה חובה חסר "${f}"`);
+  };
+
+  // ---- מזהים ייחודיים גלובלית ----
+  const ids = new Set();
+  const claim = (id, where) => {
+    if (!isStr(id)) return err(where, 'מזהה חסר');
+    if (!/^[A-Za-z0-9_-]+$/.test(id)) err(where, `מזהה לא חוקי "${id}"`);
+    if (ids.has(id)) err(where, `מזהה כפול "${id}"`);
+    ids.add(id);
+  };
+
+  // ---- case.json ----
+  const m = c.meta;
+  need(m, 'case.json', ['id', 'title']);
+  if (!isArr(m.acts) || m.acts.length < 1) err('case.json', 'נדרשת לפחות מערכה אחת');
+  (m.acts || []).forEach((a, i) => need(a, `case.json acts[${i}]`, ['title']));
+  const nActs = (m.acts || []).length;
+  const acc = m.accusation || {};
+  for (const k of ['motives', 'methods']) {
+    if (!isArr(acc[k]) || acc[k].length < 2) err('case.json', `accusation.${k}: נדרשות לפחות 2 אפשרויות`);
+    (acc[k] || []).forEach((o, i) => {
+      need(o, `case.json accusation.${k}[${i}]`, ['id', 'text']);
+      claim(o.id, `case.json accusation.${k}[${i}]`);
+    });
+  }
+
+  // ---- חשודים ----
+  if (!isArr(c.suspects) || c.suspects.length < 2) err('suspects.json', 'נדרשים לפחות 2 חשודים');
+  const suspectIds = new Set();
+  (c.suspects || []).forEach((s, i) => {
+    need(s, `suspects.json [${i}]`, ['id', 'name']);
+    claim(s.id, `suspects.json [${i}]`);
+    suspectIds.add(s.id);
+  });
+
+  // ---- ראיות ----
+  const evIds = new Set();
+  const evUse = {};
+  (c.evidence || []).forEach((e, i) => {
+    need(e, `evidence.json [${i}]`, ['id', 'title', 'short']);
+    claim(e.id, `evidence.json [${i}]`);
+    evIds.add(e.id);
+    evUse[e.id] = 0;
+  });
+  const useEv = (id, where) => {
+    if (id === undefined) return;
+    if (!evIds.has(id)) return err(where, `ראיה לא מוכרת "${id}"`);
+    evUse[id] += 1;
+  };
+
+  // ---- תנאי פתיחה ----
+  const reqs = []; // נבדקים בסוף, אחרי שכל המזהים ידועים
+  const checkReq = (req, where) => {
+    if (req === undefined) return;
+    if (typeof req !== 'object' || req === null) return err(where, 'requires חייב להיות אובייקט');
+    for (const k of Object.keys(req)) if (!['act', 'all', 'any'].includes(k)) err(where, `requires: מפתח לא מוכר "${k}"`);
+    if (req.act !== undefined && !(Number.isInteger(req.act) && req.act >= 1 && req.act <= nActs))
+      err(where, 'requires.act מחוץ לטווח');
+    for (const k of ['all', 'any']) {
+      if (req[k] === undefined) continue;
+      if (!isArr(req[k])) err(where, `requires.${k} חייב להיות מערך`);
+      else for (const f of req[k]) reqs.push([f, where]);
+    }
+  };
+
+  const checkItem = (it, where, { time = false } = {}) => {
+    claim(it.id, where);
+    checkReq(it.requires, where);
+    useEv(it.evidence, where);
+    if (time && !TIME.test(it.time || '')) err(where, 'time חייב להיות HH:MM');
+    if (it.day !== undefined && !(Number.isInteger(it.day) && it.day >= 0)) err(where, 'day חייב להיות מספר שלם');
+    if (it.deleted) {
+      if (it.recover) checkReq(it.recover.requires, where + ' recover');
+      if (it.evidence && !it.recover) err(where, 'פריט מחוק עם ראיה חייב recover');
+    }
+  };
+
+  // ---- טלפון הקורבן ----
+  const V = c.victim;
+  need(V, 'victim-phone.json', ['owner']);
+  const contacts = V.contacts || {};
+  (V.chats || []).forEach((ch, i) => {
+    const w = `victim-phone.json chats[${i}]`;
+    need(ch, w, ['id', 'name']);
+    claim(ch.id, w);
+    checkReq(ch.requires, w);
+    if (!isArr(ch.messages) || !ch.messages.length) err(w, 'צ׳אט בלי הודעות');
+    (ch.messages || []).forEach((msg, j) => {
+      const mw = `${w} messages[${j}]`;
+      checkItem(msg, mw, { time: true });
+      if (msg.from !== 'me' && !contacts[msg.from]) err(mw, `שולח לא מוכר "${msg.from}"`);
+      const kind = msg.kind || 'text';
+      if (!['text', 'voice', 'image', 'system'].includes(kind)) err(mw, `kind לא מוכר "${kind}"`);
+      if (kind === 'voice' && !isStr(msg.transcript)) err(mw, 'הודעה קולית בלי transcript');
+      if (kind === 'image' && !msg.image) err(mw, 'הודעת תמונה בלי image');
+      if (kind === 'text' && !msg.deleted && !isStr(msg.text)) err(mw, 'הודעה בלי text');
+      if (msg.deleted && msg.recover && !isStr(msg.recover.text) && !isStr(msg.text) && kind === 'text')
+        err(mw, 'recover בלי text');
+    });
+  });
+  (V.gallery || []).forEach((g, i) => {
+    const w = `victim-phone.json gallery[${i}]`;
+    need(g, w, ['id', 'title']);
+    checkItem(g, w, { time: true });
+    if (!g.svg && !g.emoji) err(w, 'נדרש svg או emoji');
+  });
+  (V.notes || []).forEach((n, i) => {
+    const w = `victim-phone.json notes[${i}]`;
+    need(n, w, ['id', 'title', 'body']);
+    checkItem(n, w);
+  });
+
+  // ---- תיק המשטרה ----
+  (c.police.documents || []).forEach((d, i) => {
+    const w = `police-file.json documents[${i}]`;
+    need(d, w, ['id', 'title', 'body']);
+    checkItem(d, w);
+  });
+
+  // ---- חקירות ----
+  const I = c.interrogations;
+  if (!isArr(I.budget) || I.budget.length !== nActs) err('interrogations.json', 'budget חייב להכיל ערך לכל מערכה');
+  const verIds = new Set();
+  const stats = { versions: 0, lies: 0, questions: 0 };
+  for (const sid of suspectIds) if (!I.suspects?.[sid]) err('interrogations.json', `אין חקירה לחשוד "${sid}"`);
+  for (const [sid, sus] of Object.entries(I.suspects || {})) {
+    const w = `interrogations.json ${sid}`;
+    if (!suspectIds.has(sid)) err(w, 'חשוד לא מוכר');
+    if (!isArr(sus.deflect) || !sus.deflect.length) err(w, 'נדרש deflect (תגובות להטחה שגויה)');
+    if (!isArr(sus.versions) || !sus.versions.length) err(w, 'נדרשת לפחות גרסה אחת');
+    for (const v of sus.versions || []) verIds.add(v.id);
+    const checkQ = (q, qw) => {
+      need(q, qw, ['id', 'text', 'answer']);
+      checkItem(q, qw);
+      stats.questions += 1;
+    };
+    (sus.questions || []).forEach((q, i) => checkQ(q, `${w} questions[${i}]`));
+    (sus.reactions || []).forEach((r, i) => {
+      if (!evIds.has(r.evidence)) err(`${w} reactions[${i}]`, `ראיה לא מוכרת "${r.evidence}"`);
+      if (!isStr(r.text)) err(`${w} reactions[${i}]`, 'text חסר');
+    });
+    (sus.versions || []).forEach((v, i) => {
+      const vw = `${w} versions[${i}]`;
+      need(v, vw, ['id', 'statement']);
+      claim(v.id, vw);
+      useEv(v.evidence, vw);
+      stats.versions += 1;
+      if (typeof v.lie !== 'boolean') err(vw, 'lie חייב להיות true/false');
+      if (v.lie) stats.lies += 1;
+      (v.questions || []).forEach((q, j) => checkQ(q, `${vw} questions[${j}]`));
+      (v.breaks || []).forEach((b, j) => {
+        const bw = `${vw} breaks[${j}]`;
+        if (!evIds.has(b.evidence)) err(bw, `ראיה לא מוכרת "${b.evidence}"`);
+        if (!isStr(b.reaction)) err(bw, 'reaction חסר');
+        const ti = (sus.versions || []).findIndex((x) => x.id === b.to);
+        if (ti < 0) err(bw, `גרסת יעד לא מוכרת "${b.to}"`);
+        else if (ti <= i) err(bw, 'גרסת היעד חייבת להופיע אחרי הגרסה הנוכחית');
+      });
+    });
+  }
+
+  // ---- אירועים ----
+  const eventIds = new Set();
+  (c.events || []).forEach((e, i) => {
+    const w = `events.json [${i}]`;
+    claim(e.id, w);
+    eventIds.add(e.id);
+    checkReq(e.requires, w);
+    if (!['victim', 'police', 'both'].includes(e.to)) err(w, 'to חייב להיות victim/police/both');
+    if (!e.when || (e.when.act === undefined && !isStr(e.when.flag))) err(w, 'when חייב act או flag');
+    if (e.when?.act !== undefined && !(e.when.act >= 1 && e.when.act <= nActs)) err(w, 'when.act מחוץ לטווח');
+    if (e.when?.flag) reqs.push([e.when.flag, w]);
+    if (e.when?.after !== undefined && !(typeof e.when.after === 'number' && e.when.after >= 0)) err(w, 'when.after לא תקין');
+    if (e.open && !['chat', 'gallery', 'note', 'doc', 'suspect'].includes(e.open.app)) err(w, 'open.app לא מוכר');
+    if (e.open && e.open.app !== 'suspect') reqs.push([`open:${e.open.id}`, w + ' open']);
+  });
+
+  // ---- רמזים ----
+  (c.hints || []).forEach((h, i) => {
+    const w = `hints.json [${i}]`;
+    claim(h.id, w);
+    checkReq(h.requires, w);
+    checkReq(h.done, w + ' done');
+    if (!h.done) err(w, 'done חסר');
+    if (!isArr(h.levels) || h.levels.length < 2 || !h.levels.every(isStr)) err(w, 'נדרשות לפחות 2 רמות רמז');
+  });
+
+  // ---- ציר זמן ----
+  (c.timeline || []).forEach((t, i) => {
+    const w = `timeline.json [${i}]`;
+    need(t, w, ['id', 'text']);
+    checkItem(t, w, { time: true });
+    if (t.suspect && !suspectIds.has(t.suspect)) err(w, 'חשוד לא מוכר');
+  });
+
+  // ---- פתרון ----
+  const S = c.solution;
+  if (!suspectIds.has(S.culprit)) err('solution.json', 'culprit לא מוכר');
+  if (!(acc.motives || []).some((x) => x.id === S.motive)) err('solution.json', 'motive לא מוכר');
+  if (!(acc.methods || []).some((x) => x.id === S.method)) err('solution.json', 'method לא מוכר');
+  for (const k of ['culprit', 'motive', 'method']) {
+    const list = S.proof?.[k];
+    if (!isArr(list) || !list.length) err('solution.json', `proof.${k}: נדרשת לפחות ראיה אחת`);
+    for (const e of list || []) if (!evIds.has(e)) err('solution.json', `proof.${k}: ראיה לא מוכרת "${e}"`);
+  }
+  (S.truth || []).forEach((t, i) => {
+    const w = `solution.json truth[${i}]`;
+    if (!suspectIds.has(t.suspect)) err(w, 'חשוד לא מוכר');
+    if (!TIME.test(t.from || '') || !TIME.test(t.to || '')) err(w, 'from/to חייבים להיות HH:MM');
+    if (!isStr(t.place)) err(w, 'place חסר');
+  });
+  if (S.crime && (!TIME.test(S.crime.time || '') || !isStr(S.crime.place))) err('solution.json', 'crime לא תקין');
+
+  // ---- אפילוג ----
+  const E = c.epilogue;
+  if (!isArr(E.endings) || !E.endings.length) err('epilogue.json', 'endings חסר');
+  (E.endings || []).forEach((e, i) => need(e, `epilogue.json endings[${i}]`, ['id', 'title', 'text']));
+  if (!isStr(E.reveal)) err('epilogue.json', 'reveal חסר');
+  for (const sid of suspectIds)
+    if (!(E.secrets || []).some((x) => x.suspect === sid)) err('epilogue.json', `אין סיכום לחשוד "${sid}"`);
+
+  // ---- ראיות: בדיוק מקור אחד ----
+  for (const [id, n] of Object.entries(evUse)) {
+    if (n === 0) err('evidence.json', `לראיה "${id}" אין מקור`);
+    if (n > 1) err('evidence.json', `לראיה "${id}" יותר ממקור אחד`);
+  }
+
+  // ---- דגלים בתנאים ----
+  for (const [f, where] of reqs) {
+    if (!isStr(f) || !FLAG.test(f)) {
+      err(where, `דגל לא חוקי "${f}"`);
+      continue;
+    }
+    const [kind, ...rest] = f.split(':');
+    const arg = rest.join(':');
+    const ok =
+      kind === 'pin' ? evIds.has(arg)
+      : kind === 'ver' || kind === 'broke' ? verIds.has(arg)
+      : kind === 'event' ? eventIds.has(arg)
+      : kind === 'act' ? Number(arg) >= 1 && Number(arg) <= nActs
+      : kind === 'react' ? suspectIds.has(rest[0]) && evIds.has(rest[1])
+      : ids.has(arg); // asked / open
+    if (!ok) err(where, `דגל מפנה למזהה לא קיים "${f}"`);
+  }
+
+  stats.suspects = suspectIds.size;
+  stats.evidence = evIds.size;
+  stats.chats = (V.chats || []).length;
+  stats.messages = (V.chats || []).reduce((n, ch) => n + (ch.messages || []).length, 0);
+  stats.gallery = (V.gallery || []).length;
+  stats.notes = (V.notes || []).length;
+  stats.documents = (c.police.documents || []).length;
+  stats.events = (c.events || []).length;
+  stats.hints = (c.hints || []).length;
+  stats.timeline = (c.timeline || []).length;
+  return { errors, stats, case: c };
+}

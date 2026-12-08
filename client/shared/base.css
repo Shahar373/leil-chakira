@@ -1,0 +1,113 @@
+/* בסיס משותף: טיפוגרפיה, כפתורים, כרטיסים, מטה החקירה, התראות */
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body { height: 100%; margin: 0; }
+body {
+  font-family: "Rubik", "Heebo", "Assistant", "Noto Sans Hebrew", "Arial Hebrew", system-ui, -apple-system, "Segoe UI", Arial, sans-serif;
+  font-size: 16px; line-height: 1.45; background: #14181f; color: #1c1f26;
+  overscroll-behavior: none; -webkit-text-size-adjust: 100%;
+}
+button { font: inherit; color: inherit; cursor: pointer; border: 0; background: none; padding: 0; text-align: inherit; }
+button:disabled { opacity: .45; cursor: default; }
+h1, h2, h3, h4, p { margin: 0; }
+small { font-size: .8em; opacity: .7; }
+#root { height: 100%; }
+[data-scroll] { overflow-y: auto; -webkit-overflow-scrolling: touch; }
+
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 46px; padding: 10px 18px; border-radius: 12px;
+  background: #e6e9ef; color: #1c1f26; font-weight: 600; text-align: center; }
+.btn.primary { background: #2563eb; color: #fff; }
+.btn.danger { background: #c0392b; color: #fff; }
+.btn.ghost { background: transparent; border: 1px solid currentColor; opacity: .75; }
+.btn.small { min-height: 36px; padding: 6px 12px; font-size: 14px; }
+.btn.big { min-height: 58px; font-size: 20px; padding: 14px 28px; }
+.row { display: flex; gap: 8px; flex-wrap: wrap; }
+.row > * { flex: 1; }
+.center { display: flex; justify-content: center; padding: 14px 0; }
+.card { background: #fff; border-radius: 14px; padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; }
+.card h3 { font-size: 17px; }
+.hint-text { font-size: 14px; opacity: .65; }
+.empty { text-align: center; opacity: .6; padding: 36px 20px; }
+.badge { position: absolute; top: -6px; inset-inline-end: -6px; min-width: 20px; height: 20px; padding: 0 5px; border-radius: 10px; background: #e11d48; color: #fff;
+  font-size: 12px; font-style: normal; font-weight: 700; display: flex; align-items: center; justify-content: center; }
+.dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: #2563eb; }
+.chip { display: inline-flex; align-items: center; gap: 4px; padding: 3px 10px; border-radius: 999px; font-size: 13px; color: #fff; font-weight: 600; white-space: nowrap; }
+.chip.pick { background: transparent; color: inherit; border: 2px solid var(--c); padding: 6px 12px; font-size: 15px; }
+.chip.pick.sel { background: var(--c); color: #fff; }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.mark { display: inline-flex; width: 1.5em; height: 1.5em; border-radius: 50%; align-items: center; justify-content: center; color: #fff; font-weight: 700; margin-inline-end: 8px; }
+.mark.ok { background: #16a34a; } .mark.no { background: #c0392b; }
+
+/* כפתור סימון ראיה */
+.pin { display: inline-flex; align-items: center; gap: 4px; padding: 6px 12px; border-radius: 999px; background: #fff3c4; color: #7a5b00; border: 1px solid #e6c65a; font-size: 14px; font-weight: 600; }
+.pin.done { background: #e7f6ea; color: #1f7a36; border-color: #a9dcb5; }
+
+/* מסך כניסה */
+.entry { min-height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; padding: 24px; color: #e8eaf0; text-align: center; }
+.entry-logo { font-size: 64px; }
+.entry h1 { font-size: 38px; }
+.entry-roles { display: flex; flex-direction: column; gap: 10px; width: 100%; max-width: 380px; }
+.entry-role { display: grid; grid-template-columns: 52px 1fr; grid-template-rows: auto auto; column-gap: 12px; align-items: center; padding: 14px; border-radius: 16px; background: #1e2530; border: 2px solid #2c3544; }
+.entry-role span { grid-row: 1 / 3; font-size: 36px; }
+.entry-role.sel { border-color: #3b82f6; background: #1b2a47; }
+.entry-admin { color: #8892a6; font-size: 14px; margin-top: 10px; }
+
+/* לובי וסיום (טלפונים) */
+.lobby, .ending { height: 100%; padding: 28px 20px calc(28px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 14px; color: #e8eaf0; background: #14181f; }
+.lobby { align-items: center; text-align: center; justify-content: center; }
+.lobby h1 { font-size: 34px; }
+.lobby-badge { padding: 6px 14px; border-radius: 999px; background: #1e2530; border: 1px solid #2c3544; }
+.lobby-sub { opacity: .7; } .lobby-intro { max-width: 420px; font-size: 18px; }
+.ready-row { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
+.ready { padding: 5px 12px; border-radius: 999px; background: rgba(127,127,127,.18); font-size: 14px; }
+.ready.on { background: #16a34a; color: #fff; }
+.ending h1 { font-size: 28px; } .ending-score { font-size: 40px; color: #f5c518; letter-spacing: 6px; }
+.ending-text { font-size: 18px; }
+.ending .card { color: #1c1f26; } .ending .stats { flex-direction: row; flex-wrap: wrap; justify-content: space-between; }
+.verdict { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+
+/* מטה החקירה */
+.seg { display: flex; gap: 4px; padding: 4px; margin: 12px; border-radius: 12px; background: rgba(127,127,127,.18); }
+.seg button { flex: 1; text-align: center; padding: 9px 4px; border-radius: 9px; font-weight: 600; font-size: 14px; }
+.seg button.sel { background: #fff; color: #1c1f26; box-shadow: 0 1px 3px rgba(0,0,0,.2); }
+.panel-body { padding: 0 12px 24px; display: flex; flex-direction: column; gap: 10px; }
+.ev-card { background: #fff; border-radius: 12px; border-inline-start: 6px solid var(--link, #d7dbe3); overflow: hidden; color: #1c1f26; }
+.ev-head { display: flex; align-items: center; gap: 10px; padding: 12px; width: 100%; }
+.ev-title { flex: 1; font-weight: 600; }
+.ev-body { padding: 0 12px 12px; display: flex; flex-direction: column; gap: 10px; }
+.ev-label { font-size: 13px; font-weight: 700; opacity: .6; margin-top: 4px; }
+.steps { display: flex; gap: 6px; }
+.step { flex: 1; padding: 8px; border-radius: 10px; background: rgba(127,127,127,.15); display: flex; flex-direction: column; font-size: 13px; opacity: .6; }
+.step.cur { background: #2563eb; color: #fff; opacity: 1; } .step.done { opacity: .9; }
+.options { display: flex; flex-direction: column; gap: 6px; }
+.option { padding: 12px 14px; border-radius: 10px; background: #f0f2f6; color: #1c1f26; border: 2px solid transparent; width: 100%; }
+.option.sel { border-color: #2563eb; background: #e3ecff; font-weight: 600; }
+.card.hint.done { opacity: .6; }
+.lvl { display: inline-block; font-size: 11px; font-weight: 700; padding: 1px 7px; border-radius: 6px; background: #fff3c4; color: #7a5b00; margin-inline-end: 4px; }
+.panel .card { color: #1c1f26; }
+
+/* שכבת השהיה */
+.overlay { position: fixed; inset: 0; background: rgba(10,12,16,.82); backdrop-filter: blur(4px); display: flex; align-items: center; justify-content: center; z-index: 50; padding: 24px; }
+.overlay-card { background: #fff; border-radius: 20px; padding: 28px; display: flex; flex-direction: column; gap: 12px; align-items: center; text-align: center; max-width: 340px; }
+.overlay-icon { font-size: 48px; }
+
+/* טוסטים והתראות */
+#toasts { position: fixed; bottom: calc(84px + env(safe-area-inset-bottom)); inset-inline: 0; display: flex; flex-direction: column; align-items: center; gap: 8px; z-index: 80; pointer-events: none; }
+.toast { background: #1c1f26; color: #fff; padding: 10px 18px; border-radius: 999px; box-shadow: 0 6px 20px rgba(0,0,0,.35); transition: opacity .4s, transform .4s; max-width: 88vw; text-align: center; }
+.toast.err { background: #a32b20; } .toast.out { opacity: 0; transform: translateY(10px); }
+#banners { position: fixed; top: calc(8px + env(safe-area-inset-top)); inset-inline: 8px; display: flex; flex-direction: column; gap: 8px; z-index: 90; }
+.banner { display: flex; align-items: center; gap: 12px; width: 100%; max-width: 480px; margin: 0 auto; padding: 12px 14px; border-radius: 18px; background: rgba(250,250,252,.97); color: #1c1f26;
+  box-shadow: 0 10px 30px rgba(0,0,0,.4); animation: drop .35s cubic-bezier(.2,1.2,.4,1); transition: opacity .3s, transform .3s; }
+.banner.out { opacity: 0; transform: translateY(-20px); }
+.banner-icon { font-size: 28px; } .banner-text { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+.banner-text span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; opacity: .75; }
+.banner-now { font-size: 12px; opacity: .5; }
+@keyframes drop { from { transform: translateY(-120%); } to { transform: none; } }
+
+body.offline::after { content: "מתחבר מחדש…"; position: fixed; top: 0; inset-inline: 0; background: #b45309; color: #fff; text-align: center; font-size: 13px; padding: 3px; z-index: 100; }
+
+/* מעטפת טלפון: במסך רחב מציגים כמכשיר ממורכז */
+.phone { height: 100%; display: flex; flex-direction: column; max-width: 480px; margin: 0 auto; position: relative; overflow: hidden; }
+.phone [data-scroll] { flex: 1; min-height: 0; }
+.avatar { width: 46px; height: 46px; border-radius: 50%; background: #d9dee7; display: inline-flex; align-items: center; justify-content: center; font-size: 24px; flex: none; }
+.avatar.small { width: 36px; height: 36px; font-size: 19px; } .avatar.big { width: 64px; height: 64px; font-size: 34px; }
+.back { font-size: 30px; width: 40px; height: 40px; line-height: 1; text-align: center; }
