@@ -1,10 +1,38 @@
-// כלים משותפים לכל הלקוחות: חיבור, צליל, רטט, Wake Lock, הקראה, טוסטים והתראות.
+// כלים משותפים לכל הלקוחות: חיבור, צליל, רטט, Wake Lock, הקראה, טוסטים, התראות, ניווט ורינדור.
 
 export const esc = (s) =>
   String(s ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]);
 
 /** טקסט מרובה שורות -> HTML בטוח */
 export const para = (s) => esc(s).replace(/\n/g, '<br>');
+
+/** כמו para, אבל מסמן מופעים של מחרוזת החיפוש ב-<mark> */
+export function markText(s, q) {
+  const str = String(s ?? '');
+  const needle = (q || '').trim().toLowerCase();
+  if (needle.length < 2) return para(str);
+  const low = str.toLowerCase();
+  let out = '';
+  let i = 0;
+  for (;;) {
+    const j = low.indexOf(needle, i);
+    if (j < 0) break;
+    out += para(str.slice(i, j)) + `<mark class="hit">${esc(str.slice(j, j + needle.length))}</mark>`;
+    i = j + needle.length;
+  }
+  return out + para(str.slice(i));
+}
+
+/** קטע קצר סביב ההתאמה הראשונה, לתוצאות חיפוש. מחזיר null אם אין התאמה */
+export function snippet(s, q, span = 34) {
+  const str = String(s ?? '').replace(/\s+/g, ' ');
+  const needle = (q || '').trim().toLowerCase();
+  const j = str.toLowerCase().indexOf(needle);
+  if (j < 0) return null;
+  const a = Math.max(0, j - span);
+  const b = Math.min(str.length, j + needle.length + span);
+  return (a > 0 ? '…' : '') + markText(str.slice(a, b), needle) + (b < str.length ? '…' : '');
+}
 
 export function fmtClock(ms) {
   const t = Math.max(0, Math.floor(ms / 1000));
@@ -15,29 +43,73 @@ export function fmtClock(ms) {
   return h ? `${h}:${p(m)}:${p(s)}` : `${p(m)}:${p(s)}`;
 }
 
+// ---------- אחסון מקומי סלחני ----------
+export const store = {
+  get(area, key, def = null) {
+    try {
+      const v = window[area].getItem(key);
+      return v === null ? def : JSON.parse(v);
+    } catch {
+      return def;
+    }
+  },
+  set(area, key, val) {
+    try {
+      window[area].setItem(key, JSON.stringify(val));
+    } catch {}
+  },
+};
+
 // ---------- חיבור WebSocket עם התחברות מחדש ----------
 export function connect(role, onMsg, onStatus) {
   let ws = null;
   let retry = 0;
+  let timer = null;
+  let lastWarn = 0;
   const url = `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/`;
   function open() {
-    ws = new WebSocket(url);
-    ws.onopen = () => {
+    clearTimeout(timer);
+    timer = null;
+    const sock = new WebSocket(url);
+    ws = sock;
+    sock.onopen = () => {
       retry = 0;
-      ws.send(JSON.stringify({ t: 'hello', role }));
+      sock.send(JSON.stringify({ t: 'hello', role }));
       onStatus?.(true);
     };
-    ws.onmessage = (e) => onMsg(JSON.parse(e.data));
-    ws.onclose = () => {
+    sock.onmessage = (e) => onMsg(JSON.parse(e.data));
+    sock.onclose = () => {
+      if (ws !== sock) return;
       onStatus?.(false);
-      setTimeout(open, Math.min(5000, 500 * 2 ** retry++));
+      timer = setTimeout(open, Math.min(5000, 500 * 2 ** retry++));
     };
-    ws.onerror = () => ws.close();
+    sock.onerror = () => sock.close();
   }
+  // חזרה מנעילת מסך / רשת: לא מחכים ל-backoff
+  const kick = () => {
+    if (document.visibilityState !== 'visible') return;
+    if (!ws || ws.readyState > 1) {
+      retry = 0;
+      open();
+    }
+  };
+  document.addEventListener('visibilitychange', kick);
+  window.addEventListener('online', kick);
+  window.addEventListener('pageshow', kick);
   open();
   return {
-    act(a) {
-      if (ws?.readyState === 1) ws.send(JSON.stringify({ t: 'act', a }));
+    /** מחזיר false אם הפעולה לא נשלחה. quiet: בלי טוסט (לפעולות רקע כמו seen) */
+    act(a, { quiet = false } = {}) {
+      if (ws?.readyState === 1) {
+        ws.send(JSON.stringify({ t: 'act', a }));
+        return true;
+      }
+      if (!quiet && Date.now() - lastWarn > 2500) {
+        lastWarn = Date.now();
+        toast('אין חיבור כרגע. נסו שוב בעוד רגע', 'err');
+      }
+      kick();
+      return false;
     },
   };
 }
@@ -59,14 +131,22 @@ export function makeClock() {
 
 // ---------- צליל ורטט ----------
 let audioCtx = null;
+let audioHooked = false;
 export const sfx = {
-  /** חייב להיקרא מתוך לחיצה של המשתמש */
+  /** פותח את האודיו. בטוח לקרוא בכל רגע: אם אין עדיין מחוות משתמש, ייפתח בנגיעה הראשונה */
   unlock() {
-    try {
-      const AC = window.AudioContext || window.webkitAudioContext;
-      if (AC && !audioCtx) audioCtx = new AC();
-      audioCtx?.resume?.();
-    } catch {}
+    const wake = () => {
+      try {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (AC && !audioCtx) audioCtx = new AC();
+        if (audioCtx && audioCtx.state !== 'running') audioCtx.resume?.();
+      } catch {}
+    };
+    wake();
+    if (audioHooked) return;
+    audioHooked = true;
+    document.addEventListener('pointerdown', wake, { passive: true });
+    document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && wake());
   },
   tone(freqs = [880, 1175], dur = 0.12, vol = 0.15) {
     if (!audioCtx || audioCtx.state !== 'running') return;
@@ -85,13 +165,18 @@ export const sfx = {
       o.stop(t + dur * 1.7);
     });
   },
+  buzz(p) {
+    try {
+      if ('vibrate' in navigator) navigator.vibrate(p);
+    } catch {}
+  },
   ping() {
     this.tone([880, 1175]);
-    if ('vibrate' in navigator) navigator.vibrate([120, 60, 120]);
+    this.buzz([120, 60, 120]);
   },
   drama() {
     this.tone([392, 311, 262], 0.22, 0.18);
-    if ('vibrate' in navigator) navigator.vibrate(300);
+    this.buzz(300);
   },
   soft() {
     this.tone([660], 0.08, 0.08);
@@ -99,8 +184,9 @@ export const sfx = {
 };
 
 // ---------- Wake Lock: רק ב-secure context ורק אם הדפדפן תומך ----------
+export const wakeSupported = () => !!window.isSecureContext && 'wakeLock' in navigator;
 export function keepAwake() {
-  if (!window.isSecureContext || !('wakeLock' in navigator)) return false;
+  if (!wakeSupported()) return false;
   let lock = null;
   const request = async () => {
     try {
@@ -111,8 +197,26 @@ export function keepAwake() {
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible' && (!lock || lock.released)) request();
   });
+  // אם הבקשה הראשונה נדחתה (בלי מחוות משתמש), מנסים שוב בנגיעה
+  document.addEventListener('pointerdown', () => (!lock || lock.released) && request(), { passive: true });
   return true;
 }
+
+// ---------- גודל טקסט ----------
+const FZ = [1, 1.15, 1.3];
+export const textSize = {
+  get level() {
+    const n = Number(store.get('localStorage', 'lc:fz', 0));
+    return n >= 0 && n < FZ.length ? n : 0;
+  },
+  apply() {
+    document.documentElement.style.setProperty('--fz', String(FZ[this.level]));
+  },
+  set(n) {
+    store.set('localStorage', 'lc:fz', Math.max(0, Math.min(FZ.length - 1, Number(n) || 0)));
+    this.apply();
+  },
+};
 
 // ---------- הקראת תמלול (אופציונלי, רק אם יש קול עברי) ----------
 export const tts = {
@@ -155,73 +259,363 @@ export function toast(text, kind = '') {
   if (!box) {
     box = document.createElement('div');
     box.id = 'toasts';
+    box.setAttribute('role', 'status');
+    box.setAttribute('aria-live', 'polite');
     document.body.appendChild(box);
   }
   const el = document.createElement('div');
   el.className = `toast ${kind}`;
+  el.dir = 'auto';
   el.textContent = text;
   box.appendChild(el);
-  setTimeout(() => el.classList.add('out'), 2600);
-  setTimeout(() => el.remove(), 3100);
+  while (box.children.length > 3) box.firstChild.remove();
+  setTimeout(() => el.classList.add('out'), 3200);
+  setTimeout(() => el.remove(), 3700);
 }
 
-// ---------- התראות נכנסות (באנר כמו בטלפון) ----------
+// ---------- התראות נכנסות: באנר שנשאר עד שנוגעים בו, ורשימה במטה החקירה ----------
 export function makeNotifier(role, onOpen) {
   let gameId = null;
-  let last = 0;
-  const key = () => `lc:notif:${role}:${gameId}`;
+  let last = 0; // המזהה האחרון שהוצג כבאנר
+  let acked = new Set(); // התראות שנפתחו / נסגרו
+  let notifs = [];
   let box = null;
-  return {
+  const els = new Map();
+  const kLast = () => `lc:notif:${role}:${gameId}`;
+  const kAck = () => `lc:notif-ack:${role}:${gameId}`;
+  const saveAck = () => store.set('localStorage', kAck(), [...acked]);
+  const drop = (id) => {
+    const el = els.get(id);
+    if (!el) return;
+    els.delete(id);
+    el.classList.add('out');
+    setTimeout(() => el.remove(), 300);
+  };
+  const ack = (id) => {
+    acked.add(id);
+    saveAck();
+    drop(id);
+  };
+  const api = {
     update(view) {
       if (view.gameId !== gameId) {
         gameId = view.gameId;
-        last = Number(localStorage.getItem(key()) || 0);
+        last = Number(store.get('localStorage', kLast(), 0)) || 0;
+        acked = new Set(store.get('localStorage', kAck(), []));
+        for (const id of [...els.keys()]) drop(id);
       }
-      const fresh = (view.notifs || []).filter((n) => n.id > last);
-      if (!fresh.length) return;
+      notifs = view.notifs || [];
+      // התראה שבוטלה (undo) נעלמת גם מהמסך
+      for (const id of [...els.keys()]) if (!notifs.some((n) => n.id === id)) drop(id);
+      const fresh = notifs.filter((n) => n.id > last);
+      if (!fresh.length) return false;
       last = Math.max(...fresh.map((n) => n.id));
-      try {
-        localStorage.setItem(key(), String(last));
-      } catch {}
+      store.set('localStorage', kLast(), last);
       if (!box) {
         box = document.createElement('div');
         box.id = 'banners';
+        box.setAttribute('role', 'region');
+        box.setAttribute('aria-live', 'polite');
+        box.setAttribute('aria-label', 'התראות');
         document.body.appendChild(box);
       }
       for (const n of fresh) {
-        const el = document.createElement('button');
+        const el = document.createElement('div');
         el.className = 'banner';
-        el.innerHTML = `<span class="banner-icon">${esc(n.icon || '🔔')}</span><span class="banner-text"><b>${esc(n.title)}</b><span>${esc(n.body)}</span></span><span class="banner-now">עכשיו</span>`;
-        const close = () => {
-          el.classList.add('out');
-          setTimeout(() => el.remove(), 300);
-        };
-        el.onclick = () => {
-          close();
-          if (n.open) onOpen(n.open);
-        };
+        el.dataset.notif = n.id;
+        el.innerHTML = `<button class="banner-main" data-banner="open"><span class="banner-icon">${esc(n.icon || '🔔')}</span><span class="banner-text"><b dir="auto">${esc(n.title)}</b><span dir="auto">${esc(n.body)}</span></span></button><button class="banner-x" data-banner="close" aria-label="סגירת ההתראה">✕</button>`;
+        el.querySelector('[data-banner=open]').onclick = () => api.open(n.id);
+        el.querySelector('[data-banner=close]').onclick = () => ack(n.id);
         box.appendChild(el);
-        setTimeout(close, 9000);
+        els.set(n.id, el);
       }
+      // לא יותר משלושה באנרים על המסך. הישנים נשארים ברשימה שבמטה
+      while (els.size > 3) drop(els.keys().next().value);
       sfx.ping();
+      return true;
+    },
+    open(id) {
+      const n = notifs.find((x) => x.id === Number(id));
+      ack(Number(id));
+      if (n?.open) onOpen(n.open);
+    },
+    ackAll() {
+      for (const n of notifs) acked.add(n.id);
+      saveAck();
+      for (const id of [...els.keys()]) drop(id);
+    },
+    isAcked: (id) => acked.has(id),
+    unacked: () => notifs.filter((n) => !acked.has(n.id)).length,
+  };
+  return api;
+}
+
+/** טוסט כשהטלפון השני עשה משהו (סימון ללוח, שבירת גרסה, פתיחת נעילה) */
+export function makeFeedWatch(role) {
+  let gameId = null;
+  let last = 0;
+  return {
+    update(view) {
+      const feed = view.feed || [];
+      const max = feed.reduce((m, f) => Math.max(m, f.id), 0);
+      if (view.gameId !== gameId) {
+        gameId = view.gameId;
+        const saved = store.get('localStorage', `lc:feed:${role}:${gameId}`, null);
+        last = saved === null ? max : Number(saved) || 0;
+      }
+      for (const f of feed) if (f.id > last && f.by && f.by !== role) toast(`${f.by === 'victim' ? '📱' : '🗂️'} ${f.text}`);
+      if (max !== last) {
+        last = max;
+        store.set('localStorage', `lc:feed:${role}:${gameId}`, last);
+      }
     },
   };
 }
 
-/** שומר מיקום גלילה בין רינדורים. key משתנה => גלילה לפי ברירת המחדל של המסך. */
-export function renderKeepScroll(root, html, key, { bottom = false } = {}) {
+// ---------- ניווט: כפתור "אחורה" של אנדרואיד נשאר בתוך האפליקציה ----------
+/**
+ * onRoute(route) נקרא כשהדפדפן חוזר אחורה/קדימה. onBack() מחזיר true אם "אחורה" טופל מקומית
+ * (למשל סגירת מגירה), ואז נשארים באותו מסך.
+ */
+export function makeRouter(onRoute, onBack) {
+  const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  let stack = []; // שיקוף של מה שדחפנו להיסטוריה מאז הטעינה
+  let cur = null;
+  window.addEventListener('popstate', (e) => {
+    const st = e.state;
+    if (onBack?.()) {
+      history.pushState({ lc: 1, route: cur }, '');
+      return;
+    }
+    if (!st || !st.lc || st.lc === 'root') {
+      // הגענו לקצה: נשארים במסך הראשי במקום לצאת מהמשחק
+      history.pushState({ lc: 1, route: st?.home || cur }, '');
+      stack = [];
+      if (st?.home) {
+        cur = st.home;
+        onRoute(cur);
+      }
+      return;
+    }
+    stack.pop();
+    cur = st.route;
+    onRoute(cur);
+  });
+  return {
+    init(route, home) {
+      cur = route;
+      if (history.state?.lc === 1) history.replaceState({ lc: 1, route }, '');
+      else {
+        history.replaceState({ lc: 'root', home }, '');
+        history.pushState({ lc: 1, route }, '');
+      }
+    },
+    go(route) {
+      if (same(route, cur)) return;
+      stack.push(cur);
+      cur = route;
+      history.pushState({ lc: 1, route }, '');
+    },
+    /** כפתור "חזרה" שבמסך: אם המסך הקודם בהיסטוריה הוא היעד, חוזרים באמת. אחרת מחליפים במקום */
+    up(route) {
+      if (stack.length && same(stack[stack.length - 1], route)) return history.back(), true;
+      cur = route;
+      history.replaceState({ lc: 1, route }, '');
+      return false;
+    },
+    /** עדכון שקט של המסך הנוכחי (למשל אחרי איפוס משחק) */
+    replace(route) {
+      cur = route;
+      history.replaceState({ lc: 1, route }, '');
+    },
+  };
+}
+
+// ---------- רינדור: בלי החלפת DOM מיותרת, עם זיכרון גלילה לכל מסך ----------
+const scrollMem = new Map(Object.entries(store.get('sessionStorage', 'lc:scroll', {})));
+const saveScroll = () => store.set('sessionStorage', 'lc:scroll', Object.fromEntries([...scrollMem].slice(-60)));
+window.addEventListener('pagehide', () => {
+  const root = document.getElementById('root');
+  const el = root?.querySelector('[data-scroll]');
+  if (el && root._key) scrollMem.set(root._key, el.scrollTop);
+  saveScroll();
+});
+export const forgetScroll = () => (scrollMem.clear(), saveScroll());
+
+/**
+ * מחליף את תוכן root ב-html, אלא אם לא השתנה דבר. מחזיר true אם ה-DOM הוחלף.
+ * key = זהות המסך. אפשרויות: bottom (מסך שנפתח בתחתיתו), anchor (סלקטור לגלול אליו),
+ * toBottom (לגלול לתחתית בכל מקרה), fresh (להתעלם מזיכרון הגלילה).
+ * שדה קלט ממוקד (input[data-keep]) לא מוחלף: מתעדכנים רק אזורי [data-dyn].
+ */
+export function renderKeepScroll(root, html, key, { bottom = false, anchor = null, toBottom = false, fresh = false } = {}) {
+  const sameKey = root._key === key;
+  if (sameKey && root._html === html && !anchor && !toBottom) return false;
   const old = root.querySelector('[data-scroll]');
-  const prevKey = root.dataset.scrollKey;
   let top = null;
   let atBottom = false;
-  if (old && prevKey === key) {
-    top = old.scrollTop;
-    atBottom = old.scrollHeight - old.scrollTop - old.clientHeight < 60;
+  const subs = {};
+  if (old && root._key !== undefined) {
+    scrollMem.set(root._key, old.scrollTop);
+    if (sameKey) {
+      top = old.scrollTop;
+      atBottom = old.scrollHeight - old.scrollTop - old.clientHeight < 60;
+      root.querySelectorAll('[data-keepscroll]').forEach((el) => (subs[el.dataset.keepscroll] = el.scrollTop));
+    }
   }
+  const ae = document.activeElement;
+  if (sameKey && ae && root.contains(ae) && ae.matches?.('input[data-keep]') && !anchor && !toBottom) {
+    const tpl = document.createElement('template');
+    tpl.innerHTML = html;
+    const olds = [...root.querySelectorAll('[data-dyn]')];
+    const news = [...tpl.content.querySelectorAll('[data-dyn]')];
+    const still = [...tpl.content.querySelectorAll('input[data-keep]')].some((i) => i.dataset.keep === ae.dataset.keep);
+    if (still && olds.length && olds.length === news.length && olds.every((o, i) => o.dataset.dyn === news[i].dataset.dyn)) {
+      olds.forEach((o, i) => {
+        if (o.innerHTML !== news[i].innerHTML) o.innerHTML = news[i].innerHTML;
+      });
+      root._html = html;
+      return true;
+    }
+  }
+  const vals = {};
+  let focusKey = null;
+  let sel = null;
+  root.querySelectorAll('input[data-keep]').forEach((i) => {
+    vals[i.dataset.keep] = i.value;
+    if (i === ae) {
+      focusKey = i.dataset.keep;
+      sel = [i.selectionStart, i.selectionEnd];
+    }
+  });
   root.innerHTML = html;
-  root.dataset.scrollKey = key;
+  root._html = html;
+  root._key = key;
+  root.querySelectorAll('input[data-keep]').forEach((i) => {
+    if (i.dataset.keep in vals && sameKey) i.value = vals[i.dataset.keep];
+    if (sameKey && i.dataset.keep === focusKey && !i.disabled) {
+      i.focus({ preventScroll: true });
+      try {
+        i.setSelectionRange(sel[0], sel[1]);
+      } catch {}
+    }
+  });
+  for (const [k, v] of Object.entries(subs)) {
+    const el = root.querySelector(`[data-keepscroll="${k}"]`);
+    if (el) el.scrollTop = v;
+  }
   const el = root.querySelector('[data-scroll]');
-  if (!el) return;
-  if (top === null) el.scrollTop = bottom ? el.scrollHeight : 0;
-  else el.scrollTop = bottom && atBottom ? el.scrollHeight : top;
+  if (!el) return true;
+  const target = anchor ? el.querySelector(anchor) : null;
+  if (toBottom) el.scrollTop = el.scrollHeight;
+  else if (target) {
+    el.scrollTop += target.getBoundingClientRect().top - el.getBoundingClientRect().top - Math.min(90, el.clientHeight / 4);
+  } else if (top !== null) el.scrollTop = bottom && atBottom ? el.scrollHeight : top;
+  else if (!fresh && scrollMem.has(key)) el.scrollTop = scrollMem.get(key);
+  else el.scrollTop = bottom ? el.scrollHeight : 0;
+  return true;
+}
+
+/** ספירות לאחור ושעונים שמתעדכנים בלי רינדור מלא: [data-clock], [data-until] */
+export function tickTimers(root, now, rerender) {
+  root.querySelectorAll('[data-clock]').forEach((el) => {
+    const t = fmtClock(now);
+    if (el.textContent !== t) el.textContent = t;
+  });
+  let expired = false;
+  root.querySelectorAll('[data-until]').forEach((el) => {
+    const left = Number(el.dataset.until) - now;
+    if (left <= 0) expired = true;
+    else {
+      const t = fmtClock(left + 999);
+      if (el.textContent !== t) el.textContent = t;
+    }
+  });
+  if (expired) rerender();
+}
+
+/**
+ * אוסף פריטים "חדשים" שבאמת נגללו לתוך המסך ושולח אותם כאצווה אחת.
+ * קוראים ל-observe(root) אחרי כל החלפת DOM. הפריטים מסומנים ב-[data-newkey].
+ */
+export function makeSeenTracker(send) {
+  const pending = new Set();
+  const sent = new Set();
+  let io = null;
+  let timer = null;
+  const flush = () => {
+    timer = null;
+    if (!pending.size) return;
+    const ids = [...pending];
+    if (send(ids)) {
+      pending.clear();
+      ids.forEach((k) => sent.add(k));
+    } else timer = setTimeout(flush, 2000);
+  };
+  const add = (keys) => {
+    for (const k of keys) if (k && !sent.has(k)) pending.add(k);
+    if (pending.size && !timer) timer = setTimeout(flush, 500);
+  };
+  return {
+    add,
+    observe(root) {
+      io?.disconnect();
+      io = null;
+      const items = root.querySelectorAll('[data-newkey]');
+      if (!items.length) return;
+      const scroller = root.querySelector('[data-scroll]');
+      if (!('IntersectionObserver' in window) || !scroller) return add([...items].map((e) => e.dataset.newkey));
+      io = new IntersectionObserver(
+        (entries) => add(entries.filter((e) => e.isIntersecting).map((e) => e.target.dataset.newkey)),
+        { root: scroller, threshold: 0.5 },
+      );
+      items.forEach((e) => io.observe(e));
+    },
+    /** אחרי undo בשרת פריט יכול לחזור להיות "חדש" */
+    reset() {
+      sent.clear();
+    },
+  };
+}
+
+/** לחיצה ארוכה לאישור: [data-hold="name"]. onDone(name) נקרא אחרי ms רצופים */
+export function bindHold(root, onDone, ms = 1500) {
+  let cancel = null;
+  root.addEventListener('contextmenu', (e) => e.target.closest?.('[data-hold]') && e.preventDefault());
+  root.addEventListener('pointerdown', (e) => {
+    const el = e.target.closest?.('[data-hold]');
+    if (!el || el.disabled) return;
+    cancel?.();
+    el.style.setProperty('--hold-ms', `${ms}ms`);
+    el.classList.add('holding');
+    const name = el.dataset.hold;
+    const timer = setTimeout(() => {
+      const ok = el.isConnected;
+      stop();
+      if (ok) {
+        sfx.buzz(80);
+        onDone(name);
+      }
+    }, ms);
+    const stop = () => {
+      clearTimeout(timer);
+      el.classList.remove('holding');
+      window.removeEventListener('pointerup', stop);
+      window.removeEventListener('pointercancel', stop);
+      cancel = null;
+    };
+    cancel = stop;
+    window.addEventListener('pointerup', stop);
+    window.addEventListener('pointercancel', stop);
+  });
+  // מקלדת / קורא מסך: Enter כפול במקום החזקה
+  let armed = 0;
+  root.addEventListener('keydown', (e) => {
+    const el = e.target.closest?.('[data-hold]');
+    if (!el || (e.key !== 'Enter' && e.key !== ' ')) return;
+    e.preventDefault();
+    if (Date.now() - armed < 3000) return (armed = 0), onDone(el.dataset.hold);
+    armed = Date.now();
+    toast('לחצו שוב לאישור');
+  });
 }
