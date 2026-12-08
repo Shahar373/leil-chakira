@@ -3,20 +3,141 @@
   "motive": "m2",
   "method": "h2",
   "proof": {
-    "culprit": ["ev_door", "ev_story"],
-    "motive": ["ev_flyer", "ev_recipe"],
-    "method": ["ev_crumbs"]
+    "culprit": [
+      "ev_door",
+      "ev_box"
+    ],
+    "motive": [
+      "ev_flyer",
+      "ev_recipe",
+      "ev_notebook"
+    ],
+    "method": [
+      "ev_crumbs",
+      "ev_neighbor"
+    ]
   },
-  "crime": { "day": 1, "time": "02:12", "place": "kitchen" },
+  "crime": {
+    "day": 1,
+    "from": "02:05",
+    "to": "02:12",
+    "place": "kitchen"
+  },
   "truth": [
-    { "suspect": "s1", "day": 0, "from": "22:30", "to": "23:40", "place": "bedroom" },
-    { "suspect": "s1", "day": 0, "from": "23:40", "to": "23:59", "place": "shawarma" },
-    { "suspect": "s1", "day": 1, "from": "00:00", "to": "00:30", "place": "shawarma" },
-    { "suspect": "s1", "day": 1, "from": "00:35", "to": "07:00", "place": "bedroom" },
-    { "suspect": "s2", "day": 1, "from": "00:55", "to": "01:05", "place": "kitchen" },
-    { "suspect": "s2", "day": 1, "from": "01:05", "to": "07:00", "place": "dana_room" },
-    { "suspect": "s3", "day": 0, "from": "23:00", "to": "23:59", "place": "living" },
-    { "suspect": "s3", "day": 1, "from": "02:05", "to": "02:12", "place": "kitchen" },
-    { "suspect": "s3", "day": 1, "from": "02:12", "to": "02:20", "place": "parking" }
+    {
+      "suspect": "s1",
+      "day": 0,
+      "from": "22:30",
+      "to": "23:40",
+      "place": "bedroom"
+    },
+    {
+      "suspect": "s1",
+      "day": 0,
+      "from": "23:40",
+      "to": "23:59",
+      "place": "shawarma"
+    },
+    {
+      "suspect": "s1",
+      "day": 1,
+      "from": "00:00",
+      "to": "00:30",
+      "place": "shawarma"
+    },
+    {
+      "suspect": "s1",
+      "day": 1,
+      "from": "00:35",
+      "to": "07:00",
+      "place": "bedroom"
+    },
+    {
+      "suspect": "s2",
+      "day": 1,
+      "from": "00:55",
+      "to": "01:05",
+      "place": "kitchen"
+    },
+    {
+      "suspect": "s2",
+      "day": 1,
+      "from": "01:05",
+      "to": "07:00",
+      "place": "dana_room"
+    },
+    {
+      "suspect": "s3",
+      "day": 0,
+      "from": "23:00",
+      "to": "23:59",
+      "place": "living"
+    },
+    {
+      "suspect": "s3",
+      "day": 1,
+      "from": "02:05",
+      "to": "02:12",
+      "place": "kitchen"
+    },
+    {
+      "suspect": "s3",
+      "day": 1,
+      "from": "02:12",
+      "to": "02:20",
+      "place": "parking"
+    }
+  ],
+  "chain": [
+    {
+      "needs": [
+        "ev_story"
+      ],
+      "yields": "העוגה הייתה שלמה ב-01:00"
+    },
+    {
+      "needs": [
+        "ev_door",
+        "ev_crumbs"
+      ],
+      "yields": "העוגה יצאה מהבית ב-02:12"
+    },
+    {
+      "needs": [
+        "ev_door",
+        "ver:s3v2"
+      ],
+      "yields": "culprit"
+    },
+    {
+      "needs": [
+        "ev_flyer"
+      ],
+      "yields": "motive"
+    },
+    {
+      "needs": [
+        "ev_crumbs"
+      ],
+      "yields": "method"
+    }
+  ],
+  "clears": [
+    {
+      "suspect": "s1",
+      "kind": "no-opportunity",
+      "by": [
+        "ver:s1v2",
+        "ev_story"
+      ]
+    },
+    {
+      "suspect": "s2",
+      "kind": "no-opportunity",
+      "by": [
+        "ver:s2v2",
+        "ev_crumbs"
+      ]
+    }
   ]
 }

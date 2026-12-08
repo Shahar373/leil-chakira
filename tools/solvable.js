@@ -20,9 +20,10 @@ for (const id of ids) {
   const r = checkSolvable(v.case);
   const s = r.stats;
   console.log(
-    `${r.ok ? '✓ PASS' : '✗ FAIL'} ${id}: ${s.requiredEvidence} ראיות נדרשות · ${s.reachableEvidence} ראיות ניתנות להשגה ` +
-      `(לפי מערכה: ${s.evidencePerAct.join('/')}) · ${s.lies} שקרים ניתנים להפרכה · ${s.events} אירועים · ` +
-      `${s.hintTopics} נושאי רמז (${s.requiredWithoutHint} ראיות נדרשות בלי רמז) · ${s.questions} שאלות, תקציב ${s.questionBudget}`,
+    `${r.ok ? '✓ PASS' : '✗ FAIL'} ${id}: ${s.requiredEvidence} ראיות בהוכחה · ${s.chainSteps} צעדי הסקה · ` +
+      `${s.lies} שקרים ניתנים להפרכה (ראיה מטלפון הקורבן: ${s.refutedFrom.victim}, מתיק המשטרה: ${s.refutedFrom.police}, מדברי חשוד אחר: ${s.crossSuspect}) · ` +
+      `פריטים חדשים לפי מערכה (קורבן+משטרה): ${s.itemsPerAct.join(' / ')} · ${s.locks} נעילות · ${s.events} אירועים · ` +
+      `${s.hintTopics} נושאי רמז · ${s.questions} שאלות, תקציב ${s.questionBudget} · מילים: ${s.words.victim}+${s.words.police}`,
   );
   if (!r.ok) {
     bad += 1;

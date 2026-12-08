@@ -48,10 +48,13 @@ test('כל טלפון רואה רק את התוכן שלו, והפתרון לא 
     assert.equal(view.result, null);
     assert.ok(!json.includes(c.epilogue.reveal));
     assert.ok(!json.includes('"lie"'));
-    assert.ok(!json.includes(c.interrogations.suspects.s3.versions[2].statement), 'גרסה שעוד לא נחשפה לא נשלחת');
+    assert.ok(!json.includes(c.interrogations.suspects.s3.versions[2].claims[0].text), 'גרסה שעוד לא נחשפה לא נשלחת');
   }
   assert.ok(!JSON.stringify(v).includes(c.victim.chats[0].messages[6].recover.text), 'הודעה מחוקה לא נשלחת לפני שחזור');
   assert.ok(!p.file.documents.some((d) => d.id === 'doc_flyer'), 'מסמך של מערכה 2 נעול במערכה 1');
+  const locked = v.phone.notes.find((n) => n.id === 'n_secret');
+  assert.ok(locked.lock && locked.body === undefined, 'פתק נעול נשלח בלי התוכן');
+  assert.ok(!JSON.stringify(v).includes('1987'), 'קוד הנעילה לא נשלח לטלפון הנעול');
 });
 
 test('סימון ראיה: רק מהטלפון שמחזיק אותה, ומופיע אצל כולם', () => {
@@ -59,6 +62,8 @@ test('סימון ראיה: רק מהטלפון שמחזיק אותה, ומופי
   assert.ok(act(s, 'police', { a: 'pin', ev: 'ev_car' }).error);
   assert.ok(act(s, 'victim', { a: 'pin', ev: 'ev_car' }).ok);
   assert.ok(act(s, 'victim', { a: 'pin', ev: 'ev_door' }).error, 'ראיה נעולה לא ניתנת לסימון');
+  assert.ok(act(s, 'victim', { a: 'pin', ev: 'x_f2' }).ok, 'כל הודעה ניתנת לסימון, לא רק ראיות מוגדרות');
+  act(s, 'victim', { a: 'unpin', ev: 'x_f2' });
   for (const role of ['tv', 'victim', 'police']) {
     assert.deepEqual(buildView(role, c, idx, s, PRESENT).pinned.map((p) => p.id), ['ev_car']);
   }
@@ -67,33 +72,97 @@ test('סימון ראיה: רק מהטלפון שמחזיק אותה, ומופי
   assert.equal(buildView('tv', c, idx, s, PRESENT).timeline.length, 3);
 });
 
-test('הטחת ראיה: נכונה שוברת גרסה, שגויה משתיקה את החשוד', () => {
+test('הלוח מוגבל במקום לכל טלפון', () => {
+  const s = started();
+  const ids = ['x_f1', 'x_f2', 'x_f3', 'x_f4', 'ev_car', 'x_f6'];
+  for (const ev of ids) assert.ok(act(s, 'victim', { a: 'pin', ev }).ok);
+  assert.ok(act(s, 'victim', { a: 'pin', ev: 'ev_story' }).error, 'הלוח מלא');
+  assert.ok(act(s, 'police', { a: 'pin', ev: 'ev_crumbs' }).ok, 'לטלפון השני יש מקומות משלו');
+  act(s, 'victim', { a: 'unpin', ev: 'x_f1' });
+  assert.ok(act(s, 'victim', { a: 'pin', ev: 'ev_story' }).ok);
+});
+
+test('הטחה: צריך לבחור את המשפט הנכון. נכונה שוברת, שגויה עולה שאלה', () => {
   const s = started();
   act(s, 'victim', { a: 'pin', ev: 'ev_car' });
   act(s, 'victim', { a: 'pin', ev: 'ev_story' });
-  assert.ok(act(s, 'victim', { a: 'confront', suspect: 's1', ev: 'ev_car' }).error, 'רק תיק המשטרה חוקר');
-  assert.ok(act(s, 'police', { a: 'confront', suspect: 's1', ev: 'ev_crumbs' }).error, 'ראיה שלא על הלוח');
-  assert.ok(act(s, 'police', { a: 'confront', suspect: 's1', ev: 'ev_story' }).ok);
+  const go = (claim, ev, role = 'police') => act(s, role, { a: 'confront', suspect: 's1', claim, ev });
+  assert.ok(go('s1v1b', 'ev_car', 'victim').error, 'רק תיק המשטרה חוקר');
+  assert.ok(go('s1v1b', 'ev_crumbs').error, 'ראיה שלא על הלוח');
+  assert.ok(go('s2v1a', 'ev_car').error, 'משפט של חשוד אחר');
+  const b0 = s.budgetLeft;
+  assert.ok(go('s1v1a', 'ev_car').ok, 'ראיה נכונה במשפט הלא נכון היא הטחה שגויה');
   assert.equal(s.versions.s1, 0);
-  assert.ok(s.cooldown.s1 > s.clock);
-  assert.ok(act(s, 'police', { a: 'confront', suspect: 's1', ev: 'ev_car' }).error, 'בזמן השתקה');
-  tick(c, s, c.interrogations.cooldownSec * 1000 + 1);
-  assert.ok(act(s, 'police', { a: 'confront', suspect: 's1', ev: 'ev_car' }).ok);
+  assert.equal(s.budgetLeft, b0 - 1);
+  assert.ok(go('s1v1b', 'ev_car').ok);
   assert.equal(s.versions.s1, 1);
-  assert.ok('ver:s1v2' in s.flags);
+  assert.equal(s.budgetLeft, b0 - 1, 'הטחה נכונה לא עולה כלום');
+  assert.ok('ver:s1v2' in s.flags && 'broke:s1v1b' in s.flags);
   const sus = buildView('police', c, idx, s, PRESENT).file.suspects.find((x) => x.id === 's1');
   assert.equal(sus.transcript.at(-1).current, true);
+  assert.equal(sus.claims.length, 2);
+  assert.deepEqual(buildView('tv', c, idx, s, PRESENT).statements.s1.length, 2, 'הגרסה הנוכחית גלויה גם בטלוויזיה');
 });
 
-test('תקציב שאלות מוגבל ומתחדש במערכה הבאה', () => {
+test('כשתקציב השאלות ריק, הטחה שגויה משתיקה את החשוד, וזה חולף', () => {
   const s = started();
-  assert.ok(act(s, 'police', { a: 'ask', q: 'q11' }).ok);
+  act(s, 'victim', { a: 'pin', ev: 'ev_story' });
+  s.budgetLeft = 0;
+  assert.ok(act(s, 'police', { a: 'confront', suspect: 's1', claim: 's1v1b', ev: 'ev_story' }).ok);
+  assert.ok(s.cooldown.s1 > s.clock);
+  act(s, 'victim', { a: 'pin', ev: 'ev_car' });
+  assert.ok(act(s, 'police', { a: 'confront', suspect: 's1', claim: 's1v1b', ev: 'ev_car' }).error);
+  tick(c, s, c.interrogations.cooldownSec * 1000 + 1);
+  assert.ok(act(s, 'police', { a: 'confront', suspect: 's1', claim: 's1v1b', ev: 'ev_car' }).ok);
+  assert.equal(s.versions.s1, 1);
+});
+
+test('ראיה נכונה שהוטחה מוקדם מדי לא עולה כלום', () => {
+  const s = started();
+  act(s, 'police', { a: 'pin', ev: 'ev_crumbs' });
+  const b0 = s.budgetLeft;
+  assert.ok(act(s, 'police', { a: 'confront', suspect: 's3', claim: 's3v1b', ev: 'ev_crumbs' }).ok);
+  assert.equal(s.budgetLeft, b0);
+  assert.equal(s.versions.s3, 0);
+  assert.equal(buildView('police', c, idx, s, PRESENT).file.suspects.find((x) => x.id === 's3').transcript.at(-1).r, 'early');
+});
+
+test('נעילה: קוד שגוי לא פותח, קוד נכון פותח, ויותר מדי ניסיונות חוסמים לדקה', () => {
+  const s = started();
+  const un = (code, role = 'victim') => act(s, role, { a: 'unlock', id: 'n_secret', code });
+  assert.ok(un('1987', 'police').error, 'רק הטלפון שמחזיק את הפריט');
+  un('1111'); un('2222'); un('3333');
+  assert.ok(un('1987').error, 'חסום אחרי 3 ניסיונות');
+  tick(c, s, 61000);
+  assert.ok(un(' 19-87 ').ok, 'רווחים ומקפים לא משנים');
+  const n = buildView('victim', c, idx, s, PRESENT).phone.notes.find((x) => x.id === 'n_secret');
+  assert.ok(n.body && !n.lock);
+});
+
+test('תקציב שאלות מוגבל ומתחדש, ושבירת גרסה לא מוחקת שאלות שלא נשאלו', () => {
+  const s = started();
+  act(s, 'victim', { a: 'pin', ev: 'ev_car' });
+  act(s, 'police', { a: 'confront', suspect: 's1', claim: 's1v1b', ev: 'ev_car' });
+  assert.ok(act(s, 'police', { a: 'ask', q: 'q11' }).ok, 'שאלה מהגרסה הקודמת עדיין זמינה');
   assert.ok(act(s, 'police', { a: 'ask', q: 'q12' }).ok);
   assert.ok(act(s, 'police', { a: 'ask', q: 'q21' }).ok);
   assert.equal(s.budgetLeft, 0);
   assert.ok(act(s, 'police', { a: 'ask', q: 'q31' }).error);
   nextAct(s);
   assert.equal(s.budgetLeft, c.interrogations.budget[1]);
+});
+
+test('הודעות שלא נקראו נספרות לפי הודעה, והודעה ששוחזרה נספרת מחדש', () => {
+  const s = started();
+  const fam = () => buildView('victim', c, idx, s, PRESENT).phone.chats.find((x) => x.id === 'c_family');
+  const all = fam().messages.map((m) => m.key);
+  assert.equal(fam().unread, all.length - 1, 'מציין של הודעה מחוקה לא נספר');
+  assert.ok(act(s, 'victim', { a: 'seen', ids: all }).ok);
+  assert.equal(fam().unread, 0);
+  assert.ok(act(s, 'victim', { a: 'seen', ids: all }).silent, 'סימון חוזר לא משדר כלום');
+  nextAct(s);
+  assert.equal(fam().unread, 1, 'ההודעה המחוקה שוחזרה במערכה 2');
+  assert.ok(fam().messages.find((m) => m.isNew).recovered);
 });
 
 test('אירועים מתוזמנים: יורים בזמן, נעצרים בהשהיה, מגיעים רק לטלפון הנכון', () => {
@@ -113,40 +182,51 @@ test('אירועים מתוזמנים: יורים בזמן, נעצרים בהש�
 
 test('רמזים מדורגים: עדין ואז ברור, ונעלמים כשהנושא נפתר', () => {
   const s = started();
-  act(s, 'victim', { a: 'hint' });
+  act(s, 'victim', { a: 'hint', suspect: 's1' });
   let h = buildView('police', c, idx, s, PRESENT).hints;
   assert.equal(h.length, 1);
   assert.equal(h[0].levels.length, 1);
-  act(s, 'police', { a: 'hint' });
+  act(s, 'police', { a: 'hint', suspect: 's1' });
   h = buildView('police', c, idx, s, PRESENT).hints;
   assert.equal(h[0].levels.length, 2);
+  assert.ok(act(s, 'police', { a: 'hint', suspect: 's1' }).error, 'אין עוד רמזים על החשוד הזה');
   act(s, 'police', { a: 'hint' });
-  assert.equal(buildView('police', c, idx, s, PRESENT).hints.length, 2, 'עובר לנושא הבא');
+  assert.equal(buildView('police', c, idx, s, PRESENT).hints.length, 2, 'בלי נושא: הרמז הבא בתור');
 });
 
-test('האשמה: רק במערכה האחרונה, רק באישור הטלפון השני, והסיום לפי הדיוק', () => {
-  const good = { a: 'propose', culprit: c.solution.culprit, motive: c.solution.motive, method: c.solution.method };
-  const run = (prop) => {
+test('האשמה: מערכה אחרונה, ראיות מוצמדות, אישור הטלפון השני, וסיום לפי הדיוק וההוכחות', () => {
+  const sol = c.solution;
+  const run = (over = {}, proofOver = {}) => {
     const s = started();
-    assert.ok(act(s, 'victim', prop).error, 'לא במערכה 1');
     nextAct(s);
     nextAct(s);
+    tick(c, s, 3600000);
     assert.equal(s.act, 3);
     assert.ok(act(s, 'victim', { a: 'vote', on: true }).error);
-    assert.ok(act(s, 'victim', prop).ok);
+    for (const ev of ['ev_door', 'ev_story', 'ev_car']) act(s, 'victim', { a: 'pin', ev });
+    for (const ev of ['ev_flyer', 'ev_crumbs']) act(s, 'police', { a: 'pin', ev });
+    const base = { a: 'propose', culprit: sol.culprit, motive: sol.motive, method: sol.method };
+    assert.ok(act(s, 'victim', base).error, 'חייבים להצמיד ראיות');
+    assert.ok(act(s, 'victim', { ...base, proof: { culprit: ['ev_recipe'], motive: ['ev_flyer'], method: ['ev_crumbs'] } }).error, 'רק ראיות מהלוח');
+    const proof = { culprit: ['ev_door'], motive: ['ev_flyer'], method: ['ev_crumbs'], ...proofOver };
+    assert.ok(act(s, 'victim', { ...base, ...over, proof }).ok);
+    assert.equal(buildView('police', c, idx, s, PRESENT).notifs.at(-1).open.app, 'panel', 'הטלפון השני מקבל התראה');
     assert.ok(act(s, 'victim', { a: 'approve' }).error, 'המציע לא מאשר לעצמו');
     assert.ok(act(s, 'police', { a: 'approve' }).ok);
     assert.equal(s.phase, 'ended');
     return buildView('tv', c, idx, s, PRESENT).result;
   };
-  const perfect = run(good);
+  const perfect = run();
   assert.equal(perfect.score, 3);
-  const otherMotive = c.meta.accusation.motives.find((m) => m.id !== c.solution.motive).id;
-  const partial = run({ ...good, motive: otherMotive });
+  assert.equal(perfect.proofScore, 3);
+  const lucky = run({}, { culprit: ['ev_car'], method: ['ev_story'] });
+  assert.equal(lucky.score, 3);
+  assert.equal(lucky.proofScore, 1);
+  const otherMotive = c.meta.accusation.motives.find((m) => m.id !== sol.motive).id;
+  const partial = run({ motive: otherMotive });
   assert.equal(partial.score, 2);
-  const wrongSuspect = c.suspects.find((x) => x.id !== c.solution.culprit).id;
-  const wrong = run({ ...good, culprit: wrongSuspect });
+  const wrong = run({ culprit: c.suspects.find((x) => x.id !== sol.culprit).id });
   assert.equal(wrong.correct.culprit, false);
-  assert.equal(new Set([perfect.ending.title, partial.ending.title, wrong.ending.title]).size, 3);
-  assert.ok(perfect.reveal && perfect.secrets.length === c.suspects.length);
+  assert.equal(new Set([perfect, lucky, partial, wrong].map((r) => r.ending.title)).size, 4);
+  assert.ok(perfect.reveal && perfect.secrets.length === c.suspects.length && perfect.truth.proof.culprit.length);
 });

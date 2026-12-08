@@ -37,16 +37,16 @@ test('הוולידטור תופס דגל שמפנה למזהה שלא קיים',
 
 test('בודק הפתירות תופס ראיה נדרשת שנעולה מאחורי שאלה', () => {
   const c = demo();
-  c.police.documents[1].requires = { all: ['asked:q11'] };
+  c.police.documents.find((d) => d.id === 'doc_scene').requires = { all: ['asked:q11'] };
   const r = checkSolvable(c);
   assert.ok(!r.ok && r.problems.some((p) => p.includes('ev_crumbs')));
 });
 
 test('בודק הפתירות תופס שקר שאי אפשר להפריך', () => {
   const c = demo();
-  c.interrogations.suspects.s2.versions[0].breaks = [];
+  c.interrogations.suspects.s2.versions[0].claims[0].breaks = [];
   const r = checkSolvable(c);
-  assert.ok(!r.ok && r.problems.some((p) => p.includes('s2v1')));
+  assert.ok(!r.ok && r.problems.some((p) => p.includes('s2v1a')));
 });
 
 test('בודק הפתירות תופס חשוד בשני מקומות בו-זמנית', () => {
@@ -59,4 +59,32 @@ test('בודק הפתירות תופס הודעות לא כרונולוגיות'
   const c = demo();
   c.victim.chats[0].messages[2].time = '21:00';
   assert.ok(!checkSolvable(c).ok);
+});
+
+test('בודק הפתירות תופס אשם שמתוודה', () => {
+  const c = demo();
+  for (const cl of c.interrogations.suspects.s3.versions[2].claims) cl.lie = false;
+  assert.ok(!checkSolvable(c).ok);
+});
+
+test('בודק הפתירות תופס נעילה שהקוד שלה לא נמצא בטלפון השני', () => {
+  const c = demo();
+  c.victim.notes.find((n) => n.lock).lock.code = '4242';
+  const r = checkSolvable(c);
+  assert.ok(!r.ok && r.problems.some((p) => p.includes('n_secret')));
+});
+
+test('בודק הפתירות תופס חשוד בלי כיסוי בזמן האירוע', () => {
+  const c = demo();
+  c.solution.truth = c.solution.truth.filter((t) => t.suspect !== 's2');
+  assert.ok(!checkSolvable(c).ok);
+});
+
+test('הוולידטור תופס שבירה שמדלגת על גרסה, וחף מפשע בלי דרך לנקות אותו', () => {
+  let c = demo();
+  c.interrogations.suspects.s3.versions[0].claims[1].breaks[0].to = 's3v3';
+  assert.ok(validateCase(c).errors.length > 0);
+  c = demo();
+  c.solution.clears.pop();
+  assert.ok(validateCase(c).errors.length > 0);
 });

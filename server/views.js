@@ -1,10 +1,12 @@
 // סינון המצב לפי תפקיד. תוכן נעול, תוכן של הטלפון השני והפתרון לא עוזבים את השרת.
-import { met, contentVisible } from './caseLoader.js';
+import { met, contentVisible, unlocked } from './caseLoader.js';
+import { askable, boardSlots } from './engine.js';
 
-function common(c, idx, s, present) {
+function common(c, idx, s, present, env) {
   const last = c.meta.acts.length;
   const act = s.act > 0 ? c.meta.acts[s.act - 1] : null;
   const breaks = (sid) => s.log[sid]?.filter((l) => l.k === 'c' && l.r === 'break').length || 0;
+  const evTitle = (id) => idx.ev[id]?.title || '';
   const view = {
     gameId: s.gameId,
     title: c.meta.title,
@@ -12,19 +14,24 @@ function common(c, idx, s, present) {
     intro: c.meta.intro || '',
     victim: c.meta.victim || null,
     dayLabels: c.meta.dayLabels || [],
+    joinUrl: env?.publicUrl || null,
+    lanUrl: env?.lanUrl || null,
     phase: s.phase,
     act: s.act,
     acts: c.meta.acts.map((a) => ({ title: a.title, subtitle: a.subtitle || '' })),
     actIntro: act?.intro || '',
+    actReady: act ? met(act.ready, s) : true,
     isLastAct: s.act >= last,
     paused: s.paused,
     clock: Math.round(s.clock),
     present,
     votes: s.votes,
     budgetLeft: s.budgetLeft,
+    boardSlots: boardSlots(c),
     suspects: c.suspects.map((x) => ({
       id: x.id,
       name: x.name,
+      short: x.short || x.name,
       role: x.role || '',
       desc: x.desc || '',
       emoji: x.emoji || '👤',
@@ -33,15 +40,16 @@ function common(c, idx, s, present) {
     })),
     pinned: s.pinned.map((p) => {
       const e = idx.ev[p.ev];
-      return { id: p.ev, title: e.title, short: e.short || '', owner: e.owner, link: s.links[p.ev] || null };
+      return { id: p.ev, title: e.title, short: e.short || '', owner: e.owner, src: e.container, link: s.links[p.ev] || null };
     }),
     focus: s.focus,
+    focusSuspect: s.focusSuspect,
     focusSeq: s.focusSeq || 0,
     proposal: s.proposal,
     accusation: s.phase !== 'lobby' && s.act >= last ? c.meta.accusation : null,
     hints: s.hintOrder.map((id) => {
       const h = c.hints.find((h) => h.id === id);
-      return { id, levels: h.levels.slice(0, s.hints[id]), done: met(h.done, s) };
+      return { id, suspect: h.suspect || null, levels: h.levels.slice(0, s.hints[id]), done: met(h.done, s) };
     }),
     hintCount: Object.values(s.hints).reduce((a, b) => a + b, 0),
     feed: s.feed.slice(-6),
@@ -55,7 +63,9 @@ function common(c, idx, s, present) {
     const nameOf = (id) => c.suspects.find((x) => x.id === id)?.name || '';
     view.result = {
       correct: r.correct,
+      proofOk: r.proofOk,
       score: r.score,
+      proofScore: r.proofScore,
       ending: { title: ending.title, text: ending.text },
       guess: {
         culprit: nameOf(r.proposal.culprit),
@@ -66,6 +76,7 @@ function common(c, idx, s, present) {
         culprit: nameOf(sol.culprit),
         motive: acc.motives.find((m) => m.id === sol.motive)?.text || '',
         method: acc.methods.find((m) => m.id === sol.method)?.text || '',
+        proof: Object.fromEntries(['culprit', 'motive', 'method'].map((k) => [k, sol.proof[k].map(evTitle)])),
       },
       reveal: c.epilogue.reveal || '',
       secrets: (c.epilogue.secrets || []).map((x) => ({ name: nameOf(x.suspect), emoji: c.suspects.find((y) => y.id === x.suspect)?.emoji, text: x.text })),
@@ -75,17 +86,23 @@ function common(c, idx, s, present) {
   return view;
 }
 
-const evInfo = (idx, s, id) =>
-  id && idx.ev[id] ? { id, title: idx.ev[id].title, pinned: s.pinned.some((p) => p.ev === id) } : undefined;
-
+/** מידע הסימון של פריט: כל פריט תוכן ניתן לסימון */
+const pinInfo = (idx, s, itemId) => {
+  const ev = idx.items[itemId]?.ev;
+  return ev ? { id: ev, pinned: s.pinned.some((p) => p.ev === ev) } : undefined;
+};
 const art = (x) => (x ? { svg: x.svg, emoji: x.emoji, bg: x.bg, caption: x.caption } : undefined);
+const lockInfo = (x, s) => ({ prompt: x.lock.prompt || 'הזינו קוד', until: s.lockUntil[x.id] || 0 });
 
 function victimView(c, idx, s) {
   const P = c.victim;
   const contacts = P.contacts || {};
+  const seen = s.seen.victim;
   const chats = (P.chats || [])
     .filter((ch) => met(ch.requires, s))
     .map((ch) => {
+      const base = { id: ch.id, name: ch.name, emoji: ch.emoji || '👤', color: ch.color, type: ch.type || 'private', sub: ch.sub || '' };
+      if (!unlocked(ch, s)) return { ...base, lock: lockInfo(ch, s), messages: [], unread: 0 };
       let day = 0;
       const messages = [];
       for (const m of ch.messages || []) {
@@ -94,12 +111,14 @@ function victimView(c, idx, s) {
         const rec = !!(m.deleted && m.recover && met(m.recover.requires, s));
         const hidden = !!m.deleted && !rec;
         const ct = contacts[m.from] || {};
+        const key = rec ? `${m.id}~r` : m.id;
         messages.push({
           id: m.id,
+          key,
+          isNew: (!hidden && !seen[key]) || undefined,
           me: m.from === 'me',
           name: m.from === 'me' ? '' : ct.name || m.from,
           color: ct.color,
-          system: m.kind === 'system' || undefined,
           day,
           time: m.time,
           kind: hidden ? 'deleted' : m.kind || 'text',
@@ -108,87 +127,74 @@ function victimView(c, idx, s) {
           transcript: hidden ? undefined : m.transcript,
           duration: hidden ? undefined : m.duration,
           image: hidden ? undefined : art(m.image),
-          evidence: hidden ? undefined : evInfo(idx, s, m.evidence),
+          pin: hidden || m.kind === 'system' ? undefined : pinInfo(idx, s, m.id),
         });
       }
-      return {
-        id: ch.id,
-        name: ch.name,
-        emoji: ch.emoji || '👤',
-        color: ch.color,
-        type: ch.type || 'private',
-        sub: ch.sub || '',
-        messages,
-        unread: Math.max(0, messages.length - (s.seen.victim[ch.id] || 0)),
-      };
+      return { ...base, messages, unread: messages.filter((m) => m.isNew).length };
     });
   const gallery = (P.gallery || [])
     .filter((g) => met(g.requires, s))
     .map((g) => {
-      const ok = contentVisible(g, s);
-      return {
-        id: g.id,
-        deleted: g.deleted || undefined,
-        locked: !ok || undefined,
-        title: ok ? g.title : undefined,
-        day: g.day || 0,
-        time: g.time,
-        ...(ok ? art(g) : {}),
-        evidence: ok ? evInfo(idx, s, g.evidence) : undefined,
-        unread: ok && !s.seen.victim[g.id] ? true : undefined,
-      };
+      const base = { id: g.id, key: g.id, deleted: g.deleted || undefined, day: g.day || 0, time: g.time };
+      if (!unlocked(g, s)) return { ...base, lock: lockInfo(g, s) };
+      if (!contentVisible(g, s)) return { ...base, gone: true };
+      return { ...base, title: g.title, ...art(g), pin: pinInfo(idx, s, g.id), isNew: !seen[g.id] || undefined };
     });
   const notes = (P.notes || [])
-    .filter((n) => contentVisible(n, s))
-    .map((n) => ({
-      id: n.id,
-      title: n.title,
-      time: n.time || '',
-      body: n.body,
-      evidence: evInfo(idx, s, n.evidence),
-      unread: !s.seen.victim[n.id] || undefined,
-    }));
+    .filter((n) => met(n.requires, s))
+    .map((n) => {
+      const base = { id: n.id, key: n.id, title: n.title, time: n.time || '' };
+      if (!unlocked(n, s)) return { ...base, lock: lockInfo(n, s) };
+      return { ...base, body: n.body, pin: pinInfo(idx, s, n.id), isNew: !seen[n.id] || undefined };
+    });
   return { owner: P.owner, wallpaper: P.wallpaper, chats, gallery, notes };
 }
 
+function claimsOf(v) {
+  return (v.claims || []).map((cl) => ({ id: cl.id, text: cl.text }));
+}
+
 function policeView(c, idx, s) {
+  const seen = s.seen.police;
   const documents = (c.police.documents || [])
-    .filter((d) => contentVisible(d, s))
-    .map((d) => ({
-      id: d.id,
-      title: d.title,
-      kind: d.kind || 'document',
-      meta: d.meta || '',
-      body: d.body,
-      svg: d.svg,
-      evidence: evInfo(idx, s, d.evidence),
-      unread: !s.seen.police[d.id] || undefined,
-    }));
+    .filter((d) => met(d.requires, s))
+    .map((d) => {
+      const base = { id: d.id, key: d.id, title: d.title, kind: d.kind || 'document', meta: d.meta || '' };
+      if (!unlocked(d, s)) return { ...base, lock: lockInfo(d, s) };
+      if (!contentVisible(d, s)) return null;
+      return { ...base, body: d.body, svg: d.svg, pin: pinInfo(idx, s, d.id), isNew: !seen[d.id] || undefined };
+    })
+    .filter(Boolean);
   const I = c.interrogations;
   const suspects = Object.entries(I.suspects || {}).map(([sid, sus]) => {
     const cur = sus.versions[s.versions[sid]];
     const allQ = [...(sus.questions || []), ...sus.versions.flatMap((v) => v.questions || [])];
+    const claimText = (id) => idx.claims[id]?.claim.text || '';
     const transcript = (s.log[sid] || []).map((l) => {
       if (l.k === 's') {
         const v = sus.versions[idx.versions[l.v].index];
-        return { k: 's', text: v.statement, current: v.id === cur.id, evidence: evInfo(idx, s, v.evidence) };
+        const current = v.id === cur.id;
+        return { k: 's', current, claims: (v.claims || []).map((cl) => ({ id: cl.id, text: cl.text, pin: pinInfo(idx, s, cl.id) })) };
       }
       if (l.k === 'q') {
         const q = allQ.find((q) => q.id === l.q);
-        return { k: 'q', text: q.text, answer: q.answer, evidence: evInfo(idx, s, q.evidence) };
+        return { k: 'q', text: q.text, answer: q.answer, pin: pinInfo(idx, s, q.id) };
       }
-      const title = idx.ev[l.ev]?.title || '';
-      if (l.r === 'break') {
-        const v = sus.versions[idx.versions[l.v].index];
-        return { k: 'c', ev: title, r: 'break', text: v.breaks[l.i].reaction };
-      }
-      if (l.r === 'react') return { k: 'c', ev: title, r: 'react', text: sus.reactions[l.i].text };
-      return { k: 'c', ev: title, r: 'miss', text: (sus.deflect || [])[l.i] || 'אין לי מה להגיד על זה.' };
+      const base = { k: 'c', ev: idx.ev[l.ev]?.title || '', claim: claimText(l.cl), r: l.r };
+      if (l.r === 'break') return { ...base, text: idx.claims[l.cl].claim.breaks[l.i].reaction };
+      if (l.r === 'react') return { ...base, text: sus.reactions[l.i].text };
+      if (l.r === 'early') return { ...base, text: sus.early || 'לא ברור לי מה זה קשור למה שאמרתי עכשיו.' };
+      return { ...base, text: (sus.deflect || [])[l.i] || 'אין לי מה להגיד על זה.' };
     });
-    const questions = [...(sus.questions || []), ...(cur.questions || [])]
-      .filter((q) => !s.asked[q.id] && met(q.requires, s))
-      .map((q) => ({ id: q.id, text: q.text }));
-    return { id: sid, transcript, questions, cooldownUntil: s.cooldown[sid] || 0 };
+    return {
+      id: sid,
+      transcript,
+      claims: claimsOf(cur),
+      questions: askable(c, s, sid).map((q) => ({ id: q.id, text: q.text })),
+      cooldownUntil: s.cooldown[sid] || 0,
+      isNew: !seen[cur.id] || undefined,
+      versionKey: cur.id,
+    };
   });
   return { documents, suspects };
 }
@@ -197,13 +203,26 @@ function tvView(c, idx, s, view) {
   view.pinned = view.pinned.map((p) => ({ ...p, detail: idx.ev[p.id].detail || '' }));
   view.timeline = (c.timeline || [])
     .filter((t) => met(t.requires, s))
-    .map((t) => ({ id: t.id, day: t.day || 0, time: t.time, text: t.text, suspect: t.suspect || null }))
+    .map((t) => ({
+      id: t.id,
+      day: t.day || 0,
+      time: t.time,
+      text: t.text,
+      suspect: t.suspect || null,
+      place: t.place || null,
+      // "claim" = לפי דברי חשוד, עד שמתקבל אימות
+      claim: (t.kind === 'claim' && !(t.confirmedBy && met(t.confirmedBy, s))) || undefined,
+    }))
     .sort((a, b) => a.day - b.day || a.time.localeCompare(b.time));
   view.map = c.meta.map || null;
+  // תיק חשוד לתצוגה משותפת: הגרסה הנוכחית שלו גלויה לשני השחקנים על המסך
+  view.statements = Object.fromEntries(
+    Object.entries(c.interrogations.suspects || {}).map(([sid, sus]) => [sid, s.phase === 'lobby' ? [] : claimsOf(sus.versions[s.versions[sid]]).map((x) => x.text)]),
+  );
 }
 
-export function buildView(role, c, idx, s, present) {
-  const view = common(c, idx, s, present);
+export function buildView(role, c, idx, s, present, env) {
+  const view = common(c, idx, s, present, env);
   view.role = role;
   const notifsFor = (r) => s.notifs.filter((n) => n.to.includes(r)).map(({ to, ...n }) => n);
   if (role === 'victim') {

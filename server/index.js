@@ -1,6 +1,7 @@
 // שרת: קבצים סטטיים + WebSocket. מקור האמת היחיד למצב המשחק.
 import http from 'node:http';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
@@ -19,6 +20,10 @@ const DEFAULT_CASE = process.env.CASE || 'demo';
 const TIME_SCALE = Number(process.env.TIME_SCALE || 1);
 const CLIENT_DIR = path.join(ROOT, 'client');
 const UNDO_MAX = 5;
+// הכתובת שמקודדת ב-QR. PUBLIC_URL (למשל כתובת ה-ts.net) גוברת; אחרת הלקוח משתמש בכתובת שלו,
+// ואם היא localhost (הטלוויזיה רצה על ה-Pi עצמו) נופלים לכתובת ה-LAN.
+const lanIp = Object.values(os.networkInterfaces()).flat().find((n) => n && n.family === 'IPv4' && !n.internal)?.address;
+const ENV = { publicUrl: (process.env.PUBLIC_URL || '').replace(/\/$/, '') || null, lanUrl: lanIp ? `http://${lanIp}:${PORT}` : null };
 const ROLES = ['tv', 'victim', 'police', 'admin'];
 
 const store = createStore(path.join(DATA_DIR, 'state.json'));
@@ -113,6 +118,8 @@ function adminView() {
     paused: s.paused,
     clock: Math.round(s.clock),
     undoCount: game.undo.length,
+    joinUrl: ENV.publicUrl,
+    lanUrl: ENV.lanUrl,
     present: present(),
   };
 }
@@ -127,10 +134,20 @@ function broadcast() {
   for (const cl of clients) {
     if (!cl.role) continue;
     if (!cache[cl.role]) {
-      cache[cl.role] =
-        cl.role === 'admin' ? adminView() : buildView(cl.role, game.c, game.idx, game.state, pres);
+      const view =
+        cl.role === 'admin' ? adminView() : buildView(cl.role, game.c, game.idx, game.state, pres, ENV);
+      cache[cl.role] = { view };
     }
-    send(cl, { t: 'state', view: cache[cl.role] });
+    // לא שולחים שוב תצוגה זהה (למשל: הטלוויזיה לא מתרנדרת כשטלפון רק סימן הודעה כנקראה)
+    const entry = cache[cl.role];
+    if (!entry.json) {
+      const { clock, ...rest } = entry.view; // השעון לבדו לא מצדיק שליחה: הלקוח מקדם אותו בעצמו
+      entry.key = JSON.stringify(rest);
+      entry.json = JSON.stringify({ t: 'state', view: entry.view });
+    }
+    if (cl.last === entry.key) continue;
+    cl.last = entry.key;
+    if (cl.ws.readyState === 1) cl.ws.send(entry.json);
   }
 }
 
@@ -179,6 +196,7 @@ function handleAction(cl, a) {
     return send(cl, { t: 'error', text: 'שגיאה פנימית' });
   }
   if (r.error) return send(cl, { t: 'error', text: r.error });
+  if (r.toast) send(cl, { t: 'toast', text: r.toast });
   if (r.silent) return;
   if (r.undoable) {
     game.undo.push(before);
@@ -201,6 +219,7 @@ wss.on('connection', (ws) => {
     }
     if (m.t === 'hello' && ROLES.includes(m.role)) {
       cl.role = m.role;
+      cl.last = null;
       return broadcast();
     }
     if (m.t === 'act' && cl.role && m.a && typeof m.a === 'object') handleAction(cl, m.a);

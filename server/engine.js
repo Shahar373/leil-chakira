@@ -1,9 +1,11 @@
 // מנוע המשחק: מצב, פעולות ותנאי פתיחה. גנרי לחלוטין, מונע-נתונים.
 import crypto from 'node:crypto';
-import { met } from './caseLoader.js';
+import { met, normCode } from './caseLoader.js';
 
 export const PHONES = ['victim', 'police'];
 const other = (role) => (role === 'victim' ? 'police' : 'victim');
+const LOCK_TRIES = 3;
+const LOCK_WAIT_MS = 60000;
 
 export function newState(c) {
   const versions = {};
@@ -13,13 +15,14 @@ export function newState(c) {
     log[sid] = [];
   }
   return {
-    v: 1,
+    v: 2,
     gameId: crypto.randomBytes(4).toString('hex'),
     caseId: c.meta.id,
     phase: 'lobby', // lobby | play | ended
     act: 0,
     paused: false,
     clock: 0, // זמן משחק במילישניות (לא מתקדם בהשהיה)
+    lastProgress: 0, // זמן המשחק של ההתקדמות האחרונה (לאירועי "תקיעות")
     flags: {}, // flag -> זמן המשחק שבו נקבע
     pinned: [], // [{ ev, by }]
     links: {}, // ev -> suspect
@@ -28,6 +31,8 @@ export function newState(c) {
     asked: {},
     budgetLeft: 0,
     cooldown: {}, // suspect -> זמן משחק שעד אליו מסרב לדבר
+    lockTries: {}, // item -> מספר ניסיונות שגויים
+    lockUntil: {}, // item -> זמן משחק שעד אליו הנעילה חסומה
     votes: { victim: false, police: false },
     proposal: null,
     result: null,
@@ -38,6 +43,8 @@ export function newState(c) {
     hintOrder: [],
     seen: { victim: {}, police: {} },
     focus: null,
+    focusSeq: 0,
+    focusSuspect: null,
     feed: [],
     feedSeq: 0,
   };
@@ -46,9 +53,10 @@ export function newState(c) {
 function setFlag(state, flag) {
   if (!(flag in state.flags)) state.flags[flag] = state.clock;
 }
+const progress = (state) => (state.lastProgress = state.clock);
 
-function feed(state, text, kind = 'info') {
-  state.feed.push({ id: ++state.feedSeq, text, kind });
+function feed(state, text, kind = 'info', by = null) {
+  state.feed.push({ id: ++state.feedSeq, text, kind, by });
   if (state.feed.length > 20) state.feed.shift();
 }
 
@@ -56,9 +64,8 @@ function notify(state, to, n) {
   state.notifs.push({ id: ++state.notifSeq, to, ...n });
 }
 
-function lastAct(c) {
-  return c.meta.acts.length;
-}
+const lastAct = (c) => c.meta.acts.length;
+export const boardSlots = (c) => c.meta.boardSlots ?? 10;
 
 function advanceAct(c, state) {
   state.act += 1;
@@ -67,13 +74,13 @@ function advanceAct(c, state) {
   state.budgetLeft += (c.interrogations.budget || [])[state.act - 1] || 0;
   setFlag(state, `act:${state.act}`);
   if (state.act === 1) {
-    for (const sus of Object.values(c.interrogations.suspects || {})) {
-      if (sus.versions?.[0]) setFlag(state, `ver:${sus.versions[0].id}`);
-    }
     for (const [sid, sus] of Object.entries(c.interrogations.suspects || {})) {
-      if (sus.versions?.[0]) state.log[sid].push({ k: 's', v: sus.versions[0].id });
+      if (!sus.versions?.[0]) continue;
+      setFlag(state, `ver:${sus.versions[0].id}`);
+      state.log[sid].push({ k: 's', v: sus.versions[0].id });
     }
   }
+  progress(state);
   const a = c.meta.acts[state.act - 1];
   feed(state, `${a.title}${a.subtitle ? ' · ' + a.subtitle : ''}`, 'act');
 }
@@ -81,48 +88,80 @@ function advanceAct(c, state) {
 function finish(c, state) {
   const p = state.proposal;
   const sol = c.solution;
-  const correct = {
-    culprit: p.culprit === sol.culprit,
-    motive: p.motive === sol.motive,
-    method: p.method === sol.method,
-  };
+  const correct = {};
+  const proofOk = {};
+  for (const k of ['culprit', 'motive', 'method']) {
+    correct[k] = p[k] === sol[k];
+    proofOk[k] = correct[k] && (p.proof[k] || []).some((e) => sol.proof[k].includes(e));
+  }
   const score = Object.values(correct).filter(Boolean).length;
-  const ending =
-    c.epilogue.endings.find(
-      (e) =>
-        (e.when?.culprit === undefined || e.when.culprit === correct.culprit) &&
-        (e.when?.minScore === undefined || score >= e.when.minScore),
-    ) || c.epilogue.endings[c.epilogue.endings.length - 1];
-  state.result = { proposal: { culprit: p.culprit, motive: p.motive, method: p.method }, correct, score, ending: ending.id, at: state.clock };
+  const proofScore = Object.values(proofOk).filter(Boolean).length;
+  const ending = pickEnding(c, correct.culprit, score, proofScore);
+  state.result = {
+    proposal: { culprit: p.culprit, motive: p.motive, method: p.method, proof: p.proof },
+    correct,
+    proofOk,
+    score,
+    proofScore,
+    ending: ending.id,
+    at: state.clock,
+  };
   state.proposal = null;
   state.phase = 'ended';
   feed(state, 'התיק נסגר', 'act');
 }
 
+/** הסיום הראשון שתנאיו מתקיימים: when = { culprit?, minScore?, minProof? } */
+export function pickEnding(c, culpritOk, score, proofScore) {
+  const list = c.epilogue.endings;
+  return (
+    list.find(
+      (e) =>
+        (e.when?.culprit === undefined || e.when.culprit === culpritOk) &&
+        (e.when?.minScore === undefined || score >= e.when.minScore) &&
+        (e.when?.minProof === undefined || proofScore >= e.when.minProof),
+    ) || list[list.length - 1]
+  );
+}
+
+/** שאלות שאפשר לשאול כרגע: של החשוד ושל כל גרסה שכבר נחשפה (שבירת גרסה לא מוחקת שאלות) */
+export function askable(c, state, sid) {
+  const sus = c.interrogations.suspects[sid];
+  const reached = sus.versions.slice(0, state.versions[sid] + 1);
+  return [...(sus.questions || []), ...reached.flatMap((v) => v.questions || [])].filter(
+    (q) => !state.asked[q.id] && met(q.requires, state),
+  );
+}
+
 /**
  * מפעיל פעולת שחקן. משנה את state במקום.
- * מחזיר { ok: true, undoable } או { error }.
+ * מחזיר { ok: true, undoable?, silent? } או { error }.
  */
 export function applyAction(c, idx, state, role, a) {
-  const isPhone = PHONES.includes(role);
-  if (!isPhone) return { error: 'תצוגה בלבד' };
+  if (!PHONES.includes(role)) return { error: 'תצוגה בלבד' };
   const playing = state.phase === 'play';
+  const isPinned = (ev) => state.pinned.some((p) => p.ev === ev);
 
   switch (a.a) {
     case 'seen': {
-      if (typeof a.id !== 'string') return { error: 'bad' };
-      const prev = state.seen[role][a.id];
-      const n = Number(a.n) || 1;
-      if (prev === n) return { ok: true, silent: true };
-      state.seen[role][a.id] = n;
-      return { ok: true };
-    }
-    case 'open': {
-      const it = idx.items[a.id];
-      if (!it || it.owner !== role || !it.visible(state)) return { ok: true, silent: true };
-      if (`open:${a.id}` in state.flags) return { ok: true, silent: true };
-      setFlag(state, `open:${a.id}`);
-      return { ok: true };
+      // סימון פריטים כנקראו (אצווה אחת). קובע גם דגלי open לתנאי פתיחה ולרמזים.
+      const ids = Array.isArray(a.ids) ? a.ids.slice(0, 500) : [];
+      let changed = false;
+      for (const key of ids) {
+        if (typeof key !== 'string') continue;
+        const id = key.split('~')[0]; // "id~r" = הודעה ששוחזרה, נספרת מחדש כלא נקראה
+        const it = idx.items[id];
+        if (!it || it.owner !== role || !it.visible(state)) continue;
+        if (!state.seen[role][key]) {
+          state.seen[role][key] = 1;
+          changed = true;
+        }
+        if (!(`open:${id}` in state.flags)) {
+          setFlag(state, `open:${id}`);
+          changed = true;
+        }
+      }
+      return changed ? { ok: true } : { ok: true, silent: true };
     }
     case 'pause': {
       if (!playing) return { error: 'המשחק לא פעיל' };
@@ -139,18 +178,25 @@ export function applyAction(c, idx, state, role, a) {
       if (state.act >= lastAct(c)) return { error: 'זו המערכה האחרונה' };
       state.votes[role] = !!a.on;
       if (state.votes.victim && state.votes.police) advanceAct(c, state);
+      else if (a.on && playing)
+        notify(state, [other(role)], { icon: '🍽️', title: 'מוכנים למערכה הבאה?', body: 'הטלפון השני מוכן לעבור. מאשרים במטה החקירה.', open: { app: 'panel', tab: 'act' } });
       return { ok: true, undoable: true };
     }
     case 'pin': {
       if (!playing) return { error: 'המשחק לא פעיל' };
       const e = idx.ev[a.ev];
-      if (!e || !e.container) return { error: 'ראיה לא קיימת' };
-      if (e.owner !== role || !idx.items[e.container].visible(state)) return { error: 'הראיה לא זמינה' };
-      if (state.pinned.some((p) => p.ev === a.ev)) return { ok: true, silent: true };
+      if (!e) return { error: 'פריט לא קיים' };
+      if (e.owner !== role || !idx.items[e.container].visible(state)) return { error: 'הפריט לא זמין' };
+      if (isPinned(a.ev)) return { ok: true, silent: true };
+      if (state.pinned.filter((p) => p.by === role).length >= boardSlots(c))
+        return { error: `הלוח שלך מלא (${boardSlots(c)} מקומות). הסירו משהו כדי לפנות מקום` };
       state.pinned.push({ ev: a.ev, by: role });
       setFlag(state, `pin:${a.ev}`);
       state.focus = a.ev;
-      feed(state, `ראיה חדשה על הלוח: ${e.title}`, 'pin');
+      state.focusSuspect = null;
+      state.focusSeq += 1;
+      progress(state);
+      feed(state, `חדש על הלוח: ${e.title}`, 'pin', role);
       return { ok: true, undoable: true };
     }
     case 'unpin': {
@@ -164,18 +210,42 @@ export function applyAction(c, idx, state, role, a) {
     }
     case 'link': {
       if (!playing) return { error: 'המשחק לא פעיל' };
-      if (!state.pinned.some((p) => p.ev === a.ev)) return { error: 'הראיה לא על הלוח' };
+      if (!isPinned(a.ev)) return { error: 'הפריט לא על הלוח' };
       if (a.suspect && !c.suspects.some((s) => s.id === a.suspect)) return { error: 'חשוד לא קיים' };
       if (a.suspect) state.links[a.ev] = a.suspect;
       else delete state.links[a.ev];
-      state.focus = a.ev;
       return { ok: true, undoable: true };
     }
     case 'focus': {
-      if (!state.pinned.some((p) => p.ev === a.ev)) return { error: 'הראיה לא על הלוח' };
-      state.focus = a.ev;
-      state.focusSeq = (state.focusSeq || 0) + 1;
+      // "הצג בטלוויזיה": ראיה מהלוח או תיק של חשוד
+      if (a.suspect) {
+        if (!c.suspects.some((s) => s.id === a.suspect)) return { error: 'חשוד לא קיים' };
+        if (state.focusSuspect === a.suspect) return { ok: true, silent: true };
+        state.focusSuspect = a.suspect;
+      } else {
+        if (!isPinned(a.ev)) return { error: 'הפריט לא על הלוח' };
+        state.focus = a.ev;
+        state.focusSuspect = null;
+      }
+      state.focusSeq += 1;
       return { ok: true };
+    }
+    case 'unlock': {
+      if (!playing) return { error: 'המשחק לא פעיל' };
+      const it = idx.items[a.id];
+      if (!it || !it.lock || it.owner !== role || !it.listed(state)) return { error: 'אין מה לפתוח' };
+      if (`unlock:${a.id}` in state.flags) return { ok: true, silent: true };
+      if ((state.lockUntil[a.id] || 0) > state.clock) return { error: 'יותר מדי ניסיונות. נסו שוב בעוד דקה' };
+      const codes = [it.lock.code, ...(it.lock.alt || [])].map(normCode);
+      if (!codes.includes(normCode(a.code))) {
+        state.lockTries[a.id] = (state.lockTries[a.id] || 0) + 1;
+        if (state.lockTries[a.id] % LOCK_TRIES === 0) state.lockUntil[a.id] = state.clock + LOCK_WAIT_MS;
+        return { ok: true, toast: 'קוד שגוי' };
+      }
+      setFlag(state, `unlock:${a.id}`);
+      progress(state);
+      feed(state, 'נעילה נפתחה בטלפון של הקורבן', 'event', role);
+      return { ok: true, undoable: true, toast: 'נפתח! 🔓' };
     }
     case 'ask': {
       if (!playing) return { error: 'המשחק לא פעיל' };
@@ -183,56 +253,72 @@ export function applyAction(c, idx, state, role, a) {
       const qi = idx.questions[a.q];
       if (!qi) return { error: 'שאלה לא קיימת' };
       const sid = qi.suspect;
-      const cur = c.interrogations.suspects[sid].versions[state.versions[sid]];
-      if (qi.version && qi.version !== cur.id) return { error: 'השאלה כבר לא רלוונטית' };
-      if (!met(qi.q.requires, state)) return { error: 'השאלה לא זמינה' };
       if (state.asked[a.q]) return { ok: true, silent: true };
+      if (!askable(c, state, sid).some((q) => q.id === a.q)) return { error: 'השאלה לא זמינה' };
       if ((state.cooldown[sid] || 0) > state.clock) return { error: 'החשוד מסרב לדבר כרגע' };
       if (state.budgetLeft <= 0) return { error: 'נגמרו השאלות למערכה הזו' };
       state.budgetLeft -= 1;
       state.asked[a.q] = true;
       setFlag(state, `asked:${a.q}`);
       state.log[sid].push({ k: 'q', q: a.q });
+      progress(state);
       return { ok: true, undoable: true };
     }
     case 'confront': {
+      // מטיחים ראיה מהלוח במשפט מסוים בגרסה הנוכחית של החשוד
       if (!playing) return { error: 'המשחק לא פעיל' };
       if (role !== 'police') return { error: 'רק תיק המשטרה מנהל חקירות' };
-      const sus = c.interrogations.suspects[a.suspect];
-      if (!sus) return { error: 'חשוד לא קיים' };
-      if (!state.pinned.some((p) => p.ev === a.ev)) return { error: 'אפשר להטיח רק ראיה שעל הלוח' };
-      if ((state.cooldown[a.suspect] || 0) > state.clock) return { error: 'החשוד מסרב לדבר כרגע' };
       const sid = a.suspect;
+      const sus = c.interrogations.suspects[sid];
+      if (!sus) return { error: 'חשוד לא קיים' };
       const cur = sus.versions[state.versions[sid]];
-      const bi = (cur.breaks || []).findIndex((b) => b.evidence === a.ev);
+      const claim = (cur.claims || []).find((x) => x.id === a.claim);
+      if (!claim) return { error: 'בחרו משפט מהגרסה הנוכחית' };
+      if (!isPinned(a.ev)) return { error: 'אפשר להטיח רק מה שעל הלוח' };
+      if ((state.cooldown[sid] || 0) > state.clock) return { error: 'החשוד מסרב לדבר כרגע' };
+      const bi = (claim.breaks || []).findIndex((b) => b.evidence === a.ev);
       if (bi >= 0) {
-        const br = cur.breaks[bi];
+        const br = claim.breaks[bi];
         state.versions[sid] = idx.versions[br.to].index;
         setFlag(state, `ver:${br.to}`);
-        setFlag(state, `broke:${cur.id}`);
-        state.log[sid].push({ k: 'c', ev: a.ev, r: 'break', v: cur.id, i: bi });
+        setFlag(state, `broke:${claim.id}`);
+        state.log[sid].push({ k: 'c', ev: a.ev, cl: claim.id, r: 'break', i: bi });
         state.log[sid].push({ k: 's', v: br.to });
-        const name = c.suspects.find((s) => s.id === sid)?.name || '';
-        feed(state, `${name}: הגרסה נשברה!`, 'break');
+        state.focusSuspect = sid;
+        state.focusSeq += 1;
+        progress(state);
+        feed(state, `${c.suspects.find((s) => s.id === sid)?.name || ''}: הגרסה נשברה!`, 'break', role);
         return { ok: true, undoable: true };
       }
       const ri = (sus.reactions || []).findIndex((r) => r.evidence === a.ev);
       if (ri >= 0) {
         setFlag(state, `react:${sid}:${a.ev}`);
-        state.log[sid].push({ k: 'c', ev: a.ev, r: 'react', i: ri });
+        state.log[sid].push({ k: 'c', ev: a.ev, cl: claim.id, r: 'react', i: ri });
         return { ok: true, undoable: true };
       }
+      // ראיה נכונה שהוטחה מוקדם מדי (רלוונטית לגרסה מאוחרת יותר): לא עולה כלום
+      const later = sus.versions.slice(state.versions[sid] + 1).some((v) => (v.claims || []).some((x) => (x.breaks || []).some((b) => b.evidence === a.ev)));
+      if (later) {
+        state.log[sid].push({ k: 'c', ev: a.ev, cl: claim.id, r: 'early' });
+        return { ok: true, undoable: true };
+      }
+      // הטחה שגויה עולה שאלה מהתקציב. כשהתקציב ריק, החשוד משתתק לזמן מה (כך אין מבוי סתום).
       const misses = state.log[sid].filter((l) => l.k === 'c' && l.r === 'miss').length;
-      state.log[sid].push({ k: 'c', ev: a.ev, r: 'miss', i: misses % Math.max(1, (sus.deflect || []).length) });
-      state.cooldown[sid] = state.clock + (c.interrogations.cooldownSec ?? 120) * 1000;
+      state.log[sid].push({ k: 'c', ev: a.ev, cl: claim.id, r: 'miss', i: misses % Math.max(1, (sus.deflect || []).length) });
+      if (state.budgetLeft > 0) state.budgetLeft -= 1;
+      else state.cooldown[sid] = state.clock + (c.interrogations.cooldownSec ?? 120) * 1000;
       return { ok: true, undoable: true };
     }
     case 'hint': {
       if (!playing) return { error: 'המשחק לא פעיל' };
       const h = (c.hints || []).find(
-        (h) => met(h.requires, state) && !met(h.done, state) && (state.hints[h.id] || 0) < h.levels.length,
+        (h) =>
+          (!a.suspect || h.suspect === a.suspect) &&
+          met(h.requires, state) &&
+          !met(h.done, state) &&
+          (state.hints[h.id] || 0) < h.levels.length,
       );
-      if (!h) return { error: 'אין כרגע רמז חדש. נסו להצליב את מה שכבר יש לכם' };
+      if (!h) return { error: a.suspect ? 'אין כרגע רמז חדש על החשוד הזה' : 'אין כרגע רמז חדש. נסו להצליב את מה שכבר יש לכם' };
       state.hints[h.id] = (state.hints[h.id] || 0) + 1;
       if (!state.hintOrder.includes(h.id)) state.hintOrder.push(h.id);
       return { ok: true, undoable: true };
@@ -247,17 +333,29 @@ export function applyAction(c, idx, state, role, a) {
         !acc.methods.some((m) => m.id === a.method)
       )
         return { error: 'יש לבחור מי, מניע ואיך' };
-      state.proposal = { by: role, culprit: a.culprit, motive: a.motive, method: a.method };
+      const proof = {};
+      for (const k of ['culprit', 'motive', 'method']) {
+        const list = Array.isArray(a.proof?.[k]) ? [...new Set(a.proof[k])] : [];
+        if (list.length < 1 || list.length > 2 || !list.every(isPinned)) return { error: 'לכל טענה מצמידים ראיה אחת או שתיים מהלוח' };
+        proof[k] = list;
+      }
+      state.proposal = { by: role, culprit: a.culprit, motive: a.motive, method: a.method, proof };
+      notify(state, [other(role)], { icon: '⚖️', title: 'האשמה ממתינה לאישורך', body: 'הטלפון השני הגיש האשמה סופית.', open: { app: 'panel', tab: 'act' } });
       return { ok: true, undoable: true };
     }
     case 'reject': {
       if (!state.proposal) return { ok: true, silent: true };
+      if (state.proposal.by !== role) notify(state, [state.proposal.by], { icon: '⚖️', title: 'ההאשמה לא אושרה', body: 'הטלפון השני רוצה לחשוב עוד.', open: { app: 'panel', tab: 'act' } });
       state.proposal = null;
       return { ok: true, undoable: true };
     }
     case 'approve': {
       if (!playing || !state.proposal) return { error: 'אין האשמה לאישור' };
       if (state.proposal.by !== other(role)) return { error: 'הטלפון השני צריך לאשר' };
+      if (!Object.values(state.proposal.proof).flat().every(isPinned)) {
+        state.proposal = null;
+        return { ok: true, toast: 'ראיה שהוצמדה להאשמה הוסרה מהלוח. הגישו מחדש' };
+      }
       finish(c, state);
       return { ok: true, undoable: true };
     }
@@ -274,13 +372,20 @@ export function tick(c, state, dtMs) {
   while (again) {
     again = false;
     for (const ev of c.events || []) {
-      if (state.fired[ev.id]) continue;
-      const flag = ev.when.flag || `act:${ev.when.act}`;
-      const base = state.flags[flag];
-      if (base === undefined || !met(ev.requires, state)) continue;
-      if (state.clock < base + (ev.when.after || 0) * 1000) continue;
+      if (state.fired[ev.id] || !met(ev.requires, state)) continue;
+      let due;
+      if (ev.when.idle !== undefined) {
+        // אירוע "תקיעות": יורה אחרי פרק זמן בלי התקדמות
+        due = state.lastProgress + ev.when.idle * 1000;
+      } else {
+        const base = state.flags[ev.when.flag || `act:${ev.when.act}`];
+        if (base === undefined) continue;
+        due = base + (ev.when.after || 0) * 1000;
+      }
+      if (state.clock < due) continue;
       state.fired[ev.id] = true;
       setFlag(state, `event:${ev.id}`);
+      if (ev.when.idle !== undefined) progress(state);
       const to = ev.to === 'both' ? PHONES : [ev.to];
       if (ev.title) notify(state, to, { title: ev.title, body: ev.body || '', icon: ev.icon, open: ev.open });
       if (ev.feed) feed(state, ev.feed, 'event');

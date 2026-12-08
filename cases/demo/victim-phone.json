@@ -1,52 +1,215 @@
 {
   "owner": "סבתא רחל",
   "contacts": {
-    "yossi": { "name": "יוסי", "color": "#e07a5f" },
-    "dana": { "name": "דנה", "color": "#3d85c6" },
-    "motti": { "name": "מוטי", "color": "#6aa84f" },
-    "tzipora": { "name": "ציפורה השכנה", "color": "#a64d79" }
+    "yossi": {
+      "name": "יוסי",
+      "color": "#e07a5f"
+    },
+    "dana": {
+      "name": "דנה",
+      "color": "#3d85c6"
+    },
+    "motti": {
+      "name": "מוטי",
+      "color": "#6aa84f"
+    },
+    "tzipora": {
+      "name": "ציפורה השכנה",
+      "color": "#a64d79"
+    }
   },
   "chats": [
     {
-      "id": "c_family", "name": "משפחת לוי 🏠", "emoji": "👨‍👩‍👧", "type": "group", "sub": "יוסי, דנה, מוטי, את",
+      "id": "c_family",
+      "name": "משפחת לוי 🏠",
+      "emoji": "👨‍👩‍👧",
+      "type": "group",
+      "sub": "יוסי, דנה, מוטי, את",
       "messages": [
-        { "id": "f1", "from": "me", "day": 0, "time": "22:05", "text": "העוגה במקרר. מי שנוגע בה לפני יום שישי, מסתבך איתי." },
-        { "id": "f2", "from": "yossi", "time": "22:07", "text": "אמא אני בדיאטה, אין לך מה לדאוג 💪" },
-        { "id": "f3", "from": "motti", "time": "22:10", "text": "רחל, רק תגידי מה יש בקרם. רק את זה." },
-        { "id": "f4", "from": "me", "time": "22:11", "text": "לא." },
-        { "id": "f5", "from": "dana", "time": "23:45", "text": "אבא, למה האוטו שלך לא בחניה? 🤨", "evidence": "ev_car" },
-        { "id": "f6", "from": "yossi", "time": "23:46", "text": "לכי לישון דנה" },
-        { "id": "f7", "from": "motti", "day": 1, "time": "02:20", "deleted": true, "recover": { "requires": { "act": 2 }, "text": "מישהו יודע איפה יש קופסה גדולה לעוגה?" }, "evidence": "ev_box" },
-        { "id": "f8", "from": "me", "day": 2, "time": "07:02", "text": "איפה העוגה?!" },
-        { "id": "f9", "from": "me", "time": "07:02", "kind": "voice", "duration": "0:07", "transcript": "אני סופרת עד שלוש. אחת. שתיים. מי שלקח, שיחזיר, ולא יקרה לו כלום. כמעט כלום." }
+        {
+          "id": "f1",
+          "from": "me",
+          "day": 0,
+          "time": "22:05",
+          "text": "העוגה במקרר. מי שנוגע בה לפני יום שישי, מסתבך איתי."
+        },
+        {
+          "id": "f2",
+          "from": "yossi",
+          "time": "22:07",
+          "text": "אמא אני בדיאטה, אין לך מה לדאוג 💪"
+        },
+        {
+          "id": "f3",
+          "from": "motti",
+          "time": "22:10",
+          "text": "רחל, רק תגידי מה יש בקרם. רק את זה."
+        },
+        {
+          "id": "f4",
+          "from": "me",
+          "time": "22:11",
+          "text": "לא."
+        },
+        {
+          "id": "f5",
+          "from": "dana",
+          "time": "23:45",
+          "text": "אבא, למה האוטו שלך לא בחניה? 🤨",
+          "evidence": "ev_car"
+        },
+        {
+          "id": "f6",
+          "from": "yossi",
+          "time": "23:46",
+          "text": "לכי לישון דנה"
+        },
+        {
+          "id": "f7",
+          "from": "motti",
+          "day": 1,
+          "time": "02:20",
+          "deleted": true,
+          "recover": {
+            "requires": {
+              "act": 2
+            },
+            "text": "מישהו יודע איפה יש קופסה גדולה לעוגה?"
+          },
+          "evidence": "ev_box"
+        },
+        {
+          "id": "f8",
+          "from": "me",
+          "day": 2,
+          "time": "07:02",
+          "text": "איפה העוגה?!"
+        },
+        {
+          "id": "f9",
+          "from": "me",
+          "time": "07:02",
+          "kind": "voice",
+          "duration": "0:07",
+          "transcript": "אני סופרת עד שלוש. אחת. שתיים. מי שלקח, שיחזיר, ולא יקרה לו כלום. כמעט כלום."
+        }
       ]
     },
     {
-      "id": "c_motti", "name": "מוטי", "emoji": "🧔", "type": "private",
+      "id": "c_motti",
+      "name": "מוטי",
+      "emoji": "🧔",
+      "type": "private",
       "messages": [
-        { "id": "mo1", "from": "motti", "day": 0, "time": "18:30", "text": "רחל, בחייאת. יש לי אירוע חשוב בעבודה מחר. רק הפעם תני לי את המתכון." },
-        { "id": "mo2", "from": "me", "time": "18:41", "text": "המתכון יורד איתי לקבר, מוטי.", "evidence": "ev_recipe" },
-        { "id": "mo3", "from": "motti", "time": "18:42", "text": "😤" }
+        {
+          "id": "mo1",
+          "from": "motti",
+          "day": 0,
+          "time": "18:30",
+          "text": "רחל, בחייאת. יש לי אירוע חשוב בעבודה מחר. רק הפעם תני לי את המתכון."
+        },
+        {
+          "id": "mo2",
+          "from": "me",
+          "time": "18:41",
+          "text": "המתכון יורד איתי לקבר, מוטי.",
+          "evidence": "ev_recipe"
+        },
+        {
+          "id": "mo3",
+          "from": "motti",
+          "time": "18:42",
+          "text": "😤"
+        }
       ]
     },
     {
-      "id": "c_dana", "name": "דנה", "emoji": "👧", "type": "private",
+      "id": "c_dana",
+      "name": "דנה",
+      "emoji": "👧",
+      "type": "private",
       "messages": [
-        { "id": "d1", "from": "dana", "day": 1, "time": "01:00", "kind": "image", "image": { "emoji": "🎂", "bg": "#cfe8ff", "caption": "המקרר, 01:00" }, "text": "סבתא העוגה נראית מ-ט-ו-ר-ף 😍 מעלה לסטורי", "evidence": "ev_story" }
+        {
+          "id": "d1",
+          "from": "dana",
+          "day": 1,
+          "time": "01:00",
+          "kind": "image",
+          "image": {
+            "emoji": "🎂",
+            "bg": "#cfe8ff",
+            "caption": "המקרר, 01:00"
+          },
+          "text": "סבתא העוגה נראית מ-ט-ו-ר-ף 😍 מעלה לסטורי",
+          "evidence": "ev_story"
+        }
       ]
     },
     {
-      "id": "c_tzipora", "name": "ציפורה השכנה", "emoji": "👵", "type": "private", "requires": { "all": ["event:e_neighbor"] },
+      "id": "c_tzipora",
+      "name": "ציפורה השכנה",
+      "emoji": "👵",
+      "type": "private",
+      "requires": {
+        "all": [
+          "event:e_neighbor"
+        ]
+      },
       "messages": [
-        { "id": "t1", "from": "tzipora", "day": 2, "time": "07:40", "text": "רחל'ה, הכול בסדר אצלכם? שמעתי תא מטען נטרק בשתיים ורבע בלילה. מי נוסע בשעה כזאת?", "evidence": "ev_neighbor" }
+        {
+          "id": "t1",
+          "from": "tzipora",
+          "day": 2,
+          "time": "07:40",
+          "text": "רחל'ה, הכול בסדר אצלכם? שמעתי תא מטען נטרק בשתיים ורבע בלילה. מי נוסע בשעה כזאת?",
+          "evidence": "ev_neighbor"
+        }
       ]
     }
   ],
   "gallery": [
-    { "id": "g_cake", "title": "העוגה מוכנה!", "day": 0, "time": "21:50", "emoji": "🎂", "bg": "#ffe0b2", "caption": "שלוש קומות. צולם ב-21:50." },
-    { "id": "g_door", "title": "מצלמת הדלת", "day": 1, "time": "02:12", "emoji": "🚪", "bg": "#263238", "caption": "02:12: דמות יוצאת מהבית ומחזיקה משהו גדול ועגול בשתי ידיים.", "requires": { "all": ["event:e_door"] }, "evidence": "ev_door" }
+    {
+      "id": "g_cake",
+      "title": "העוגה מוכנה!",
+      "day": 0,
+      "time": "21:50",
+      "emoji": "🎂",
+      "bg": "#ffe0b2",
+      "caption": "שלוש קומות. צולם ב-21:50."
+    },
+    {
+      "id": "g_door",
+      "title": "מצלמת הדלת",
+      "day": 1,
+      "time": "02:12",
+      "emoji": "🚪",
+      "bg": "#263238",
+      "caption": "02:12: דמות יוצאת מהבית ומחזיקה משהו גדול ועגול בשתי ידיים.",
+      "requires": {
+        "all": [
+          "event:e_door"
+        ]
+      },
+      "evidence": "ev_door"
+    }
   ],
   "notes": [
-    { "id": "n_list", "title": "לא לשכוח", "time": "אתמול", "body": "• להחביא את המתכון (לא במגירה! מוטי מחפש שם)\n• יום שישי: העוגה לארוחה\n• להזכיר ליוסי שסלט זה לא עונש" }
+    {
+      "id": "n_list",
+      "title": "לא לשכוח",
+      "time": "אתמול",
+      "body": "• להחביא את המתכון (לא במגירה! מוטי מחפש שם)\n• יום שישי: העוגה לארוחה\n• להזכיר ליוסי שסלט זה לא עונש"
+    },
+    {
+      "id": "n_secret",
+      "title": "🔒 פרטי",
+      "time": "אתמול",
+      "lock": {
+        "code": "1987",
+        "prompt": "הקוד: השנה שבה זכיתי בתחרות העוגות של השכונה"
+      },
+      "body": "מוטי ניסה לצלם את מחברת המתכונים בפסח. תפסתי אותו על חם.\nמאז המחברת בכספת, והקוד לכספת לא כתוב בשום מקום. גם לא כאן, מוטי.",
+      "evidence": "ev_notebook"
+    }
   ]
 }
