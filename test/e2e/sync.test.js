@@ -54,9 +54,24 @@ after(async () => {
   fs.rmSync(DATA, { recursive: true, force: true });
 });
 
+const introOk = async () => {
+  for (const p of [vic, pol]) await p.click('[data-act=intro-ok]');
+};
+const closeBanners = async (p) => {
+  for (const b of await p.locator('[data-banner=close]').all()) await b.click().catch(() => {});
+};
+const policeTab = (tab) => pol.click(`.tabs [data-tab=${tab}]`);
+const hold = async (page, sel) => {
+  const box = await page.locator(sel).boundingBox();
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.waitForTimeout(1900);
+  await page.mouse.up();
+};
+
 test('לובי: הטלוויזיה מציגה קודי QR ומי מחובר', async () => {
   await see(tv, '.tv-lobby');
-  assert.equal(await tv.locator('.join.on').count(), 2);
+  await tv.waitForFunction(() => document.querySelectorAll('.join.on').length === 2);
   const src = await tv.locator('.join img').first().getAttribute('src');
   const svg = await (await fetch(URL + src)).text();
   assert.ok(svg.startsWith('<svg'));
@@ -64,10 +79,11 @@ test('לובי: הטלוויזיה מציגה קודי QR ומי מחובר', as
 
 test('המשחק מתחיל רק כששני הטלפונים מוכנים', async () => {
   await vic.click('[data-act=vote]');
-  await seeText(tv, 'מוכן ✓');
+  await see(tv, '.join.ready');
   assert.equal(await tv.locator('.tv-board').count(), 0);
   await pol.click('[data-act=vote]');
   await see(tv, '.tv-board');
+  await introOk();
   await see(vic, '.home');
   await see(pol, '.doc-row');
 });
@@ -77,60 +93,82 @@ test('כל טלפון רואה רק את החלק שלו', async () => {
   assert.equal(await pol.locator('.app').count(), 0);
 });
 
-test('ראיה שסומנה בטלפון אחד מופיעה בטלוויזיה ובטלפון השני', async () => {
-  await vic.click('[data-screen=chats]');
+test('כל הודעה ניתנת לסימון, והסימון מופיע בטלוויזיה ובטלפון השני', async () => {
+  await vic.click('[data-act=go][data-screen=chats]');
   await vic.click('[data-id=c_family]');
-  await vic.click('[data-ev=ev_car]');
-  await see(tv, '.pin-card');
-  await see(tv, '.spot-card[data-ev=ev_car]');
-  await pol.click('.tabs [data-tab=panel]');
+  await vic.click('[data-act=pin][data-ev=x_f2]'); // הודעה רגילה, לא ראיה מוגדרת
+  await see(tv, '.pin-card[data-ev=x_f2]');
+  await vic.click('[data-act=unpin][data-ev=x_f2]');
+  await see(tv, '.pin-card[data-ev=x_f2]', { state: 'detached' });
+  await vic.click('[data-act=pin][data-ev=ev_car]');
+  await see(tv, '.pin-card[data-ev=ev_car]');
+  await see(tv, '.tv-spot[data-mode="evidence"][data-ev=ev_car]');
+  await policeTab('panel');
   await see(pol, '[data-act=ev-toggle][data-id=ev_car]');
 });
 
 test('קישור ראיה לחשוד מתעדכן בטלוויזיה', async () => {
   await pol.click('[data-act=ev-toggle][data-id=ev_car]');
-  await pol.click('[data-act=link][data-suspect=s1]');
-  await see(tv, '.sus .tag');
+  await pol.click('[data-act=link][data-ev=ev_car][data-suspect=s1]');
+  await see(tv, '.tv-sus[data-suspect=s1] .tv-pins[data-n="1"]');
 });
 
-test('הטחת ראיה נכונה שוברת גרסה, והטלוויזיה מכריזה', async () => {
-  await pol.click('.tabs [data-tab=suspects]');
+test('הטחה: בוחרים משפט וראיה. נכונה שוברת גרסה, והטלוויזיה מציגה את תיק החשוד', async () => {
+  await policeTab('suspects');
   await pol.click('.sus-row[data-id=s1]');
+  await see(tv, '.tv-spot[data-mode="suspect"][data-suspect=s1]');
+  await pol.click('[data-act=claim][data-claim=s1v1b]');
   await pol.click('[data-act=confront-open]');
-  await pol.click('[data-act=confront][data-ev=ev_car]');
-  await see(pol, '.line.break');
+  await pol.click('[data-act=confront-pick][data-ev=ev_car]');
+  await see(pol, '[data-cost]');
+  await pol.click('[data-act=confront]');
+  await see(pol, '[data-result=break]');
   await see(tv, '.tv-banner.break');
-  await see(tv, '.stamp');
+  await see(tv, '.tv-sus[data-suspect=s1] .tv-breaks[data-n="1"]');
+  assert.equal(await tv.locator('.tv-claims li').count(), 2, 'הגרסה החדשה מוצגת בטלוויזיה');
 });
 
 test('אירוע מתוזמן קופץ רק בטלפון הנכון', async () => {
   await see(vic, '.banner'); // אחרי 40 שניות משחק (מואץ פי 20)
   assert.equal(await pol.locator('.banner').count(), 0);
-  await vic.click('.banner');
+  await vic.click('.banner [data-banner=open]');
   await seeText(vic, 'תא מטען');
 });
 
+test('נעילה בטלפון הקורבן נפתחת בקוד שנמצא בתיק המשטרה', async () => {
+  await policeTab('docs');
+  await pol.click('.doc-row[data-id=doc_rachel]');
+  await seeText(pol, '1987');
+  await vic.click('[data-act=go][data-screen=notes]');
+  await vic.click('[data-id=n_secret]');
+  await vic.fill('[data-lock-input]', '0000');
+  await vic.click('[data-act=unlock]');
+  await seeText(vic, 'קוד שגוי');
+  await vic.fill('[data-lock-input]', '1987');
+  await vic.click('[data-act=unlock]');
+  await seeText(vic, 'מחברת המתכונים');
+});
+
 test('השהיה משותפת: נראית בכל המסכים ועוצרת את השעון', async () => {
-  await pol.click('.tabs [data-tab=panel]');
-  await pol.click('[data-act=ptab][data-tab=act]');
+  await pol.click('[data-act=pause-ask]');
   await pol.click('[data-act=pause][data-on="1"]');
-  await see(vic, '.overlay');
+  await see(vic, '[data-overlay=paused]');
   await see(tv, '.tv-paused');
   const t1 = await tv.locator('#clock').textContent();
   await tv.waitForTimeout(1500);
   assert.equal(await tv.locator('#clock').textContent(), t1);
-  await vic.click('.overlay [data-act=pause]');
+  await vic.click('[data-overlay=paused] [data-act=pause]');
   await see(tv, '.tv-paused', { state: 'detached' });
-  await see(pol, '.overlay', { state: 'detached' });
+  await see(pol, '[data-overlay=paused]', { state: 'detached' });
 });
 
 test('ביטול פעולה אחרונה מעמוד הניהול', async () => {
-  await vic.click('.back');
+  await vic.click('[data-act=go][data-screen=chats]');
   await vic.click('[data-id=c_dana]');
-  await vic.click('[data-ev=ev_story]');
-  await tv.waitForFunction(() => document.querySelectorAll('.pin-card').length === 2);
+  await vic.click('[data-act=pin][data-ev=ev_story]');
+  await see(tv, '.pin-card[data-ev=ev_story]');
   await admin.click('[data-a=undo]');
-  await tv.waitForFunction(() => document.querySelectorAll('.pin-card').length === 1);
+  await see(tv, '.pin-card[data-ev=ev_story]', { state: 'detached' });
   await see(vic, '[data-act=pin][data-ev=ev_story]');
 });
 
@@ -140,35 +178,52 @@ test('המצב שורד ריסטרט של השרת, והלקוחות מתחבר�
   assert.ok(fs.existsSync(path.join(DATA, 'state.json')));
   await startServer();
   await see(tv, 'body:not(.offline)');
-  await see(tv, '.pin-card');
-  await see(tv, '.stamp');
+  await see(tv, '.pin-card[data-ev=ev_car]');
+  await see(tv, '.tv-sus[data-suspect=s1] .tv-breaks[data-n="1"]');
   await see(vic, 'body:not(.offline)');
   await see(pol, 'body:not(.offline)');
 });
 
-test('מעבר מערכה רק בהסכמת שני הטלפונים', async () => {
-  await vic.click('.back');
-  await vic.click('.back');
-  await vic.click('[data-screen=panel]');
+test('רענון הדף מחזיר לאותו מסך בלי לעבור שוב במסך הכניסה', async () => {
+  await vic.reload();
+  await see(vic, '[data-act=pin][data-ev=ev_story]');
+  assert.equal(await vic.locator('#go').count(), 0);
+});
+
+const voteNext = async (n) => {
+  await closeBanners(vic);
+  await closeBanners(pol);
+  await vic.click('[data-act=go][data-screen=panel]');
   await vic.click('[data-act=ptab][data-tab=act]');
   await vic.click('[data-act=vote]');
-  await see(pol, '.ready.on >> nth=0');
-  assert.equal(await tv.locator('.tv-acts span.cur').textContent(), 'מערכה 1');
+  await policeTab('panel');
+  await pol.click('[data-act=ptab][data-tab=act]');
+  assert.equal(await tv.locator('.tv-acts span.cur').textContent(), `מערכה ${n - 1}`);
   await pol.click('[data-act=vote]');
-  await tv.waitForFunction(() => document.querySelector('.tv-acts span.cur')?.textContent === 'מערכה 2');
+  await tv.waitForFunction((t) => document.querySelector('.tv-acts span.cur')?.textContent === t, `מערכה ${n}`);
+  await introOk();
+};
+
+test('מעבר מערכה רק בהסכמת שני הטלפונים', async () => {
+  await voteNext(2);
   await see(pol, '.banner'); // מסמך חדש במערכה 2
 });
 
-test('האשמה סופית: הצעה בטלפון אחד, אישור בשני, סיום בכל המסכים', async () => {
-  await vic.click('[data-act=vote]');
-  await pol.click('[data-act=vote]');
-  await tv.waitForFunction(() => document.querySelector('.tv-acts span.cur')?.textContent === 'מערכה 3');
+test('האשמה סופית: ראיות מוצמדות, הצעה בטלפון אחד, אישור בלחיצה ארוכה בשני', async () => {
+  await voteNext(3);
+  await vic.click('[data-act=go][data-screen=panel]');
+  await vic.click('[data-act=ptab][data-tab=act]');
   await vic.click('[data-act=acc][data-key=culprit][data-val=s3]');
   await vic.click('[data-act=acc][data-val=m2]');
   await vic.click('[data-act=acc][data-val=h2]');
+  assert.ok(await vic.locator('[data-act=propose]').isDisabled(), 'אי אפשר להגיש בלי ראיות');
+  for (const k of ['culprit', 'motive', 'method']) await vic.click(`[data-act=proof][data-key=${k}][data-ev=ev_car]`);
   await vic.click('[data-act=propose]');
-  assert.equal(await vic.locator('[data-act=approve]').count(), 0, 'המציע לא יכול לאשר לעצמו');
-  await pol.click('[data-act=approve]');
+  await see(tv, '.tv-accuse');
+  await see(pol, '[data-overlay=proposal]');
+  await pol.click('[data-hold=approve]'); // לחיצה רגילה לא מאשרת
+  assert.equal(await tv.locator('.tv-end').count(), 0);
+  await hold(pol, '[data-hold=approve]');
   await see(tv, '.tv-end');
   await see(vic, '.ending');
   await see(pol, '.ending');
