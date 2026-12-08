@@ -14,6 +14,11 @@
   .kv { display:grid; grid-template-columns:auto 1fr; gap:6px 16px; margin:0; }
   .kv dt { opacity:.6 } .kv dd { margin:0; font-weight:600 }
   .warn { color:#ffb4a8; font-size:14px; margin:0; }
+  .joins { display:flex; flex-direction:column; gap:12px; }
+  .join-row { display:flex; align-items:center; gap:12px; min-width:0; }
+  .join-row img { width:112px; height:112px; flex:none; background:#fff; border-radius:8px; }
+  .join-row > div { min-width:0; display:flex; flex-direction:column; gap:4px; }
+  .join-url { color:#8ab4ff; direction:ltr; text-align:right; font-size:14px; overflow-wrap:anywhere; }
 </style>
 </head>
 <body>
@@ -29,6 +34,9 @@ const net = connect('admin', (m) => {
 }, (on) => document.body.classList.toggle('offline', !on));
 function render() {
   const p = view.present;
+  // אותה עדיפות כמו בטלוויזיה: PUBLIC_URL, אחרת הכתובת של הדף (ואם היא localhost, כתובת ה-LAN)
+  const local = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname);
+  const base = view.joinUrl || (local && view.lanUrl ? view.lanUrl : location.origin);
   root.innerHTML = `
     <h1>🔧 ניהול משחק</h1>
     <div class="card"><dl class="kv">
@@ -44,6 +52,15 @@ function render() {
         <button class="btn" data-a="undo" ${view.undoCount ? '' : 'disabled'}>↩ בטל פעולה אחרונה (${view.undoCount})</button>
       </div>
       <p class="hint-text">ביטול מחזיר את המשחק צעד אחד אחורה (סימון, שאלה, הטחה, רמז, מעבר מערכה או האשמה), בלי להציג מה בוטל.</p>
+    </div>
+    <div class="card" id="join">
+      <h3>הצטרפות מחדש</h3>
+      <p class="hint-text">טלפון שהתנתק או נסגר: סורקים את הקוד או פותחים את הקישור. ההתקדמות נשמרת.</p>
+      ${view.joinUrl ? '' : `<p class="hint-text">לא הוגדר PUBLIC_URL. ${local && view.lanUrl ? 'משתמשים בכתובת הרשת הביתית.' : 'משתמשים בכתובת של הדף הזה.'}</p>`}
+      <div class="joins">${[['victim', '📱 הטלפון של הקורבן'], ['police', '🗂️ תיק המשטרה'], ['tv', '📺 טלוויזיה']].map(([r, name]) => {
+        const url = `${base}/?role=${r}`;
+        return `<div class="join-row" data-role="${r}">${r === 'tv' ? '' : `<img src="/qr.svg?t=${encodeURIComponent(url)}" alt="">`}<div><b>${name}</b><a class="join-url" href="${esc(url)}">${esc(url)}</a></div></div>`;
+      }).join('')}</div>
     </div>
     <div class="card">
       <h3>משחק חדש</h3>

@@ -1,34 +1,91 @@
-// תיק המשטרה: מסמכים, חקירות (שאלות והטחת ראיות), ומטה החקירה.
-import { esc, para, sfx, fmtClock, makeClock, makeNotifier, renderKeepScroll } from '../shared/util.js';
-import { newPanelState, panelHTML, panelAction, lobbyHTML, overlayHTML, endingHTML, pinButton } from '../shared/panel.js';
+// תיק המשטרה: מסמכים, חקירות (שאלות והטחת ראיות במשפטים), חיפוש ומטה החקירה.
+import { esc, markText, snippet, sfx, toast, store, makeClock, makeNotifier, makeFeedWatch, makeRouter, makeSeenTracker, renderKeepScroll, tickTimers, bindHold, forgetScroll } from '../shared/util.js';
+import { newPanelState, fixPanelState, panelHTML, panelAction, panelBadge, lobbyHTML, overlayHTML, endingHTML, pinButton, miniPin, pauseButton, lockHTML, unlockAction } from '../shared/panel.js';
 
 const KIND = { report: 'דוח', testimony: 'עדות', document: 'מסמך', lab: 'מעבדה', photo: 'צילום' };
+const TABS = ['docs', 'doc', 'suspects', 'suspect', 'search', 'panel'];
+const PARENT = { doc: 'docs', suspect: 'suspects' };
+const UI_KEY = 'lc:ui:police';
+const RESULT = {
+  break: ['💥 הגרסה נשברה', ''],
+  react: ['💬 תגובה', 'לא עלה כלום'],
+  early: ['⏳ מוקדם מדי', 'לא עלה כלום. שווה לנסות שוב בהמשך'],
+  miss: ['✗ לא קשור', 'הטחה שגויה'],
+};
 
 export function mount(root, ctx) {
   let view = null;
   const clock = makeClock();
-  const ui = { tab: 'docs', id: null, panel: newPanelState(), confront: false };
-  const notifier = makeNotifier('police', (open) => {
-    if (open.app === 'doc') go('doc', open.id);
-    else if (open.app === 'suspect') go('suspect', open.id);
-  });
+  const ui = { tab: 'docs', id: null, q: '', last: { docs: null, suspects: null }, panel: newPanelState() };
+  // מצב זמני של חדר החקירות: משפט שנבחר, מגירה פתוחה, בחירה במגירה
+  let room = { claim: null, sheet: null, ev: null, q: null };
+  let t = { enter: true, hl: null, mark: '', toBottom: false };
+  let restored = false;
 
-  function go(tab, id = null) {
-    ui.tab = tab;
+  const seen = makeSeenTracker((ids) => ctx.act({ a: 'seen', ids }, { quiet: true }));
+  const feedWatch = makeFeedWatch('police');
+  const notifier = makeNotifier('police', (open) => {
+    if (open.app === 'doc') go(open.id ? 'doc' : 'docs', open.id);
+    else if (open.app === 'suspect') go(open.id ? 'suspect' : 'suspects', open.id);
+    else if (open.app === 'panel') openPanel(open.tab);
+  });
+  const route = () => ({ tab: ui.tab, id: ui.id });
+  const closeSheet = () => ((room.sheet = null), (room.ev = null), (room.q = null));
+  const router = makeRouter(
+    (r) => show(r.tab, r.id),
+    () => {
+      // "אחורה" של אנדרואיד סוגר קודם מגירה או חלון אישור
+      if (room.sheet) return closeSheet(), render(), true;
+      if (ui.panel.pauseAsk) return (ui.panel.pauseAsk = false), render(), true;
+      return false;
+    },
+  );
+
+  function show(tab, id = null, extra = {}) {
+    ui.tab = TABS.includes(tab) ? tab : 'docs';
     ui.id = id;
-    ui.confront = false;
+    if (ui.tab === 'doc') ui.last.docs = id;
+    if (ui.tab === 'suspect') ui.last.suspects = id;
+    room = { claim: null, sheet: null, ev: null, q: null };
+    t = { enter: true, hl: null, mark: '', toBottom: false, ...extra };
+    if (ui.tab === 'suspect' && id) ctx.act({ a: 'focus', suspect: id }, { quiet: true });
     render();
   }
+  function go(tab, id = null, extra = {}) {
+    router.go({ tab, id });
+    show(tab, id, extra);
+  }
+  function up() {
+    const parent = PARENT[ui.tab] || 'docs';
+    ui.last[parent] = null;
+    const r = { tab: parent, id: null };
+    if (!router.up(r)) show(r.tab, null);
+  }
+  /** לחיצה על לשונית: חוזרים לפריט שהיה פתוח בה. לחיצה שנייה: לרשימה */
+  function goTab(tab) {
+    const cur = PARENT[ui.tab] || ui.tab;
+    const detail = tab === 'docs' ? 'doc' : tab === 'suspects' ? 'suspect' : null;
+    if (detail && cur !== tab && ui.last[tab]) return go(detail, ui.last[tab]);
+    if (detail) ui.last[tab] = null;
+    go(tab);
+  }
+  function openPanel(tab) {
+    if (tab) ui.panel.tab = tab;
+    if (ui.tab === 'panel') render();
+    else go('panel');
+  }
 
+  const tx = (s) => markText(s, t.mark);
   const top = (title, back) =>
-    `<div class="topbar">${back ? `<button class="back" data-act="go" data-tab="${back}">›</button>` : '<span class="shield">🛡️</span>'}<b>${esc(title)}</b><span class="top-clock" id="clock"></span></div>`;
+    `<div class="topbar">${back ? `<button class="back" data-act="up" aria-label="חזרה">›</button>` : '<span class="shield">🛡️</span>'}<b dir="auto">${esc(title)}</b><span class="top-clock" id="clock" data-clock></span>${pauseButton()}</div>`;
 
   function nav() {
-    const unread = view.file.documents.filter((d) => d.unread).length;
-    const cur = ui.tab === 'doc' ? 'docs' : ui.tab === 'suspect' ? 'suspects' : ui.tab;
+    const unread = view.file.documents.filter((d) => d.isNew).length;
+    const fresh = view.file.suspects.filter((s) => s.isNew).length;
+    const cur = PARENT[ui.tab] || ui.tab;
     const b = (id, icon, label, badge) =>
-      `<button class="${cur === id ? 'sel' : ''}" data-act="go" data-tab="${id}"><span>${icon}${badge ? `<i class="badge">${badge}</i>` : ''}</span>${label}</button>`;
-    return `<nav class="tabs">${b('docs', '📄', 'מסמכים', unread)}${b('suspects', '🎙️', 'חקירות', 0)}${b('panel', '🔍', 'מטה החקירה', view.proposal && view.proposal.by !== 'police' ? '!' : 0)}</nav>`;
+      `<button class="${cur === id ? 'sel' : ''}" data-act="tab" data-tab="${id}" ${cur === id ? 'aria-current="page"' : ''}><span>${icon}${badge ? `<i class="badge">${badge}</i>` : ''}</span>${label}</button>`;
+    return `<nav class="tabs" aria-label="ניווט">${b('docs', '📄', 'מסמכים', unread)}${b('suspects', '🎙️', 'חקירות', fresh)}${b('search', '🔎', 'חיפוש', 0)}${b('panel', '🔍', 'המטה', panelBadge(view, notifier))}</nav>`;
   }
 
   function docs() {
@@ -36,104 +93,218 @@ export function mount(root, ctx) {
       .map(
         (d) => `<button class="doc-row" data-act="go" data-tab="doc" data-id="${esc(d.id)}">
           <span class="doc-kind">${esc(KIND[d.kind] || 'מסמך')}</span>
-          <span class="doc-main"><b>${esc(d.title)}</b><small>${esc(d.meta)}</small></span>
-          ${d.unread ? '<i class="dot"></i>' : ''}${d.evidence?.pinned ? '<span>📌</span>' : ''}
+          <span class="doc-main"><b dir="auto">${esc(d.title)}</b><small dir="auto">${d.lock ? '🔒 נעול' : esc(d.meta)}</small></span>
+          ${d.isNew ? '<i class="dot" aria-label="חדש"></i>' : ''}${d.pin?.pinned ? '<span>📌</span>' : ''}
         </button>`,
       )
-      .join('')}</div>`;
+      .join('') || '<div class="empty">התיק ריק בינתיים.</div>'}</div>`;
   }
 
   function doc() {
     const d = view.file.documents.find((x) => x.id === ui.id);
-    if (!d) return (ui.tab = 'docs'), docs();
-    if (d.unread) ctx.act({ a: 'seen', id: d.id, n: 1 });
-    ctx.act({ a: 'open', id: d.id });
+    if (!d) return (ui.tab = 'docs'), (ui.id = null), docs();
+    if (d.lock)
+      return `${top(KIND[d.kind] || 'מסמך', 'docs')}<div class="body" data-scroll><article class="paper"><div class="paper-stamp">משטרת ישראל · חסוי</div><h2 dir="auto">${esc(d.title)}</h2>${lockHTML(d.id, d.lock, clock.now())}</article></div>`;
+    if (d.isNew) seen.add([d.key]);
     return `${top(KIND[d.kind] || 'מסמך', 'docs')}<div class="body" data-scroll><article class="paper">
       <div class="paper-stamp">משטרת ישראל · סודי</div>
-      <h2>${esc(d.title)}</h2><small>${esc(d.meta)}</small>
+      <h2 dir="auto">${esc(d.title)}</h2><small dir="auto">${esc(d.meta)}</small>
       ${d.svg ? `<div class="paper-svg">${d.svg}</div>` : ''}
-      <p>${para(d.body)}</p>
-      <div class="center">${pinButton(d.evidence)}</div>
+      <p dir="auto">${tx(d.body)}</p>
+      <div class="center">${pinButton(d.pin)}</div>
     </article></div>`;
   }
 
+  const cooling = (it) => it.cooldownUntil > clock.now();
+
   function suspects() {
     return `${top('חדר חקירות')}<div class="body" data-scroll>
-      <div class="budget">שאלות שנותרו: <b>${view.budgetLeft}</b><small>הטחת ראיה נכונה לא עולה שאלה. הטחה שגויה משתיקה את החשוד לזמן מה.</small></div>
+      <div class="budget">שאלות שנותרו: <b data-budget>${view.budgetLeft}</b><small>הטחה נכונה לא עולה כלום. הטחה שגויה עולה שאלה, ובלי שאלות היא משתיקה את החשוד לזמן מה.</small></div>
       ${view.suspects
-        .map(
-          (s) => `<button class="sus-row" data-act="go" data-tab="suspect" data-id="${esc(s.id)}">
+        .map((s) => {
+          const it = view.file.suspects.find((x) => x.id === s.id);
+          if (!it) return '';
+          const n = it.questions.length;
+          return `<button class="sus-row" data-act="go" data-tab="suspect" data-id="${esc(s.id)}">
           <span class="avatar" style="background:${esc(s.color)}">${esc(s.emoji)}</span>
-          <span class="doc-main"><b>${esc(s.name)}</b><small>${esc(s.role)}</small></span>
+          <span class="doc-main"><b dir="auto">${esc(s.name)}${it.isNew ? ' <i class="dot" data-new aria-label="גרסה חדשה"></i>' : ''}</b><small dir="auto">${esc(s.role)}</small>
+            <span class="sus-meta">${cooling(it) ? `<span class="tag mute">🤐 שותק עוד <b data-until="${it.cooldownUntil}"></b></span>` : ''}<span class="tag" data-qcount="${n}">❓ ${n ? `${n} שאלות פתוחות` : 'אין שאלות חדשות'}</span>${it.isNew ? '<span class="tag new">גרסה חדשה</span>' : ''}</span></span>
           ${s.breaks ? `<span class="broke">נשבר ×${s.breaks}</span>` : ''}
-        </button>`,
-        )
+        </button>`;
+        })
         .join('')}</div>`;
+  }
+
+  function transcript(it) {
+    return it.transcript
+      .map((l, i) => {
+        if (l.k === 's') {
+          const rows = l.claims
+            .map((c) =>
+              l.current
+                ? `<div class="claim-row"><button class="claim ${room.claim === c.id ? 'sel' : ''} ${t.hl === c.id ? 'hl' : ''}" data-act="claim" data-claim="${esc(c.id)}" data-k="${esc(c.id)}" aria-pressed="${room.claim === c.id}" dir="auto">${tx(c.text)}</button>${miniPin(c.pin)}</div>`
+                : `<div class="claim-row"><span class="claim static ${t.hl === c.id ? 'hl' : ''}" data-k="${esc(c.id)}" dir="auto">${tx(c.text)}</span>${miniPin(c.pin)}</div>`,
+            )
+            .join('');
+          return `<div class="line them ver ${l.current ? 'cur' : 'old'}"><div class="say"><small>${l.current ? 'הגרסה הנוכחית · הקישו על משפט כדי להטיח בו ראיה' : 'גרסה קודמת (נשברה)'}</small>${rows}</div></div>`;
+        }
+        if (l.k === 'q')
+          return `<div class="line me"><div class="say" dir="auto">${tx(l.text)}</div></div><div class="line them ans"><div class="say-row"><div class="say ${t.hl === 'q' + i ? 'hl' : ''}" data-k="q${i}" dir="auto">${tx(l.answer)}</div>${miniPin(l.pin)}</div></div>`;
+        const [label, cost] = RESULT[l.r] || RESULT.miss;
+        return `<div class="line me"><div class="say confront" data-k="c${i}"><b dir="auto">📌 הטחתם: ${esc(l.ev)}</b><span class="against" dir="auto">במשפט: «${esc(l.claim)}»</span></div></div>
+          <div class="line them res ${esc(l.r)}" data-result="${esc(l.r)}"><div class="say"><small>${label}${cost ? ` · ${cost}` : ''}</small><span dir="auto">${tx(l.text)}</span></div></div>`;
+      })
+      .join('');
+  }
+
+  function sheet(s, it) {
+    if (room.sheet === 'ask') {
+      const q = it.questions.find((x) => x.id === room.q);
+      const left = view.budgetLeft;
+      return `<div class="sheet-back" data-act="sheet-close"></div><div class="sheet" role="dialog" aria-label="שאלות" data-sheet="ask">
+        <div class="sheet-head"><b>מה לשאול את ${esc(s.short)}?</b><button class="btn small" data-act="sheet-close">ביטול ✕</button></div>
+        <div class="sheet-body" data-keepscroll="sheet">
+          ${it.questions.map((x) => `<button class="option ${room.q === x.id ? 'sel' : ''}" data-act="ask-pick" data-q="${esc(x.id)}" dir="auto">❓ ${esc(x.text)}</button>`).join('') || '<p class="hint-text">אין כרגע שאלות חדשות לחשוד הזה. גרסה חדשה או ראיה חדשה יכולות לפתוח שאלות.</p>'}
+        </div>
+        <div class="sheet-foot">${
+          left <= 0
+            ? '<p class="caution">נגמרו השאלות למערכה הזו. הטחת ראיות עדיין אפשרית.</p>'
+            : q
+              ? `<p dir="auto">לשאול: «${esc(q.text)}»? שאלה אחת מהתקציב. יישארו לכם <b>${left - 1}</b>.</p><button class="btn primary" data-act="ask" data-q="${esc(q.id)}">שאל (נשארו ${left})</button>`
+              : `<p class="hint-text">בחרו שאלה. נשארו <b>${left}</b> שאלות במערכה הזו.</p>`
+        }</div></div>`;
+    }
+    const claim = it.claims.find((c) => c.id === room.claim);
+    const list = [...view.pinned].sort((a, b) => (b.link === s.id) - (a.link === s.id));
+    const linked = list.filter((p) => p.link === s.id).length;
+    const ev = view.pinned.find((p) => p.id === room.ev);
+    const cost = view.budgetLeft > 0 ? `הטחה שגויה עולה שאלה אחת (נשארו ${view.budgetLeft}).` : `אין שאלות בתקציב: הטחה שגויה משתיקה את החשוד לזמן מה.`;
+    const row = (p) =>
+      `<button class="option ev ${room.ev === p.id ? 'sel' : ''}" data-act="confront-pick" data-ev="${esc(p.id)}"><b dir="auto">${p.owner === 'victim' ? '📱' : '🗂️'} ${esc(p.title)}</b><small dir="auto">${esc(p.short)}</small></button>`;
+    return `<div class="sheet-back" data-act="sheet-close"></div><div class="sheet" role="dialog" aria-label="הטחת ראיה" data-sheet="confront">
+      <div class="sheet-head"><b>מה מטיחים ב${esc(s.short)}?</b><button class="btn small" data-act="sheet-close">ביטול ✕</button></div>
+      <div class="sheet-claim" dir="auto">במשפט: «${esc(claim?.text || '')}»</div>
+      <div class="sheet-body" data-keepscroll="sheet">
+        ${
+          list.length
+            ? (linked ? `<div class="ev-label">מקושר ל${esc(s.short)}</div>` : '') +
+              list.map((p, i) => (linked && i === linked ? '<div class="ev-label">שאר הלוח</div>' : '') + row(p)).join('')
+            : '<p class="hint-text">אין כלום על הלוח. מסמנים ב-📌 (בשני הטלפונים), ואז אפשר להטיח.</p>'
+        }
+      </div>
+      <div class="sheet-foot">${
+        ev
+          ? `<p dir="auto">להטיח את «${esc(ev.title)}»?</p><p class="caution" data-cost>${cost}</p><button class="btn danger" data-act="confront" data-ev="${esc(ev.id)}">הטח</button>`
+          : `<p class="hint-text" data-cost>${list.length ? 'בחרו ראיה. ' + cost : ''}</p>`
+      }</div></div>`;
   }
 
   function suspect() {
     const s = view.suspects.find((x) => x.id === ui.id);
     const it = view.file.suspects.find((x) => x.id === ui.id);
-    if (!s || !it) return (ui.tab = 'suspects'), suspects();
-    const cooling = it.cooldownUntil > clock.now();
-    const lines = it.transcript
-      .map((l) => {
-        if (l.k === 's')
-          return `<div class="line them ${l.current ? '' : 'old'}"><div class="say"><small>${l.current ? 'הגרסה הנוכחית' : 'גרסה קודמת'}</small>${para(l.text)}</div>${l.evidence ? pinButton(l.evidence) : ''}</div>`;
-        if (l.k === 'q')
-          return `<div class="line me"><div class="say">${esc(l.text)}</div></div><div class="line them"><div class="say">${para(l.answer)}</div>${l.evidence ? pinButton(l.evidence) : ''}</div>`;
-        return `<div class="line me"><div class="say confront">📌 מטיחים: ${esc(l.ev)}</div></div><div class="line them ${l.r}"><div class="say">${l.r === 'break' ? '<small>💥 הגרסה נשברה</small>' : ''}${para(l.text)}</div></div>`;
-      })
-      .join('');
-    let actions;
-    if (cooling) {
-      actions = `<div class="cooldown">${esc(s.name)} נעלב/ה ומסרב/ת לדבר עוד <b id="cool" data-until="${it.cooldownUntil}"></b></div>`;
-    } else if (ui.confront) {
-      actions = `<div class="sheet"><h4>איזו ראיה להטיח ב${esc(s.name)}?</h4>
-        ${view.pinned.length ? view.pinned.map((p) => `<button class="option" data-act="confront" data-ev="${esc(p.id)}">${p.owner === 'victim' ? '📱' : '🗂️'} ${esc(p.title)}</button>`).join('') : '<p class="hint-text">אין ראיות על הלוח. מסמנים ראיה ללוח בשני הטלפונים, ואז אפשר להטיח אותה.</p>'}
-        <button class="btn ghost" data-act="confront-cancel">ביטול</button></div>`;
+    if (!s || !it) return (ui.tab = 'suspects'), (ui.id = null), suspects();
+    if (it.isNew) seen.add([it.versionKey]);
+    if (room.claim && !it.claims.some((c) => c.id === room.claim)) room.claim = null; // הגרסה התחלפה
+    const claim = it.claims.find((c) => c.id === room.claim);
+    let dock;
+    if (cooling(it)) {
+      closeSheet();
+      dock = `<div class="cooldown">${esc(s.short)} לא מוכן/ה לדבר עוד <b data-until="${it.cooldownUntil}"></b></div>`;
     } else {
-      actions = `<div class="qs">
-        ${it.questions.map((q) => `<button class="option" data-act="ask" data-q="${esc(q.id)}" ${view.budgetLeft > 0 ? '' : 'disabled'}>❓ ${esc(q.text)}</button>`).join('')}
-        ${it.questions.length && view.budgetLeft <= 0 ? '<p class="hint-text">נגמרו השאלות למערכה הזו. הטחת ראיות עדיין אפשרית.</p>' : ''}
-        <button class="btn danger" data-act="confront-open">📌 הטח ראיה</button>
-      </div>`;
+      dock = `${claim ? `<div class="picked"><span dir="auto">נבחר: «${esc(claim.text)}»</span><button class="hdr-btn" data-act="claim" data-claim="${esc(claim.id)}" aria-label="ביטול הבחירה">✕</button></div>` : '<div class="picked none">כדי להטיח ראיה: הקישו על משפט מהגרסה הנוכחית</div>'}
+        <div class="row"><button class="btn two" data-act="ask-open"><span>❓ שאלות (${it.questions.length})</span><small>נותרו ${view.budgetLeft} בתקציב</small></button><button class="btn danger" data-act="confront-open" ${claim ? '' : 'data-dim'}>📌 הטח ראיה</button></div>`;
     }
     return `${top(s.name, 'suspects')}<div class="body room" data-scroll>
-      <div class="sus-head"><span class="avatar big" style="background:${esc(s.color)}">${esc(s.emoji)}</span><div><b>${esc(s.name)}</b><small>${esc(s.role)} · ${esc(s.desc)}</small></div></div>
-      ${lines}${actions}</div>`;
+      <div class="sus-head"><span class="avatar big" style="background:${esc(s.color)}">${esc(s.emoji)}</span><div><b dir="auto">${esc(s.name)}</b><small dir="auto">${esc(s.role)} · ${esc(s.desc)}</small></div></div>
+      ${transcript(it)}</div>
+      <div class="dock">${dock}</div>${room.sheet && !cooling(it) ? sheet(s, it) : ''}`;
+  }
+
+  function searchResults() {
+    const q = ui.q.trim();
+    if (q.length < 2) return '<div class="empty">מחפשים בכל המסמכים והתמלילים שפתוחים בתיק הזה.<br>לפחות שתי אותיות.</div>';
+    const out = [];
+    const push = (icon, where, text, tab, id, k) => {
+      const sn = snippet(text, q);
+      if (sn && out.length < 60) out.push(`<button class="res-row" data-act="result" data-tab="${tab}" data-id="${esc(id)}" data-k="${esc(k || '')}"><span class="res-icon">${icon}</span><span class="res-main"><small dir="auto">${esc(where)}</small><span dir="auto">${sn}</span></span></button>`);
+    };
+    for (const d of view.file.documents) {
+      if (d.lock) continue;
+      const where = `${KIND[d.kind] || 'מסמך'} · ${d.title}`;
+      if (snippet(d.body, q)) push('📄', where, d.body, 'doc', d.id);
+      else if (snippet(d.title, q)) push('📄', KIND[d.kind] || 'מסמך', d.title, 'doc', d.id);
+      else push('📄', where, d.meta, 'doc', d.id);
+    }
+    for (const it of view.file.suspects) {
+      const s = view.suspects.find((x) => x.id === it.id);
+      const who = `חקירה · ${s?.name || ''}`;
+      it.transcript.forEach((l, i) => {
+        if (l.k === 's') for (const c of l.claims) push('🎙️', `${who} · ${l.current ? 'גרסה נוכחית' : 'גרסה קודמת'}`, c.text, 'suspect', it.id, c.id);
+        else if (l.k === 'q') {
+          if (snippet(l.answer, q)) push('🎙️', `${who} · תשובה`, l.answer, 'suspect', it.id, 'q' + i);
+          else push('🎙️', `${who} · שאלה`, l.text, 'suspect', it.id, 'q' + i);
+        } else push('🎙️', `${who} · הטחה`, l.text, 'suspect', it.id, 'c' + i);
+      });
+    }
+    if (!out.length) return '<div class="empty">לא נמצא כלום. זכרו שהטלפון השני רואה דברים אחרים.</div>';
+    return `<div class="res-count">${out.length >= 60 ? 'מוצגות 60 התוצאות הראשונות' : `${out.length} תוצאות`}</div>${out.join('')}`;
+  }
+
+  function search() {
+    return `${top('חיפוש בתיק')}<div class="searchbar"><input type="search" class="search-input" data-keep="search" data-search dir="auto" placeholder="חיפוש במסמכים ובתמלילים" aria-label="חיפוש" value="${esc(ui.q)}" autocomplete="off" enterkeyhint="search"></div>
+      <div class="body results" data-scroll><div data-dyn="results">${searchResults()}</div></div>`;
   }
 
   function render() {
     if (!view) return;
     let html;
-    let key = ui.tab + ':' + ui.id;
-    let bottom = false;
+    let key;
+    const opts = {};
     if (view.phase === 'lobby') (html = lobbyHTML(view)), (key = 'lobby');
     else if (view.phase === 'ended') (html = endingHTML(view)), (key = 'ended');
     else {
       if (ui.tab === 'docs') html = docs();
       else if (ui.tab === 'doc') html = doc();
       else if (ui.tab === 'suspects') html = suspects();
-      else if (ui.tab === 'suspect') (html = suspect()), (bottom = true);
-      else html = `${top('מטה החקירה')}<div class="body panel" data-scroll>${panelHTML(view, ui.panel)}</div>`;
-      html += nav() + overlayHTML(view);
+      else if (ui.tab === 'suspect') (html = suspect()), (opts.bottom = true);
+      else if (ui.tab === 'search') html = search();
+      else html = `${top('מטה החקירה')}<div class="body panel" data-scroll>${panelHTML(view, ui.panel, { notifier })}</div>`;
+      html += nav() + overlayHTML(view, ui.panel);
+      key = ui.tab + ':' + (ui.id || '');
+      if (t.enter) {
+        if (t.hl) opts.anchor = `[data-k="${CSS.escape(t.hl)}"]`;
+        else if (t.mark) opts.anchor = 'mark.hit';
+      }
+      if (t.toBottom) opts.toBottom = true;
     }
-    renderKeepScroll(root, `<div class="phone police">${html}</div>`, key, { bottom });
-    tickClock();
+    const firstPaint = restored;
+    restored = false;
+    const replaced = renderKeepScroll(root, `<div class="phone police">${html}</div>`, key, firstPaint ? { bottom: opts.bottom } : opts);
+    t.enter = false;
+    t.toBottom = false;
+    if (replaced) tick();
+    store.set('sessionStorage', UI_KEY, { gameId: view.gameId, ui });
   }
 
-  function tickClock() {
-    const el = root.querySelector('#clock');
-    if (el) el.textContent = fmtClock(clock.now());
-    const cool = root.querySelector('#cool');
-    if (cool) {
-      const left = Number(cool.dataset.until) - clock.now();
-      if (left <= 0) render();
-      else cool.textContent = fmtClock(left);
+  const tick = () => tickTimers(root, clock.now(), render);
+  setInterval(tick, 500);
+
+  const env = { ctx, ui: ui.panel, rerender: render, view: () => view, notifier, openPanel };
+  bindHold(root, (name) => panelAction(name, {}, env));
+
+  function openSource(ev) {
+    const d = view.file.documents.find((d) => d.pin?.id === ev);
+    if (d) return go('doc', d.id);
+    for (const it of view.file.suspects) {
+      for (let i = 0; i < it.transcript.length; i++) {
+        const l = it.transcript[i];
+        if (l.k === 'q' && l.pin?.id === ev) return go('suspect', it.id, { hl: 'q' + i });
+        const c = l.k === 's' && l.claims.find((c) => c.pin?.id === ev);
+        if (c) return go('suspect', it.id, { hl: c.id });
+      }
     }
+    toast('המקור לא זמין כרגע');
   }
-  setInterval(tickClock, 500);
 
   root.addEventListener('click', (e) => {
     const el = e.target.closest('[data-act]');
@@ -142,33 +313,105 @@ export function mount(root, ctx) {
     switch (d.act) {
       case 'go':
         return go(d.tab, d.id || null);
-      case 'ask':
-        return ctx.act({ a: 'ask', q: d.q });
-      case 'confront-open':
-        ui.confront = true;
+      case 'tab':
+        return goTab(d.tab);
+      case 'up':
+        return up();
+      case 'result':
+        return go(d.tab, d.id || null, { hl: d.k || null, mark: ui.q.trim() });
+      case 'src':
+        return openSource(d.ev);
+      case 'unlock':
+        return unlockAction(root, d, ctx);
+      case 'claim':
+        room.claim = room.claim === d.claim ? null : d.claim;
         return render();
-      case 'confront-cancel':
-        ui.confront = false;
+      case 'ask-open':
+        room.sheet = 'ask';
+        room.q = null;
+        return render();
+      case 'ask-pick':
+        room.q = room.q === d.q ? null : d.q;
+        return render();
+      case 'ask':
+        if (ctx.act({ a: 'ask', q: d.q })) {
+          closeSheet();
+          t.toBottom = true;
+        }
+        return render();
+      case 'confront-open':
+        if (!room.claim) return toast('קודם בוחרים משפט: הקישו על משפט מהגרסה הנוכחית');
+        room.sheet = 'confront';
+        room.ev = null;
+        return render();
+      case 'confront-pick':
+        room.ev = room.ev === d.ev ? null : d.ev;
         return render();
       case 'confront':
-        ui.confront = false;
-        return ctx.act({ a: 'confront', suspect: ui.id, ev: d.ev });
+        if (room.claim && ctx.act({ a: 'confront', suspect: ui.id, claim: room.claim, ev: d.ev })) {
+          closeSheet();
+          room.claim = null;
+          t.toBottom = true;
+        }
+        return render();
+      case 'sheet-close':
+      case 'confront-cancel':
+        closeSheet();
+        return render();
     }
     if (d.act === 'pin') sfx.soft();
-    panelAction(d.act, d, ctx, ui.panel, render);
+    panelAction(d.act, d, env);
   });
+  root.addEventListener('input', (e) => {
+    if (!e.target.matches?.('[data-search]')) return;
+    ui.q = e.target.value;
+    render();
+  });
+  root.addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter') return;
+    if (e.target.matches?.('[data-lock-input]')) root.querySelector(`[data-act=unlock]`)?.click();
+    else if (e.target.matches?.('[data-search]')) e.target.blur();
+  });
+
+  const logLen = (v) => v?.file?.suspects.reduce((n, s) => n + s.transcript.length, 0) || 0;
 
   return {
     update(v) {
       const prev = view;
       view = v;
       clock.sync(v);
-      if (prev && prev.phase !== v.phase) ui.tab = 'docs';
+      if (!prev) {
+        const saved = store.get('sessionStorage', UI_KEY, null);
+        if (saved?.gameId === v.gameId && saved.ui) {
+          Object.assign(ui, { tab: TABS.includes(saved.ui.tab) ? saved.ui.tab : 'docs', id: saved.ui.id || null, q: saved.ui.q || '', last: { docs: null, suspects: null, ...(saved.ui.last || {}) } });
+          Object.assign(ui.panel, fixPanelState(saved.ui.panel));
+          restored = true;
+          if (ui.tab === 'suspect' && ui.id && v.phase === 'play') ctx.act({ a: 'focus', suspect: ui.id }, { quiet: true });
+        } else forgetScroll();
+        router.init(route(), { tab: 'docs', id: null });
+      } else if (prev.gameId !== v.gameId || prev.phase !== v.phase) {
+        if (prev.gameId !== v.gameId) {
+          Object.assign(ui.panel, newPanelState());
+          ui.q = '';
+          ui.last = { docs: null, suspects: null };
+          forgetScroll();
+          seen.reset();
+        }
+        ui.tab = 'docs';
+        ui.id = null;
+        room = { claim: null, sheet: null, ev: null, q: null };
+        router.replace(route());
+        t.enter = true;
+      }
       if (v.phase === 'ended' && prev?.phase === 'play') sfx.drama();
       const b = (x) => x?.suspects.reduce((n, s) => n + s.breaks, 0) || 0;
       if (prev && b(v) > b(prev)) sfx.drama();
+      // תשובה חדשה בתמליל (גם אחרי undo): נגללים אליה
+      if (prev && ui.tab === 'suspect' && logLen(v) > logLen(prev)) t.toBottom = true;
       render();
       notifier.update(v);
+      feedWatch.update(v);
+      render(); // תגי ההתראות מתעדכנים אחרי notifier (בלי שינוי: לא נוגעים ב-DOM)
     },
   };
 }

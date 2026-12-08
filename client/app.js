@@ -1,5 +1,5 @@
 // מסך כניסה: בחירת תפקיד וכפתור "התחל" (שפותח את האודיו ומבקש Wake Lock), ואז טעינת הלקוח המתאים.
-import { connect, sfx, keepAwake, tts, toast, esc } from './shared/util.js';
+import { connect, sfx, keepAwake, tts, toast, esc, store, textSize } from './shared/util.js';
 
 const ROLES = {
   tv: { icon: '📺', name: 'טלוויזיה', desc: 'לוח החקירה. תצוגה בלבד.' },
@@ -29,11 +29,13 @@ function renderEntry() {
 }
 
 async function start() {
-  sfx.unlock(); // מתוך לחיצה: פותח את ה-audio context
+  // מתוך לחיצה האודיו נפתח מיד. בהמשך אוטומטי אחרי טעינה מחדש הוא נפתח בנגיעה הראשונה במסך
+  sfx.unlock();
   sfx.soft();
   keepAwake();
   tts.init();
-  history.replaceState(null, '', `/?role=${role}`);
+  if (role !== 'tv') store.set('sessionStorage', 'lc:started', role);
+  history.replaceState(history.state, '', `/?role=${role}`);
   document.body.className = `role-${role}`;
   const css = document.createElement('link');
   css.rel = 'stylesheet';
@@ -41,7 +43,7 @@ async function start() {
   document.head.appendChild(css);
   const mod = await import(`./${role}/app.js`);
   let app = null;
-  const ctx = { role, act: (a) => net.act(a) };
+  const ctx = { role, act: (a, o) => net.act(a, o) };
   const net = connect(
     role,
     (msg) => {
@@ -55,5 +57,7 @@ async function start() {
   app = mod.mount(root, ctx);
 }
 
-if (role === "tv") start(); // הטלוויזיה עולה בלי קלט (קישור ישיר: /?role=tv)
+textSize.apply();
+// הטלוויזיה עולה בלי קלט (קישור ישיר: /?role=tv). טלפון שכבר התחיל בלשונית הזו ממשיך מעצמו אחרי טעינה מחדש
+if (role === 'tv' || (role && store.get('sessionStorage', 'lc:started', null) === role)) start();
 else renderEntry();

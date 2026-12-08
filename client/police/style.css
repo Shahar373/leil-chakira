@@ -1,37 +1,69 @@
 /* תיק המשטרה */
 body.role-police { background: #0a1220; }
 .police { background: #0f1b2d; color: #e6ecf5; }
-.topbar { display: flex; align-items: center; gap: 10px; padding: calc(10px + env(safe-area-inset-top)) 14px 10px; background: #0a1220; border-bottom: 2px solid #c9a227; flex: none; }
-.topbar b { flex: 1; font-size: 18px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.shield { font-size: 24px; } .top-clock { font-variant-numeric: tabular-nums; opacity: .7; font-size: 14px; }
+.topbar { display: flex; align-items: center; gap: 8px; padding: calc(4px + env(safe-area-inset-top)) 8px 4px 12px; min-height: 56px; background: #0a1220; border-bottom: 2px solid #c9a227; flex: none; }
+.topbar b { flex: 1; font-size: 1.125rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.shield { font-size: 24px; } .top-clock { font-variant-numeric: tabular-nums; opacity: .8; font-size: 14px; }
 .body { padding: 12px; display: flex; flex-direction: column; gap: 10px; }
 .body.panel { padding: 0; }
 .tabs { flex: none; display: flex; background: #0a1220; border-top: 1px solid #22324d; padding-bottom: env(safe-area-inset-bottom); }
-.tabs button { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 8px 4px; font-size: 12px; opacity: .55; text-align: center; }
-.tabs button span { position: relative; font-size: 22px; } .tabs button.sel { opacity: 1; color: #f2cf52; }
+.tabs button { flex: 1; min-height: 54px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; padding: 6px 4px; font-size: 12px; opacity: .65; text-align: center; }
+.tabs button span { position: relative; font-size: 21px; line-height: 1.1; } .tabs button.sel { opacity: 1; color: #f2cf52; }
 
-.doc-row, .sus-row { display: flex; align-items: center; gap: 12px; width: 100%; padding: 14px; border-radius: 12px; background: #182840; border: 1px solid #22324d; }
-.doc-kind { font-size: 11px; font-weight: 700; padding: 3px 8px; border-radius: 6px; background: #c9a227; color: #1a1300; flex: none; }
-.doc-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.doc-row, .sus-row { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 60px; padding: 14px; border-radius: 12px; background: #182840; border: 1px solid #22324d; }
+.doc-kind { font-size: 12px; font-weight: 700; padding: 3px 8px; border-radius: 6px; background: #c9a227; color: #1a1300; flex: none; }
+.doc-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .paper { background: #fbf8ef; color: #1c1f26; border-radius: 6px; padding: 22px 18px; box-shadow: 0 6px 18px rgba(0,0,0,.4); position: relative; }
-.paper h2 { font-size: 21px; } .paper p { margin-top: 14px; font-size: 17px; line-height: 1.7; }
-.paper-stamp { display: inline-block; border: 2px solid #b03a2e; color: #b03a2e; font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 4px; transform: rotate(-3deg); margin-bottom: 10px; }
+.paper h2 { font-size: 1.3rem; } .paper p { margin-top: 14px; font-size: 1.0625rem; line-height: 1.7; }
+.paper .lockbox p { margin-top: 0; }
+.paper-stamp { display: inline-block; border: 2px solid #b03a2e; color: #b03a2e; font-size: 12px; font-weight: 700; padding: 2px 8px; border-radius: 4px; transform: rotate(-3deg); margin-bottom: 10px; }
 .paper-svg svg { width: 100%; height: auto; margin-top: 12px; }
 
 .budget { padding: 12px 14px; border-radius: 12px; background: #22324d; display: flex; flex-direction: column; }
-.budget b { font-size: 20px; color: #f2cf52; }
-.broke { font-size: 12px; font-weight: 700; color: #ff8a7a; border: 1.5px solid #ff8a7a; padding: 2px 8px; border-radius: 6px; transform: rotate(-4deg); }
+.budget b { font-size: 1.25rem; color: #f2cf52; }
+.sus-meta { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 2px; }
+.tag { font-size: 12px; padding: 2px 8px; border-radius: 999px; background: #22324d; }
+.tag.new { background: #2563eb; color: #fff; font-weight: 700; } .tag.mute { background: #3a2222; color: #ffc9c0; }
+.tag b { font-variant-numeric: tabular-nums; }
+.broke { font-size: 12px; font-weight: 700; color: #ff8a7a; border: 1.5px solid #ff8a7a; padding: 2px 8px; border-radius: 6px; transform: rotate(-4deg); flex: none; }
 .sus-head { display: flex; gap: 12px; align-items: center; padding: 4px 2px 10px; }
 .sus-head div { display: flex; flex-direction: column; }
-.line { display: flex; flex-direction: column; gap: 4px; max-width: 90%; }
+
+/* תמליל */
+.line { display: flex; flex-direction: column; gap: 4px; max-width: 94%; }
 .line.them { align-self: flex-start; align-items: flex-start; } .line.me { align-self: flex-end; align-items: flex-end; }
-.say { padding: 10px 14px; border-radius: 14px; background: #e9edf3; color: #1c1f26; font-size: 17px; }
-.say small { display: block; font-weight: 700; font-size: 11px; margin-bottom: 2px; }
+.line.ver { max-width: 100%; align-self: stretch; align-items: stretch; }
+.say { padding: 10px 14px; border-radius: 14px; background: #e9edf3; color: #1c1f26; font-size: 1.0625rem; display: flex; flex-direction: column; gap: 4px; }
+.say small { display: block; font-weight: 700; font-size: 12px; opacity: .75; }
+.say-row { display: flex; align-items: center; }
 .line.me .say { background: #2563eb; color: #fff; }
 .line.me .say.confront { background: #8a6400; }
-.line.old .say { opacity: .5; text-decoration: line-through; }
-.line.break .say { background: #ffe1dc; border: 2px solid #c0392b; }
-.line.miss .say { background: #d5d9e0; font-style: italic; }
-.qs, .sheet { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; padding: 12px; border-radius: 14px; background: #182840; }
-.cooldown { margin-top: 8px; padding: 14px; border-radius: 12px; background: #3a2222; color: #ffc9c0; text-align: center; }
+.against { font-size: .875rem; opacity: .9; }
+/* גרסה קודמת נשארת קריאה: רקע עמום ותווית, בלי קו חוצה */
+.line.ver.old .say { background: #c9d0db; color: #2b3340; border: 1px dashed #7a8596; }
+.line.ver.cur .say { background: #f4f6fa; border: 2px solid #c9a227; }
+.claim-row { display: flex; align-items: center; gap: 2px; }
+.claim { flex: 1; min-height: 44px; padding: 8px 10px; border-radius: 10px; font-size: 1.0625rem; }
+button.claim { background: #fff; border: 2px solid #d5dbe5; }
+button.claim.sel { border-color: #c0392b; background: #ffe9e5; font-weight: 600; }
+.claim.static { padding-inline: 2px; }
+.line.res.break .say { background: #ffe1dc; border: 2px solid #c0392b; }
+.line.res.miss .say { background: #d5d9e0; }
+.line.res.early .say { background: #fff3c4; }
+.line.res.react .say { background: #e3ecff; }
+
+/* אזור הפעולות הקבוע בתחתית חדר החקירות */
+.dock { flex: none; display: flex; flex-direction: column; gap: 6px; padding: 8px 10px; background: #182840; border-top: 1px solid #22324d; }
+.dock .btn { padding-inline: 8px; font-size: .9375rem; }
+.dock .btn.two { flex-direction: column; gap: 0; padding-block: 4px; line-height: 1.2; }
+.picked { display: flex; align-items: center; gap: 6px; font-size: .875rem; padding: 2px 10px; border-radius: 10px; background: #3a2a1a; color: #ffe2b8; min-height: 44px; }
+.picked span { flex: 1; min-width: 0; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.picked.none { background: transparent; color: inherit; opacity: .75; min-height: 0; padding: 2px 4px; }
+.cooldown { padding: 14px; border-radius: 12px; background: #3a2222; color: #ffc9c0; text-align: center; }
 .cooldown b { font-variant-numeric: tabular-nums; }
+
+.police .searchbar { background: #0a1220; }
+.police .res-row { border-color: #22324d; }
+@media (max-height: 430px) {
+  .topbar { min-height: 46px; } .tabs button { min-height: 44px; font-size: 0; } .picked.none { display: none; } .sus-head { display: none; }
+}

@@ -23,7 +23,7 @@ const UNDO_MAX = 5;
 // הכתובת שמקודדת ב-QR. PUBLIC_URL (למשל כתובת ה-ts.net) גוברת; אחרת הלקוח משתמש בכתובת שלו,
 // ואם היא localhost (הטלוויזיה רצה על ה-Pi עצמו) נופלים לכתובת ה-LAN.
 const lanIp = Object.values(os.networkInterfaces()).flat().find((n) => n && n.family === 'IPv4' && !n.internal)?.address;
-const ENV = { publicUrl: (process.env.PUBLIC_URL || '').replace(/\/$/, '') || null, lanUrl: lanIp ? `http://${lanIp}:${PORT}` : null };
+const ENV = { publicUrl: (process.env.PUBLIC_URL || '').replace(/\/$/, '') || null, lanUrl: lanIp ? `http://${lanIp}:${PORT}` : null, timeScale: TIME_SCALE };
 const ROLES = ['tv', 'victim', 'police', 'admin'];
 
 const store = createStore(path.join(DATA_DIR, 'state.json'));

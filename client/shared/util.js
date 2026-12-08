@@ -119,13 +119,15 @@ export function makeClock() {
   let base = 0;
   let at = 0;
   let running = false;
+  let scale = 1;
   return {
     sync(view) {
+      scale = view.timeScale || 1; // האצת שעון לבדיקות
       base = view.clock;
       at = performance.now();
       running = view.phase === 'play' && !view.paused;
     },
-    now: () => (running ? base + (performance.now() - at) : base),
+    now: () => (running ? base + (performance.now() - at) * scale : base),
   };
 }
 
@@ -273,7 +275,10 @@ export function toast(text, kind = '') {
   setTimeout(() => el.remove(), 3700);
 }
 
-// ---------- התראות נכנסות: באנר שנשאר עד שנוגעים בו, ורשימה במטה החקירה ----------
+// ---------- התראות נכנסות ----------
+// באנר מלא לכמה שניות, ואז הוא מתכווץ לפעמון צף שנשאר עד שנוגעים בו (כדי לא לכסות את המסך לאורך זמן).
+// כל ההתראות נשארות ברשימה שבמטה החקירה.
+const BANNER_MS = 9000;
 export function makeNotifier(role, onOpen) {
   let gameId = null;
   let last = 0; // המזהה האחרון שהוצג כבאנר
@@ -281,6 +286,23 @@ export function makeNotifier(role, onOpen) {
   let notifs = [];
   let box = null;
   const els = new Map();
+  let bell = null;
+  let bellOff = false; // המשתמש כבר פתח את הרשימה: הפעמון חוזר רק בהתראה חדשה
+  const syncBell = () => {
+    const n = bellOff ? 0 : notifs.filter((x) => !acked.has(x.id) && !els.has(x.id)).length;
+    if (!n) return bell?.remove(), (bell = null);
+    if (!bell) {
+      bell = document.createElement('button');
+      bell.id = 'bell';
+      bell.onclick = () => {
+        api.ackAll();
+        onOpen({ app: 'panel', tab: 'notifs' });
+      };
+      document.body.appendChild(bell);
+    }
+    bell.setAttribute('aria-label', `${n} התראות שלא נפתחו`);
+    bell.innerHTML = `🔔<i class="badge">${n}</i>`;
+  };
   const kLast = () => `lc:notif:${role}:${gameId}`;
   const kAck = () => `lc:notif-ack:${role}:${gameId}`;
   const saveAck = () => store.set('localStorage', kAck(), [...acked]);
@@ -290,26 +312,34 @@ export function makeNotifier(role, onOpen) {
     els.delete(id);
     el.classList.add('out');
     setTimeout(() => el.remove(), 300);
+    syncBell();
   };
   const ack = (id) => {
     acked.add(id);
     saveAck();
     drop(id);
+    syncBell();
   };
   const api = {
     update(view) {
+      let reload = false;
       if (view.gameId !== gameId) {
         gameId = view.gameId;
         last = Number(store.get('localStorage', kLast(), 0)) || 0;
         acked = new Set(store.get('localStorage', kAck(), []));
         for (const id of [...els.keys()]) drop(id);
+        reload = true;
       }
       notifs = view.notifs || [];
       // התראה שבוטלה (undo) נעלמת גם מהמסך
       for (const id of [...els.keys()]) if (!notifs.some((n) => n.id === id)) drop(id);
-      const fresh = notifs.filter((n) => n.id > last);
-      if (!fresh.length) return false;
-      last = Math.max(...fresh.map((n) => n.id));
+      // אחרי טעינה מחדש: באנרים שעוד לא טופלו חוזרים למסך, בלי צליל
+      const back = reload ? notifs.filter((n) => n.id <= last && !acked.has(n.id)).slice(-3) : [];
+      const news = notifs.filter((n) => n.id > last);
+      const fresh = [...back, ...news];
+      if (!fresh.length) return syncBell(), false;
+      if (news.length) bellOff = false;
+      last = Math.max(last, ...fresh.map((n) => n.id));
       store.set('localStorage', kLast(), last);
       if (!box) {
         box = document.createElement('div');
@@ -328,10 +358,12 @@ export function makeNotifier(role, onOpen) {
         el.querySelector('[data-banner=close]').onclick = () => ack(n.id);
         box.appendChild(el);
         els.set(n.id, el);
+        setTimeout(() => drop(n.id), BANNER_MS);
       }
       // לא יותר משלושה באנרים על המסך. הישנים נשארים ברשימה שבמטה
       while (els.size > 3) drop(els.keys().next().value);
-      sfx.ping();
+      if (news.length) sfx.ping();
+      syncBell();
       return true;
     },
     open(id) {
@@ -342,7 +374,9 @@ export function makeNotifier(role, onOpen) {
     ackAll() {
       for (const n of notifs) acked.add(n.id);
       saveAck();
+      bellOff = true;
       for (const id of [...els.keys()]) drop(id);
+      syncBell();
     },
     isAcked: (id) => acked.has(id),
     unacked: () => notifs.filter((n) => !acked.has(n.id)).length,
@@ -469,7 +503,7 @@ export function renderKeepScroll(root, html, key, { bottom = false, anchor = nul
     tpl.innerHTML = html;
     const olds = [...root.querySelectorAll('[data-dyn]')];
     const news = [...tpl.content.querySelectorAll('[data-dyn]')];
-    const still = [...tpl.content.querySelectorAll('input[data-keep]')].some((i) => i.dataset.keep === ae.dataset.keep);
+    const still = [...tpl.content.querySelectorAll('input[data-keep]')].some((i) => i.dataset.keep === ae.dataset.keep && i.disabled === ae.disabled);
     if (still && olds.length && olds.length === news.length && olds.every((o, i) => o.dataset.dyn === news[i].dataset.dyn)) {
       olds.forEach((o, i) => {
         if (o.innerHTML !== news[i].innerHTML) o.innerHTML = news[i].innerHTML;

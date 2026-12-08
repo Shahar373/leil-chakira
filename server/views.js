@@ -16,6 +16,7 @@ function common(c, idx, s, present, env) {
     dayLabels: c.meta.dayLabels || [],
     joinUrl: env?.publicUrl || null,
     lanUrl: env?.lanUrl || null,
+    timeScale: env?.timeScale || 1,
     phase: s.phase,
     act: s.act,
     acts: c.meta.acts.map((a) => ({ title: a.title, subtitle: a.subtitle || '' })),
