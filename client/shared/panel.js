@@ -11,6 +11,13 @@ function unreadWarn(u) {
   if (!parts.length) return '';
   return `<p class="caution" data-warn="unread">📬 עוד לא נפתחו: ${esc(parts.join(', ועוד '))}. כדאי לעבור עליהם לפני שממשיכים.</p>`;
 }
+/** הטלוויזיה דיווחה שאין לה קול, או שאין במחשב שלה קול עברי */
+export function tvWarn(view) {
+  if (!view.present?.tv || !view.tv) return '';
+  if (view.tv.sound === false) return '<p class="caution" data-warn="tv-sound">📺 לטלוויזיה אין קול כרגע. לוחצים פעם אחת על המחשב שמחובר אליה, או על מקש כלשהו.</p>';
+  if (view.tv.voice === false) return '<p class="caution" data-warn="tv-voice">📺 במחשב של הטלוויזיה אין קול עברי, אז הפתיחים והסיום יוצגו על המסך בלי הקראה.</p>';
+  return '';
+}
 const KEYS = [
   ['culprit', 'מי?', 'מי'],
   ['motive', 'מה המניע?', 'מניע'],
@@ -27,7 +34,7 @@ const GRIP = '<i class="sheet-grip" aria-hidden="true"></i>';
 const emptyAcc = () => ({ culprit: '', motive: '', method: '', proof: { culprit: [], motive: [], method: [] } });
 
 export function newPanelState() {
-  return { tab: 'board', openEv: null, filter: '', acc: emptyAcc(), accStep: 0, proofSheet: null, endStep: 0, hintConfirm: false, hintSus: '', pauseAsk: false, propMin: null };
+  return { tab: 'board', openEv: null, filter: '', acc: emptyAcc(), accStep: 0, proofSheet: null, endStep: 0, hintConfirm: false, hintSus: '', pauseAsk: false, propMin: null, voteAsk: false };
 }
 
 /** מצב שנשמר ב-sessionStorage יכול להיות חלקי או ישן */
@@ -42,9 +49,12 @@ export function fixPanelState(p) {
   out.proofSheet = null;
   out.pauseAsk = false;
   out.hintConfirm = false;
+  out.voteAsk = false;
   return out;
 }
 
+/** הדירוג המשולב מהשרת (בשרת ישן: נגזר באותה שיטה) */
+const stars = (r) => (Number.isInteger(r.stars) ? r.stars : !r.correct.culprit ? 0 : r.score >= 3 && (r.proofScore ?? 0) >= 3 ? 3 : r.score >= 3 ? 2 : 1);
 const propSig = (p) => (p ? JSON.stringify(p) : null);
 const actKey = (view) => `lc:act:${view.role}:${view.gameId}`;
 const ackedAct = (view) => Number(store.get('localStorage', actKey(view), 0)) || 0;
@@ -84,6 +94,7 @@ export function lobbyHTML(view) {
       ${row(view.votes[them], view.present[them], esc(ROLE_NAME[them]), view.votes[them] ? '✓' : view.present[them] ? '…' : '(לא מחובר)')}
       ${row(view.present.tv, false, 'טלוויזיה', view.present.tv ? '✓' : '(לא מחוברת)')}
     </ul>
+    ${tvWarn(view)}
     ${wakeSupported() ? '' : '<p class="caution" data-warn="wake">⚠️ בחיבור הזה המסך עלול להיכבות באמצע המשחק. כדאי לבטל הערב את הנעילה האוטומטית של המסך בהגדרות הטלפון.</p>'}
     <div class="lobby-cta">
       <button class="btn primary big" data-act="vote" data-on="${view.votes[me] ? '0' : '1'}">${view.votes[me] ? 'רגע, עוד לא' : 'מוכנים להתחיל'}</button>
@@ -109,9 +120,31 @@ function accusationRows(view, p) {
   ).join('');
 }
 
-/** שכבות-על: השהיה, אישור השהיה, האשמה נכנסת, פתיחת מערכה */
+/** סרט קטן בראש המסך: הטלפון השני מנסח עכשיו האשמה */
+function draftNote(view) {
+  const d = view.drafting;
+  if (!d || d === view.role || view.proposal || view.phase !== 'play' || view.paused) return '';
+  return `<div class="draft-note" role="status" data-draft="${esc(d)}">⚖️ ${esc(ROLE_NAME[d])} מנסח האשמה… שבו יחד</div>`;
+}
+
+/** שכבות-על: השהיה, הפסקה בין מערכות, אישור השהיה, האשמה נכנסת, פתיחת מערכה */
 export function overlayHTML(view, ui) {
+  return draftNote(view) + overlayMain(view, ui);
+}
+function overlayMain(view, ui) {
   const me = view.role;
+  if (view.phase === 'interlude') {
+    const cur = view.acts[view.act - 1] || { title: '' };
+    const next = view.acts[view.act] || null;
+    return `<div class="overlay" data-overlay="interlude"><div class="overlay-card wide">
+      <div class="act-card"><span class="overlay-icon">🍽️</span><h2 dir="auto">סוף ${esc(cur.title)}</h2><b dir="auto">מגישים את המנה הבאה${next?.subtitle ? `: ${esc(next.subtitle)}` : ''}</b></div>
+      <p>השעון והאירועים עצורים. בטלוויזיה מוצג סיכום של מה שגיליתם עד עכשיו. כשכולם יושבים עם הצלחות, ממשיכים מאחד הטלפונים.</p>
+      <p class="swap">🔄 רוצים להתחלף? זה הזמן להחליף טלפונים ביניכם. הכול נשאר במקומו.</p>
+      ${tvWarn(view)}
+      <button class="btn primary big" data-act="resume">התיישבנו, ממשיכים</button>
+      <button class="btn ghost" data-act="vote" data-on="0">לחזור למערכה</button>
+    </div></div>`;
+  }
   if (view.paused)
     return `<div class="overlay" data-overlay="paused"><div class="overlay-card"><div class="overlay-icon">${PAUSE_ICON}</div><h2>המשחק בהשהיה</h2><p>השעון והאירועים עצורים. בתיאבון.</p><button class="btn primary big" data-act="pause" data-on="0">להמשיך</button></div></div>`;
   const p = view.proposal;
@@ -175,6 +208,18 @@ const accText = (view, p) => ({
 });
 
 /** מסך סיום: קודם מפנים את המבט לטלוויזיה, ואז חושפים כרטיס אחרי כרטיס בהקשה */
+/** השלט של הטלוויזיה בסיום: כל טלפון מדפדף שם עמוד אחד קדימה או אחורה */
+function tvRemote(view, big) {
+  const n = view.endPages || 0;
+  const p = view.endPage || 0;
+  const end = n && p >= n - 1;
+  return `<div class="tv-remote ${big ? 'big' : ''}" data-tv-remote data-page="${p}">
+    <span class="tv-remote-at">📺 בטלוויזיה${n ? `: ${p + 1}/${n}` : ''}</span>
+    <button class="btn ghost small" data-act="endpage" data-dir="-1" ${p > 0 ? '' : 'disabled'} aria-label="העמוד הקודם בטלוויזיה">הקודם</button>
+    <button class="btn primary ${big ? 'big' : 'small'}" data-act="endpage" data-dir="1" ${end ? 'disabled' : ''}>${end ? 'הגעתם לסוף ✓' : 'הבא בטלוויזיה'}</button>
+  </div>`;
+}
+
 export function endingHTML(view, ui = {}) {
   const r = view.result;
   const step = Math.min(END_STEPS - 1, Math.max(0, Number(ui.endStep) || 0));
@@ -182,8 +227,9 @@ export function endingHTML(view, ui = {}) {
     return `<div class="ending end-intro" data-scroll data-end-step="0">
       <div class="end-icon">📺</div>
       <h1>התיק נסגר</h1>
-      <p class="ending-text">הסיום מוצג עכשיו בטלוויזיה. הביטו בה יחד.</p>
-      <button class="btn primary big" data-act="end-next">לחשוף גם כאן: ${END_NEXT[1]}</button>
+      <p class="ending-text">הסיום מוצג עכשיו בטלוויזיה, עמוד אחרי עמוד. מדפדפים מכאן, מכל אחד מהטלפונים.</p>
+      ${tvRemote(view, true)}
+      <button class="btn big" data-act="end-next">לחשוף גם כאן: ${END_NEXT[1]}</button>
       <button class="linkbtn on-dark" data-act="end-all">לחשוף הכול בבת אחת</button>
     </div>`;
   const mark = (ok) => `<span class="mark ${ok ? 'ok' : 'no'}">${ok ? '✓' : '✗'}</span>`;
@@ -204,10 +250,10 @@ export function endingHTML(view, ui = {}) {
   });
   if (step >= 4)
     cards.push(`<div class="reveal-verdict ${pop(4)}" data-end="verdict">
-      <div class="ending-score">${'★'.repeat(r.score)}${'☆'.repeat(3 - r.score)}</div>
+      <div class="ending-score" data-stars="${stars(r)}">${'★'.repeat(stars(r))}${'☆'.repeat(3 - stars(r))}</div>
       <h1 dir="auto">${esc(r.ending.title)}</h1>
       <p class="ending-text" dir="auto">${para(r.ending.text)}</p>
-      <p class="hint-text">תשובות נכונות: ${r.score}/3 · מבוססות בראיות: ${r.proofScore ?? 0}/3</p>
+      <p class="hint-text">תשובות נכונות: ${r.score}/3 · מוכחות: ${r.proofScore ?? 0}/3</p>
     </div>`);
   if (step >= 5) cards.push(`<div class="card reveal-card ${pop(5)}" data-end="truth"><h3>מה באמת קרה</h3><p dir="auto">${para(r.reveal)}</p></div>`);
   if (step >= 6)
@@ -223,7 +269,7 @@ export function endingHTML(view, ui = {}) {
     step < END_STEPS - 1
       ? `<div class="end-next"><button class="btn primary big" data-act="end-next">לחשוף: ${END_NEXT[step + 1]}</button><button class="linkbtn on-dark" data-act="end-all">לחשוף הכול בבת אחת</button></div>`
       : '';
-  return `<div class="ending" data-scroll data-end-step="${step}"><div class="end-kicker">התיק נסגר</div>${cards.join('')}${next}</div>`;
+  return `<div class="ending" data-scroll data-end-step="${step}"><div class="end-kicker">התיק נסגר</div>${tvRemote(view, false)}${cards.join('')}${next}</div>`;
 }
 
 function boardTab(view, ui) {
@@ -287,15 +333,22 @@ function actTab(view, ui) {
   const steps = view.acts
     .map((a, i) => `<div class="step ${i + 1 === view.act ? 'cur' : i + 1 < view.act ? 'done' : ''}"><b dir="auto">${esc(a.title)}</b><span dir="auto">${esc(a.subtitle)}</span></div>`)
     .join('');
-  let body = `<div class="steps">${steps}</div><div class="card brief"><p dir="auto">${para(view.actIntro)}</p></div>`;
+  let body = `<div class="steps">${steps}</div><div class="card brief"><p dir="auto">${para(view.actIntro)}</p>
+    <div class="row tv-row"><button class="btn small" data-act="tvcmd" data-k="intro">🔊 להקריא שוב את הפתיח</button><button class="btn small" data-act="tvcmd" data-k="recap">📺 להציג סיכום בטלוויזיה</button></div></div>${tvWarn(view)}`;
   if (!view.isLastAct) {
-    body += `<div class="card">
+    // האזהרות (קצוות פתוחים, פריטים שלא נפתחו) מופיעות רק אחרי הלחיצה על ״מוכנים״, כחלק מהאישור
+    const warn = (view.actReady ? '' : '<p class="caution" data-warn="act">🧵 נראה שנשארו קצוות פתוחים במערכה הזו. אפשר לעבור בכל זאת, אבל אולי שווה עוד סיבוב.</p>') + unreadWarn(view.unreadNew);
+    const asking = ui.voteAsk && !view.votes[me] && warn;
+    body += `<div class="card" data-vote-card>
       <h3>מעבר למערכה הבאה</h3>
-      <p class="hint-text">עוברים רק כששני הטלפונים מאשרים. מה שכבר נפתח נשאר זמין.</p>
-      ${view.actReady || view.votes[me] ? '' : '<p class="caution" data-warn="act">🧵 נראה שנשארו קצוות פתוחים במערכה הזו. אפשר לעבור בכל זאת, אבל אולי שווה עוד סיבוב.</p>'}
-      ${view.votes[me] ? '' : unreadWarn(view.unreadNew)}
+      <p class="hint-text">עוברים רק כששני הטלפונים מאשרים. אחר כך יש הפסקה להגשת המנה הבאה, והשעון עוצר.</p>
+      ${asking ? warn : ''}
       <div class="ready-row"><span class="ready ${view.votes[me] ? 'on' : ''}">אני ${view.votes[me] ? '✓' : '…'}</span><span class="ready ${view.votes[them] ? 'on' : ''}">${esc(ROLE_NAME[them])} ${view.votes[them] ? '✓' : '…'}</span></div>
-      <button class="btn primary big" data-act="vote" data-on="${view.votes[me] ? '0' : '1'}">${view.votes[me] ? 'רגע, עוד לא' : 'מוכנים למערכה הבאה'}</button>
+      ${
+        asking
+          ? '<button class="btn primary big" data-act="vote" data-on="1">לעבור בכל זאת</button><button class="btn ghost" data-act="vote-cancel">עוד סיבוב</button>'
+          : `<button class="btn primary big" data-act="${view.votes[me] ? 'vote' : 'vote-ask'}" data-on="${view.votes[me] ? '0' : '1'}">${view.votes[me] ? 'רגע, עוד לא' : 'מוכנים למערכה הבאה'}</button>`
+      }
     </div>`;
   } else if (view.accusation) {
     const p = view.proposal;
@@ -317,6 +370,8 @@ function actTab(view, ui) {
     } else {
       const a = ui.acc;
       pruneAcc(view, a);
+      if (view.rejected && view.rejected.by !== me)
+        body += `<div class="card rejected" data-rejected><h3>⚖️ השותף רוצה לחקור עוד. דברו</h3><p class="hint-text">ההאשמה שלכם נשמרה כאן. אפשר לבדוק עוד, לתקן ולהגיש שוב.</p><button class="btn" data-act="acc-step" data-step="${ACC_STEPS - 1}">לחזור להאשמה</button></div>`;
       const lists = {
         culprit: view.suspects.map((s) => ({ id: s.id, text: `${s.emoji} ${s.name}` })),
         motive: view.accusation.motives,
@@ -370,7 +425,7 @@ function hintsTab(view, ui) {
   const list = view.hints
     .map((h, i) => {
       const s = h.suspect && susName(h.suspect);
-      return `<div class="card hint ${h.done ? 'done' : ''}"><h3>רמז ${i + 1}${s ? ` · ${esc(s.emoji)} ${esc(s.short)}` : ''}${h.done ? ' · נפתר ✓' : ''}</h3>${h.levels
+      return `<div class="card hint ${h.done ? 'done' : ''}"><h3>רמז ${i + 1}${s ? ` · ${esc(s.emoji)} ${esc(s.short)}` : ''}${h.done ? ' · נפתר ✓' : ''}</h3>${h.phone ? `<small class="hint-phone" data-phone="${esc(h.phone)}">${SRC_ICON[h.phone]} נוגע ל${esc(ROLE_NAME[h.phone])}</small>` : ''}${h.levels
         .map((t, j) => `<p dir="auto"><span class="lvl">${j === 0 ? 'עדין' : j === 1 ? 'ברור' : 'מפורש'}</span> ${esc(t)}</p>`)
         .join('')}</div>`;
     })
@@ -468,7 +523,25 @@ export function panelAction(act, d, env) {
       return ctx.act({ a: 'pin', ev: d.ev }), true;
     }
     case 'vote':
+      ui.voteAsk = false;
       return ctx.act({ a: 'vote', on: d.on === '1' }), true;
+    case 'vote-ask': {
+      // ״מוכנים״: אם נשארו קצוות פתוחים או פריטים שלא נפתחו, קודם מראים אותם, ורק אז מאשרים
+      const warn = !view.actReady || (view.unreadNew && (view.unreadNew.victim > 0 || view.unreadNew.police > 0));
+      if (!warn) return ctx.act({ a: 'vote', on: true }), true;
+      ui.voteAsk = true;
+      return rerender(), true;
+    }
+    case 'vote-cancel':
+      ui.voteAsk = false;
+      return rerender(), true;
+    case 'resume':
+      return ctx.act({ a: 'resume' }), true;
+    case 'tvcmd':
+      return ctx.act({ a: 'tvcmd', k: d.k }), true;
+    case 'endpage':
+      sfx.soft();
+      return ctx.act({ a: 'endpage', dir: Number(d.dir) < 0 ? -1 : 1 }), true;
     case 'pause-ask':
       ui.pauseAsk = true;
       return rerender(), true;
@@ -635,4 +708,29 @@ export function unlockAction(root, d, ctx) {
   const code = (input?.value || '').trim();
   if (!code) return input?.focus(), toast('הקלידו קוד');
   if (ctx.act({ a: 'unlock', id: d.id, code }) && input) input.select?.();
+}
+
+/** מדווח לשרת כשאשף ההאשמה נפתח או נסגר בטלפון הזה (רק כשמשהו השתנה) */
+let draftSent = null;
+export function draftSync(ctx, view, open) {
+  const on = !!open && view?.phase === 'play' && !!view.accusation && !view.proposal && !view.paused;
+  if (on === draftSent || (!on && draftSent === null && view?.drafting !== view?.role)) return;
+  if (ctx.act({ a: 'drafting', on }, { quiet: true })) draftSent = on;
+}
+
+/** הלחיצה הארוכה על ״לאשר״: הטלוויזיה מציגה את החתימה מתמלאת בזמן אמת */
+export function bindHoldMirror(root, ctx) {
+  let on = false;
+  const stop = () => {
+    if (!on) return;
+    on = false;
+    ctx.act({ a: 'hold', on: false }, { quiet: true });
+  };
+  root.addEventListener('pointerdown', (e) => {
+    if (!e.target.closest?.('[data-hold=approve]')) return;
+    on = true;
+    ctx.act({ a: 'hold', on: true }, { quiet: true });
+  });
+  window.addEventListener('pointerup', stop);
+  window.addEventListener('pointercancel', stop);
 }

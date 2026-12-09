@@ -267,12 +267,15 @@ export function validateCase(c) {
     (isArr(h.levels) ? h.levels : []).forEach((l, j) => {
       if (!l || typeof l !== 'object') return;
       const lw = `${w} levels[${j}]`;
-      for (const k of Object.keys(l)) if (!['text', 'requires', 'refs'].includes(k)) err(lw, `מפתח לא מוכר "${k}"`);
+      for (const k of Object.keys(l)) if (!['text', 'requires', 'refs', 'phone'].includes(k)) err(lw, `מפתח לא מוכר "${k}"`);
+      if (l.phone !== undefined && !['victim', 'police'].includes(l.phone)) err(lw, 'phone חייב להיות victim או police');
       checkReq(l.requires, lw);
       if (l.refs !== undefined && !isArr(l.refs)) err(lw, 'refs חייב להיות מערך');
       for (const r of isArr(l.refs) ? l.refs : []) hintRefs.push([r, lw]);
     });
     if (h.suspect !== undefined && !suspectIds.has(h.suspect)) err(w, 'חשוד לא מוכר');
+    // phone (רשות): לאיזה טלפון הרמז נוגע. ההתראה על הרמז אומרת את זה לשניכם
+    if (h.phone !== undefined && !['victim', 'police'].includes(h.phone)) err(w, 'phone חייב להיות victim או police');
   });
 
   // ---- ציר זמן ----
@@ -329,7 +332,14 @@ export function validateCase(c) {
   // ---- אפילוג ----
   const E = c.epilogue;
   if (!isArr(E.endings) || !E.endings.length) err('epilogue.json', 'endings חסר');
-  (E.endings || []).forEach((e, i) => need(e, `epilogue.json endings[${i}]`, ['id', 'title', 'text']));
+  (E.endings || []).forEach((e, i) => {
+    need(e, `epilogue.json endings[${i}]`, ['id', 'title', 'text']);
+    // stars (רשות): הדירוג שמוצג ליד הסיום, 0-3. בלי: נגזר מהדיוק ומההוכחות
+    if (e.stars !== undefined && !(Number.isInteger(e.stars) && e.stars >= 0 && e.stars <= 3)) err(`epilogue.json endings[${i}]`, 'stars חייב להיות מספר שלם בין 0 ל-3');
+  });
+  // סיומים שכולם עם stars: הדירוג לא עולה לאורך הרשימה (הסיום הראשון שמתאים נבחר, אז הטובים קודם)
+  const st = (E.endings || []).map((e) => e.stars);
+  if (st.length && st.every(Number.isInteger) && st.some((x, i) => i && x > st[i - 1])) err('epilogue.json', 'stars: דירוג של סיום מאוחר גבוה מסיום שלפניו');
   if (!isStr(E.reveal)) err('epilogue.json', 'reveal חסר');
   for (const sid of suspectIds)
     if (!(E.secrets || []).some((x) => x.suspect === sid)) err('epilogue.json', `אין סיכום לחשוד "${sid}"`);

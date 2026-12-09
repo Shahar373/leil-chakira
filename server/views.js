@@ -1,6 +1,6 @@
 // סינון המצב לפי תפקיד. תוכן נעול, תוכן של הטלפון השני והפתרון לא עוזבים את השרת.
 import { met, contentVisible, unlocked } from './caseLoader.js';
-import { askable, boardSlots, levelText } from './engine.js';
+import { askable, boardSlots, levelText, hintPhone, UNDO_LABEL } from './engine.js';
 
 /** מזהה ציבורי של ראיה (או null) */
 const pubOf = (idx, ev) => (ev && idx.ev[ev]?.pub) || null;
@@ -38,6 +38,14 @@ function common(c, idx, s, present, env) {
     phase: s.phase,
     act: s.act,
     acts: c.meta.acts.map((a) => ({ title: a.title, subtitle: a.subtitle || '' })),
+    // מה שהטלוויזיה דיווחה על עצמה (null = עוד לא ידוע). לאזהרה בטלפונים כשאין קול או קול עברי
+    tv: { sound: s.tv?.sound ?? null, voice: s.tv?.voice ?? null },
+    // הטלפון שמנסח עכשיו האשמה / מחזיק את כפתור האישור (רק כשהוא מחובר)
+    drafting: s.drafting && present?.[s.drafting] ? s.drafting : null,
+    holding: s.holding && present?.[s.holding] ? s.holding : null,
+    rejected: s.rejected || null,
+    endPage: s.endPage || 0,
+    endPages: s.tv?.pages || 0,
     actIntro: act?.intro || '',
     actReady: act ? met(act.ready, s) : true,
     isLastAct: s.act >= last,
@@ -70,7 +78,7 @@ function common(c, idx, s, present, env) {
     accusation: s.phase !== 'lobby' && s.act >= last ? c.meta.accusation : null,
     hints: s.hintOrder.map((id) => {
       const h = c.hints.find((h) => h.id === id);
-      return { id, suspect: h.suspect || null, levels: h.levels.slice(0, s.hints[id]).map(levelText), done: met(h.done, s) };
+      return { id, suspect: h.suspect || null, phone: hintPhone(h, s.hints[id] - 1), levels: h.levels.slice(0, s.hints[id]).map(levelText), done: met(h.done, s) };
     }),
     hintCount: Object.values(s.hints).reduce((a, b) => a + b, 0),
     feed: s.feed.slice(-6),
@@ -102,10 +110,67 @@ function common(c, idx, s, present, env) {
       },
       reveal: c.epilogue.reveal || '',
       secrets: (c.epilogue.secrets || []).map((x) => ({ name: nameOf(x.suspect), emoji: c.suspects.find((y) => y.id === x.suspect)?.emoji, text: x.text })),
-      stats: { clock: r.at, hints: view.hintCount, questions: Object.keys(s.asked).length, pinned: s.pinned.length },
+      stars: Number.isInteger(r.stars) ? r.stars : null,
+      stats: {
+        clock: r.at,
+        hints: view.hintCount,
+        questions: Object.keys(s.asked).length,
+        pinned: s.pinned.length,
+        breaks: view.suspects.reduce((n, x) => n + x.breaks, 0),
+        // אורך הערב בזמן אמיתי (כולל הפסקות), כשידוע
+        evening: s.wall?.start && s.wall?.end ? s.wall.end - s.wall.start : 0,
+        endedAt: s.wall?.end || 0,
+        phones: { victim: { ...(s.stats?.victim || {}) }, police: { ...(s.stats?.police || {}) } },
+      },
+      // מה פספסתם: מונים בלבד, בלי לומר מה
+      missed: missed(c, s),
     };
   }
   return view;
+}
+
+/** פריטים שהופיעו ולא נפתחו אף פעם, וגרסאות שלא נחשפו. מונים בלבד */
+function missed(c, s) {
+  const opened = (id) => `open:${id}` in s.flags;
+  let items = 0;
+  for (const ch of c.victim.chats || []) {
+    if (!met(ch.requires, s)) continue;
+    const msgs = (ch.messages || []).filter((m) => met(m.requires, s));
+    if (!unlocked(ch, s) || !msgs.some((m) => opened(m.id))) items += 1;
+  }
+  const one = (x) => met(x.requires, s) && (!unlocked(x, s) || (contentVisible(x, s) && !opened(x.id)));
+  for (const x of [...(c.victim.gallery || []), ...(c.victim.notes || []), ...(c.police.documents || [])]) if (one(x)) items += 1;
+  let versions = 0;
+  for (const [sid, sus] of Object.entries(c.interrogations.suspects || {})) versions += Math.max(0, (sus.versions || []).length - 1 - (s.versions[sid] || 0));
+  return { items, versions };
+}
+
+/**
+ * טלוויזיה: "איפה אנחנו עומדים", להפסקה בין המערכות ולהשהיה. רק מה שכבר נחשף:
+ * גרסה ושבירות לכל חשוד, מונה הלוח, נעילות, שאלות ורמזים, הכותרות האחרונות והראיות האחרונות.
+ */
+function recap(c, idx, s, view) {
+  const locks = [...(c.victim.chats || []), ...(c.victim.gallery || []), ...(c.victim.notes || []), ...(c.police.documents || [])].filter((x) => x.lock && met(x.requires, s));
+  const opened = locks.filter((x) => unlocked(x, s)).length;
+  const hintReady = (c.hints || []).some(
+    (h) => met(h.requires, s) && !met(h.done, s) && (s.hints[h.id] || 0) < h.levels.length,
+  );
+  return {
+    suspects: view.suspects.map((x) => ({ id: x.id, version: (s.versions[x.id] || 0) + 1, breaks: x.breaks, asked: (s.log[x.id] || []).filter((l) => l.k === 'q').length })),
+    board: { victim: s.pinned.filter((p) => p.by === 'victim').length, police: s.pinned.filter((p) => p.by === 'police').length, slots: boardSlots(c) },
+    locks: { opened, left: locks.length - opened },
+    questionsLeft: s.budgetLeft,
+    asked: Object.keys(s.asked).length,
+    hints: view.hintCount,
+    hintReady,
+    feed: s.feed.filter((f) => f.kind !== 'pin').slice(-4).map((f) => ({ text: f.text, kind: f.kind })),
+    pins: s.pinned.slice(-4).reverse().map((p) => ({ title: idx.ev[p.ev]?.title || '', owner: idx.ev[p.ev]?.owner || p.by })),
+  };
+}
+
+/** לעמוד הניהול: תווית הצעד שיבוטל (בלי התוכן) ומה שהטלוויזיה דיווחה */
+export function adminExtras(s) {
+  return { undoLabel: UNDO_LABEL[s.lastKind] || null, tv: { sound: s.tv?.sound ?? null, voice: s.tv?.voice ?? null } };
 }
 
 /** מידע הסימון של פריט: כל פריט תוכן ניתן לסימון */
@@ -288,6 +353,8 @@ function tvView(c, idx, s, view) {
     Object.entries(c.interrogations.suspects || {}).map(([sid, sus]) => [sid, s.phase === 'lobby' ? [] : claimsOf(sus.versions[s.versions[sid]]).map((x) => x.text)]),
   );
   view.interro = Object.fromEntries(Object.entries(c.interrogations.suspects || {}).map(([sid, sus]) => [sid, tvInterro(c, idx, s, sid, sus)]));
+  view.recap = s.phase === 'play' || s.phase === 'interlude' ? recap(c, idx, s, view) : null;
+  view.tvCmd = s.tvCmd || { k: null, seq: 0 };
 }
 
 /** כמה פריטים שהגיעו באמצע המשחק (לא היו בפתיחה) עוד לא נפתחו, בכל טלפון. לאזהרה לפני מעבר מערכה */
@@ -316,6 +383,6 @@ export function buildView(role, c, idx, s, present, env) {
   } else if (role === 'tv') {
     tvView(c, idx, s, view);
   }
-  if (s.phase === 'play') view.unreadNew = unreadNew(c, idx, s, view);
+  if (s.phase === 'play' || s.phase === 'interlude') view.unreadNew = unreadNew(c, idx, s, view);
   return view;
 }

@@ -176,3 +176,5 @@ button.claim.sel { font-weight: 600; }
   .claim.fresh .stamp, .claim.fresh > span, .say.typing i, .line.res.boom, .line.res.boom .res-label, .line.ver.pop, .rec i, .line.ver.cur.nudge .say { animation: none; }
 }
 .top-title .kicker { font-size: .6875rem; font-weight: 700; color: #d8b23a; opacity: 1; letter-spacing: .06em; }
+/* תמליל ארוך ומסמכים: שורות מחוץ למסך לא נפרסות ולא מצוירות. overflow-clip-margin שומר על הצללים */
+.line, .paper-body > p { content-visibility: auto; contain-intrinsic-size: auto 64px; overflow-clip-margin: 12px; }

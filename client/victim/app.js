@@ -1,6 +1,6 @@
 // הטלפון של הקורבן: מסך בית של אנדרואיד, אפליקציות (הודעות, גלריה, פתקים), ומעליהן כלי החקירה (חיפוש ומטה החקירה).
 import { esc, plural, cap99, markText, snippet, tts, sfx, toast, store, makeClock, makeNotifier, makeFeedWatch, makeRouter, makeSeenTracker, renderKeepScroll, tickTimers, bindHold, bindLongPress, placeNotices, forgetScroll } from '../shared/util.js';
-import { newPanelState, fixPanelState, panelHTML, panelAction, panelBadge, panelBack, lockFx, unlockBurst, lobbyHTML, overlayHTML, endingHTML, pinButton, miniPin, lockHTML, lockKey, unlockAction } from '../shared/panel.js';
+import { newPanelState, fixPanelState, panelHTML, panelAction, panelBadge, panelBack, lockFx, unlockBurst, lobbyHTML, overlayHTML, endingHTML, draftSync, bindHoldMirror, pinButton, miniPin, lockHTML, lockKey, unlockAction } from '../shared/panel.js';
 import { IC, APPS } from '../shared/icons.js';
 import { makeCoach } from '../shared/coach.js';
 
@@ -391,6 +391,8 @@ export function mount(root, ctx) {
 
   function render() {
     if (!view) return;
+    // אשף ההאשמה פתוח בטלפון הזה: הטלפון השני והטלוויזיה רואים שמנסחים
+    draftSync(ctx, view, ui.screen === 'panel' && ui.panel.tab === 'act');
     let html;
     let key = ui.screen + ':' + (ui.id || '');
     const opts = {};
@@ -516,6 +518,7 @@ export function mount(root, ctx) {
 
   const env = { ctx, ui: ui.panel, rerender: render, view: () => view, notifier, openPanel };
   bindHold(root, (name) => panelAction(name, {}, env));
+  bindHoldMirror(root, ctx);
   // לחיצה ארוכה על הודעה: דרך נוספת לסמן ללוח (או להסיר)
   bindLongPress(root, '.msg[data-long]', (el) => {
     const pin = el.querySelector('.mpin');
@@ -612,6 +615,9 @@ export function mount(root, ctx) {
     else if (e.target.matches?.('[data-search]')) e.target.blur();
   });
 
+  // ההפסקה בין המערכות היא שכבה מעל אותו מסך: לא מאפסת את מה שפתוח
+  const stage = (x) => (x.phase === 'interlude' ? 'play' : x.phase);
+
   return {
     update(v) {
       const prev = view;
@@ -626,7 +632,7 @@ export function mount(root, ctx) {
           restored = true;
         } else forgetScroll();
         router.init(route(), { screen: 'home', id: null });
-      } else if (prev.gameId !== v.gameId || prev.phase !== v.phase) {
+      } else if (prev.gameId !== v.gameId || stage(prev) !== stage(v)) {
         // משחק חדש או מעבר שלב: מתחילים ממסך הבית
         if (prev.gameId !== v.gameId) {
           Object.assign(ui.panel, newPanelState());

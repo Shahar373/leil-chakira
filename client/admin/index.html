@@ -22,6 +22,7 @@
   .card { background: #fbf6e6; border-radius: 6px; padding: 16px; display: flex; flex-direction: column; gap: 12px; box-shadow: 0 6px 18px rgba(0, 0, 0, .45); }
   .card h2 { font-family: "Miriam Libre", "Heebo", sans-serif; font-size: 16px; letter-spacing: .04em; color: #7a5a12; padding-bottom: 8px; border-bottom: 2px dashed #cdbf98; }
   .hint { font-size: 15px; color: #5a5244; }
+  .warn-line { font-size: 15px; font-weight: 700; color: #7a3a06; background: #fff3c4; padding: 8px 12px; border-radius: 8px; }
   /* מצב המשחק: תווית של תיק */
   .status { background: linear-gradient(180deg, #edd292, #dcb96c); border-top: 6px solid #3a2a14; }
   .status .case { font-family: "Frank Ruhl Libre", serif; font-size: 24px; font-weight: 700; line-height: 1.2; }
@@ -91,7 +92,7 @@ function toast(text, kind = '') {
   setTimeout(() => el.remove(), 3100);
 }
 let view = null, pick = null, confirmReset = false, online = false, at = 0;
-const PH = { lobby: 'בלובי', play: 'במשחק', ended: 'הסתיים' };
+const PH = { lobby: 'בלובי', play: 'במשחק', interlude: 'בהפסקה בין מערכות', ended: 'הסתיים' };
 const ROLES = [['victim', '📱', 'הטלפון של הקורבן'], ['police', '🗂️', 'תיק המשטרה'], ['tv', '📺', 'הטלוויזיה']];
 const net = connect('admin', (m) => {
   if (m.t === 'state') { view = m.view; at = performance.now(); pick ??= view.caseId; render(); }
@@ -105,6 +106,14 @@ function render() {
   const local = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname);
   const base = view.joinUrl || (local && view.lanUrl ? view.lanUrl : location.origin);
   const play = view.phase === 'play';
+  const tvLine = () => {
+    const t = view.tv || {};
+    if (!p.tv) return '<p class="hint" data-tv="off">הטלוויזיה לא מחוברת.</p>';
+    if (t.sound === false) return '<p class="warn-line" data-tv="nosound">⚠️ לטלוויזיה אין קול. לוחצים פעם אחת על המחשב שמחובר אליה.</p>';
+    if (t.voice === false) return '<p class="warn-line" data-tv="novoice">⚠️ במחשב של הטלוויזיה אין קול עברי, אז ההקראות לא יישמעו.</p>';
+    if (t.sound === true) return '<p class="hint" data-tv="ok">🔊 הקול בטלוויזיה פועל.</p>';
+    return '';
+  };
   const pickTitle = view.cases.find((c) => c.id === pick)?.title || '';
   root.innerHTML = `
     <div class="top"><h1>🔧 ניהול משחק</h1><span class="net">${online ? 'מחובר' : 'אין חיבור. מתחברים מחדש…'}</span></div>
@@ -116,8 +125,16 @@ function render() {
     <div class="card">
       <h2>במהלך המשחק</h2>
       <button class="btn ${view.paused ? 'go' : 'warn'}" data-a="pause" ${play ? '' : 'disabled'}>${view.paused ? '▶ להמשיך את המשחק' : '⏸ להשהות את המשחק'}</button>
-      <button class="btn" data-a="undo" ${view.undoCount ? '' : 'disabled'}>↩ לבטל את הצעד האחרון${view.undoCount ? ` <small>(אפשר עוד ${view.undoCount})</small>` : ''}</button>
-      <p class="hint">הביטול מחזיר את המשחק צעד אחד אחורה (סימון, שאלה, הטחה, רמז, מעבר מערכה או האשמה), בלי להציג מה בוטל. שימושי אחרי לחיצה בטעות.</p>
+      <button class="btn" data-a="undo" ${view.undoCount ? '' : 'disabled'}>↩ לבטל את הצעד האחרון${view.undoCount ? `${view.undoLabel ? ` <small data-undo-label>(${esc(view.undoLabel)})</small>` : ''} <small>(אפשר עוד ${view.undoCount})</small>` : ''}</button>
+      <p class="hint">הביטול מחזיר את המשחק צעד אחד אחורה. מוצג רק סוג הצעד, בלי התוכן. שימושי אחרי לחיצה בטעות.</p>
+    </div>
+    <div class="card" id="tv">
+      <h2>הטלוויזיה</h2>
+      ${tvLine()}
+      <button class="btn plain" data-a="tvcmd" data-k="intro" ${play ? '' : 'disabled'}>🔊 להקריא שוב את פתיח המערכה</button>
+      <button class="btn plain" data-a="tvcmd" data-k="recap" ${play ? '' : 'disabled'}>📋 להציג סיכום בטלוויזיה</button>
+      <button class="btn plain" data-a="tvcmd" data-k="soundtest" ${p.tv ? '' : 'disabled'}>🔈 לבדוק קול בטלוויזיה</button>
+      <p class="hint">בדיקת הקול משמיעה צליל והקראה קצרה. אם לא שומעים כלום, לוחצים פעם אחת על המחשב שמחובר לטלוויזיה.</p>
     </div>
     <div class="card" id="join">
       <h2>הצטרפות מחדש</h2>
@@ -150,6 +167,7 @@ root.addEventListener('click', async (e) => {
   if (a === 'cancel') { if (el.classList.contains('modal') && e.target.closest('[data-stop]')) return; confirmReset = false; render(); }
   else if (a === 'pause') net.act({ a: 'pause', on: !view.paused });
   else if (a === 'undo') net.act({ a: 'undo' });
+  else if (a === 'tvcmd') { net.act({ a: 'tvcmd', k: el.dataset.k }); toast('נשלח לטלוויזיה 📺'); }
   else if (a === 'ask-reset') { confirmReset = true; render(); }
   else if (a === 'reset') { confirmReset = false; net.act({ a: 'reset', caseId: pick }); toast('משחק חדש התחיל'); render(); }
   else if (a === 'copy') {

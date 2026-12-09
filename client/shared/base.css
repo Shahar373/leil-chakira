@@ -355,14 +355,27 @@ body.offline::after { content: "אין חיבור. מתחברים מחדש…"; 
 @keyframes flash { 0%, 60% { box-shadow: 0 0 0 4px #ffd84a; } 100% { box-shadow: 0 0 0 4px transparent; } }
 .hl .bubble, .say.hl, .claim.hl { animation: flash 2.4s ease-out 1; }
 
+/* ---------- ערב שלם: ניסוח האשמה בטלפון השני, שלט הטלוויזיה בסיום, רמז מתויג, האשמה שנדחתה ---------- */
+.draft-note { position: fixed; top: calc(8px + env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); z-index: 54; max-width: calc(100% - 24px); padding: 7px 16px; border-radius: 999px;
+  background: #fff3c4; color: #5c4400; font-size: .9375rem; font-weight: 700; box-shadow: 0 6px 18px rgba(0,0,0,.35); pointer-events: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tv-remote { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 10px 12px; border-radius: 16px; background: rgba(255,255,255,.08); border: 1px solid rgba(255,255,255,.16); }
+.tv-remote .tv-remote-at { flex: 1 1 100%; font-weight: 700; font-size: .9375rem; }
+.tv-remote .btn.primary { flex: 1; } .tv-remote .btn.ghost { flex: none; }
+.tv-remote.big { width: 100%; max-width: 420px; } .end-intro .tv-remote .tv-remote-at { text-align: center; }
+.ending:not(.end-intro) .tv-remote { position: sticky; top: 0; z-index: 2; background: #1d2230; }
+.hint-phone { display: inline-block; margin: -2px 0 4px; font-size: .8125rem; font-weight: 700; color: #5b6170; }
+.card.rejected { background: #fff3c4; color: #5c4400; }
+.card.brief .tv-row { margin-top: 10px; } .card.brief .tv-row .btn { flex: 1 1 140px; }
+
 /* ---------- הדרכה (coach.js): חלון מואר סביב רכיב אמיתי, ובועה קצרה ---------- */
 /* מעל הבאנרים (55) ושכבות-העל (60), מתחת לטוסטים (80). רק החוסמים והבועה תופסים הקשות; החלון עצמו פתוח לפעולה */
 .cm { position: fixed; inset: 0; z-index: 70; pointer-events: none; }
 .cm[hidden] { display: none; }
-.cm-block { position: fixed; pointer-events: auto; }
-.cm.cm-full [data-s="t"] { background: rgba(8,10,14,.72); }
-.cm-ring { position: fixed; border-radius: 14px; pointer-events: none; box-shadow: 0 0 0 3px #f2cf52, 0 0 0 9999px rgba(8,10,14,.72); animation: cm-glow 1.8s ease-in-out infinite; }
-@keyframes cm-glow { 50% { box-shadow: 0 0 0 5px rgba(242,207,82,.75), 0 0 0 9999px rgba(8,10,14,.72); } }
+.cm-block { position: fixed; pointer-events: auto; background: rgba(8,10,14,.72); }
+/* החלון: מסגרת זהב והילה שמהבהבת ב-opacity בלבד (בלי צל ענק שמצויר מחדש בכל פריים) */
+.cm-ring { position: fixed; border-radius: 14px; pointer-events: none; outline: 3px solid #f2cf52; outline-offset: 0; }
+.cm-ring::after { content: ""; position: absolute; inset: -5px; border-radius: 17px; border: 3px solid rgba(242,207,82,.75); opacity: 0; animation: cm-glow 1.8s ease-in-out infinite; }
+@keyframes cm-glow { 50% { opacity: 1; } }
 .cm-bubble { position: fixed; pointer-events: auto; display: flex; flex-direction: column; gap: 4px; padding: 14px 16px 12px; border-radius: 18px; background: var(--paper); color: #1c1f26; text-align: start;
   box-shadow: 0 14px 36px rgba(0,0,0,.5), 0 0 0 2px #f2cf52; }
 .cm-title { font-size: 1.0625rem; line-height: 1.3; }
@@ -382,7 +395,7 @@ body.offline::after { content: "אין חיבור. מתחברים מחדש…"; 
 @keyframes cm-nudge { 30% { transform: scale(1.03); } }
 
 @media (prefers-reduced-motion: reduce) {
-  .cm-ring, .cm-in, .cm-nudge,
+  .cm-ring, .cm-ring::after, .cm-in, .cm-nudge,
   .banner, .banner.moment.break, .sheet, .sheet-back, .overlay, .overlay-card, .hl .bubble, .say.hl, .claim.hl, .pop, .mpin.on i, .lock-input.shake, .unlock-burst, .just-open > :not(.unlock-burst),
   .push-in, .pop-in, .toast, .ev-body, .ready-list .ready.wait i { animation: none; }
   .unlock-burst { display: none; }

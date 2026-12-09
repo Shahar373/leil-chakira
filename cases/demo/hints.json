@@ -1,6 +1,7 @@
 [
   {
     "id": "h_yossi",
+    "phone": "victim",
     "done": {
       "all": [
         "ver:s1v2"
@@ -14,6 +15,7 @@
   },
   {
     "id": "h_dana",
+    "phone": "victim",
     "done": {
       "all": [
         "ver:s2v2"
@@ -27,6 +29,7 @@
   },
   {
     "id": "h_motti1",
+    "phone": "victim",
     "requires": {
       "act": 2
     },
@@ -43,6 +46,7 @@
   },
   {
     "id": "h_motti2",
+    "phone": "police",
     "requires": {
       "all": [
         "ver:s3v2"
@@ -61,6 +65,7 @@
   },
   {
     "id": "h_motive",
+    "phone": "police",
     "requires": {
       "act": 2
     },
@@ -76,6 +81,7 @@
   },
   {
     "id": "h_lock",
+    "phone": "police",
     "done": {
       "all": [
         "unlock:n_secret"

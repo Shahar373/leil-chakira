@@ -78,23 +78,76 @@ export const store = {
 };
 
 // ---------- חיבור WebSocket עם התחברות מחדש ----------
+// ניתוק שקט (Wi-Fi שנפל בלי close): השרת שולח beat כל ~10 שניות, ואם שום דבר לא הגיע 25 שניות מתחברים מחדש.
+// חזרה למסך / לרשת: ping, ואם אין תשובה תוך 3 שניות מתחברים מחדש.
+// כל פעולה נושאת seq. פעולה שלא קיבלה ack נשלחת שוב אחרי ההתחברות (השרת מזהה כפילויות לפי seq).
+const SILENT_MS = 25000;
+const PROBE_MS = 3000;
+const ACK_WARN_MS = 5000;
+const QUEUE_MAX_AGE = 10 * 60 * 1000;
 export function connect(role, onMsg, onStatus) {
   let ws = null;
   let retry = 0;
   let timer = null;
   let lastWarn = 0;
+  let lastRx = 0;
+  let openedAt = 0;
+  let probeTimer = null;
+  let seq = 0;
+  const queue = []; // פעולות שנשלחו ועוד לא אושרו: { seq, a, at, quiet, warned }
+  // מזהה הלשונית (לזיהוי כפילויות בשרת). randomUUID לא זמין ב-HTTP רגיל
+  const cid = Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
   const url = `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/`;
+  const hidden = () => document.visibilityState === 'hidden';
+  const sendRaw = (m) => {
+    if (ws?.readyState !== 1) return false;
+    try {
+      ws.send(JSON.stringify(m));
+      return true;
+    } catch {
+      return false;
+    }
+  };
   function open() {
     clearTimeout(timer);
-    timer = null;
+    clearTimeout(probeTimer);
+    timer = probeTimer = null;
     const sock = new WebSocket(url);
     ws = sock;
+    openedAt = performance.now();
     sock.onopen = () => {
       retry = 0;
-      sock.send(JSON.stringify({ t: 'hello', role }));
+      lastRx = performance.now();
+      sendRaw({ t: 'hello', role, cid });
+      sendRaw({ t: 'vis', hidden: hidden() });
+      // מה שלא אושר לפני הניתוק נשלח שוב, לפי הסדר
+      const now = Date.now();
+      for (let i = queue.length - 1; i >= 0; i--) if (now - queue[i].at > QUEUE_MAX_AGE) queue.splice(i, 1);
+      for (const q of queue) sendRaw({ t: 'act', a: q.a, seq: q.seq });
       onStatus?.(true);
     };
-    sock.onmessage = (e) => onMsg(JSON.parse(e.data));
+    sock.onmessage = (e) => {
+      if (ws !== sock) return;
+      lastRx = performance.now();
+      clearTimeout(probeTimer);
+      probeTimer = null;
+      let msg;
+      try {
+        msg = JSON.parse(e.data);
+      } catch {
+        return;
+      }
+      if (msg.t === 'ack') {
+        const i = queue.findIndex((q) => q.seq === msg.seq);
+        if (i >= 0) queue.splice(i, 1);
+        return;
+      }
+      if (msg.t === 'beat' || msg.t === 'pong') {
+        if (typeof msg.clock === 'number') resyncClocks(msg.clock);
+        return onMsg({ t: 'beat', clock: msg.clock });
+      }
+      onMsg(msg);
+    };
     sock.onclose = () => {
       if (ws !== sock) return;
       onStatus?.(false);
@@ -102,50 +155,102 @@ export function connect(role, onMsg, onStatus) {
     };
     sock.onerror = () => sock.close();
   }
-  // חזרה מנעילת מסך / רשת: לא מחכים ל-backoff
-  const kick = () => {
-    if (document.visibilityState !== 'visible') return;
-    if (!ws || ws.readyState > 1) {
-      retry = 0;
-      open();
-    }
+  /** החיבור נראה פתוח אבל מת: סוגרים ופותחים מחדש מיד */
+  function reconnect() {
+    const old = ws;
+    ws = null;
+    try {
+      old?.close();
+    } catch {}
+    onStatus?.(false);
+    retry = 0;
+    open();
+  }
+  /** בודק שהחיבור חי: ping, ואם אין שום תשובה תוך 3 שניות, מתחברים מחדש */
+  function probe() {
+    if (!ws || ws.readyState > 1) return reconnect();
+    if (ws.readyState === 0 || probeTimer) return;
+    if (!sendRaw({ t: 'ping' })) return reconnect();
+    probeTimer = setTimeout(() => {
+      probeTimer = null;
+      reconnect();
+    }, PROBE_MS);
+  }
+  const wake = () => {
+    if (hidden()) return;
+    probe();
   };
-  document.addEventListener('visibilitychange', kick);
-  window.addEventListener('online', kick);
-  window.addEventListener('pageshow', kick);
+  document.addEventListener('visibilitychange', () => {
+    sendRaw({ t: 'vis', hidden: hidden() });
+    wake();
+  });
+  window.addEventListener('online', wake);
+  window.addEventListener('pageshow', wake);
+  // שומר: שקט ארוך מדי, ניסיון התחברות תקוע, ופעולות שלא אושרו
+  setInterval(() => {
+    if (hidden()) return;
+    const now = performance.now();
+    if (ws?.readyState === 1 && now - lastRx > SILENT_MS) return reconnect();
+    if (ws?.readyState === 0 && now - openedAt > 10000) return reconnect();
+    const late = queue.filter((q) => !q.warned && Date.now() - q.at > ACK_WARN_MS);
+    if (late.length) {
+      late.forEach((q) => (q.warned = true));
+      if (late.some((q) => !q.quiet)) toast('לא נשלח, מנסים שוב', 'err');
+      probe();
+    }
+  }, 1000);
   open();
   return {
     /** מחזיר false אם הפעולה לא נשלחה. quiet: בלי טוסט (לפעולות רקע כמו seen) */
     act(a, { quiet = false } = {}) {
       if (ws?.readyState === 1) {
-        ws.send(JSON.stringify({ t: 'act', a }));
+        const q = { seq: ++seq, a, at: Date.now(), quiet, warned: false };
+        queue.push(q);
+        if (queue.length > 50) queue.shift();
+        sendRaw({ t: 'act', a, seq: q.seq });
         return true;
       }
       if (!quiet && Date.now() - lastWarn > 2500) {
         lastWarn = Date.now();
         toast('אין חיבור כרגע. נסו שוב בעוד רגע', 'err');
       }
-      kick();
+      wake();
       return false;
+    },
+    /** לבדיקות: כמה פעולות מחכות לאישור */
+    get pending() {
+      return queue.length;
     },
   };
 }
 
-// ---------- שעון משחק מקומי (השרת שולח רק בשינויים) ----------
+// ---------- שעון משחק מקומי (השרת שולח רק בשינויים, ו-beat כל ~10 שניות לסנכרון) ----------
+const clocks = new Set();
+function resyncClocks(ms) {
+  for (const c of clocks) c.resync(ms);
+}
 export function makeClock() {
   let base = 0;
   let at = 0;
   let running = false;
   let scale = 1;
-  return {
+  const c = {
     sync(view) {
       scale = view.timeScale || 1; // האצת שעון לבדיקות
       base = view.clock;
       at = performance.now();
       running = view.phase === 'play' && !view.paused;
     },
+    /** זמן המשחק מהשרת (beat/pong): מתקן סטייה, למשל אחרי שהמכשיר ישן */
+    resync(ms) {
+      if (!at) return;
+      base = ms;
+      at = performance.now();
+    },
     now: () => (running ? base + (performance.now() - at) * scale : base),
   };
+  clocks.add(c);
+  return c;
 }
 
 // ---------- צליל ורטט ----------
@@ -283,6 +388,25 @@ export const tts = {
 };
 
 // ---------- טוסט ----------
+// טוסט זהה שחוזר לא נערם: הקיים מתארך ומקבל מונה (×2). כששדה קלט ממוקד, הטוסטים זזים ממנו.
+const toastsLive = new Map(); // `${kind}|${text}` -> { el, n, timers }
+/** אם אזור הטוסטים מכסה את שדה הקלט הממוקד (מקלדת פתוחה), מזיזים אותו מעל השדה או מתחתיו */
+function placeToasts() {
+  const box = document.getElementById('toasts');
+  if (!box) return;
+  box.style.top = '';
+  const ae = document.activeElement;
+  if (!box.children.length || !ae?.matches?.('input, textarea, [contenteditable=""], [contenteditable=true]')) return;
+  const r = ae.getBoundingClientRect();
+  const b = box.getBoundingClientRect();
+  if (!r.height || b.bottom < r.top - 6 || b.top > r.bottom + 6) return;
+  const above = r.top - b.height - 12;
+  box.style.top = `${above >= 8 ? above : r.bottom + 12}px`;
+}
+document.addEventListener('focusin', placeToasts);
+document.addEventListener('focusout', () => setTimeout(placeToasts, 0));
+window.visualViewport?.addEventListener('resize', placeToasts);
+
 /** action (רשות): { label, run } = כפתור אחד בתוך הטוסט, והטוסט נשאר קצת יותר זמן */
 export function toast(text, kind = '', action = null) {
   let box = document.getElementById('toasts');
@@ -293,26 +417,62 @@ export function toast(text, kind = '', action = null) {
     box.setAttribute('aria-live', 'polite');
     document.body.appendChild(box);
   }
+  const life = action ? 7000 : 3200;
+  const id = `${kind}|${text}`;
+  let t = toastsLive.get(id);
+  const arm = () => {
+    t.timers.forEach(clearTimeout);
+    t.timers = [
+      setTimeout(() => t.el.classList.add('out'), life),
+      setTimeout(() => {
+        t.el.remove();
+        if (toastsLive.get(id) === t) toastsLive.delete(id);
+        placeToasts();
+      }, life + 500),
+    ];
+  };
+  if (t && t.el.isConnected) {
+    // אותו טוסט שוב: מונה במקום טוסט נוסף
+    t.n++;
+    t.el.classList.remove('out');
+    let c = t.el.querySelector('.toast-n');
+    if (!c) {
+      c = document.createElement('b');
+      c.className = 'toast-n';
+      c.style.cssText = 'margin-inline-start:8px;opacity:.75;font-weight:700';
+      t.el.insertBefore(c, t.el.querySelector('.toast-act'));
+    }
+    c.textContent = `×${t.n}`;
+    if (action) t.action = action;
+    box.appendChild(t.el); // הכי עדכני למטה
+    arm();
+    return;
+  }
   const el = document.createElement('div');
   el.className = `toast ${kind}`;
   el.dir = 'auto';
   el.textContent = text;
-  const life = action ? 7000 : 3200;
+  t = { el, n: 1, timers: [], action };
   if (action) {
     const b = document.createElement('button');
     b.className = 'toast-act';
     b.textContent = action.label;
+    const cur = t;
     b.addEventListener('click', () => {
       el.remove();
-      action.run();
+      toastsLive.delete(id);
+      cur.action.run();
     });
     el.append(' ', b);
     el.classList.add('has-act');
   }
+  toastsLive.set(id, t);
   box.appendChild(el);
-  while (box.children.length > 3) box.firstChild.remove();
-  setTimeout(() => el.classList.add('out'), life);
-  setTimeout(() => el.remove(), life + 500);
+  // עם מקלדת פתוחה יש פחות מקום: שניים במקום שלושה
+  const max = document.activeElement?.matches?.('input, textarea') ? 2 : 3;
+  while (box.children.length > max) box.firstChild.remove();
+  arm();
+  placeToasts();
 }
 
 // ---------- התראות נכנסות ----------
@@ -549,6 +709,63 @@ export function makeRouter(onRoute, onBack) {
 }
 
 // ---------- רינדור: בלי החלפת DOM מיותרת, עם זיכרון גלילה לכל מסך ----------
+// עדכון שהגיע מהשרת בזמן שהמשתמש גולל או נוגע במסך לא מחליף את ה-DOM מיד: הוא ממתין לסוף הגלילה
+// (scrollend, או 250ms בלי תנועה) ולהרמת האצבע. כך גלילה בצ׳אט ארוך לא נתקעת, ולחיצה ארוכה לאישור
+// לא מאבדת את הכפתור שמתחת לאצבע. החלפה שנדחתה לא מחכה יותר מ-MAX_DEFER_MS.
+const IDLE_MS = 250;
+const MAX_DEFER_MS = 3000;
+let remoteDepth = 0;
+let lastScroll = -1e9;
+let ownScrollUntil = 0;
+const downPointers = new Set();
+const deferred = new Map(); // root -> { html, key, opts, since }
+let deferTimer = null;
+/** מריץ fn (בדרך כלל app.update) כעדכון מהשרת: רינדור שלו יכול להידחות בזמן גלילה / נגיעה */
+export function fromServer(fn) {
+  remoteDepth++;
+  try {
+    return fn();
+  } finally {
+    remoteDepth--;
+  }
+}
+const busy = () => downPointers.size > 0 || performance.now() - lastScroll < IDLE_MS;
+const markScroll = () => {
+  if (performance.now() > ownScrollUntil) lastScroll = performance.now();
+};
+const opt = { capture: true, passive: true };
+window.addEventListener('scroll', markScroll, opt);
+window.addEventListener('touchmove', markScroll, opt);
+window.addEventListener('wheel', markScroll, opt);
+window.addEventListener('scrollend', () => ((lastScroll = -1e9), flushDeferredSoon()), opt);
+window.addEventListener('pointerdown', (e) => downPointers.add(e.pointerId), opt);
+for (const ev of ['pointerup', 'pointercancel'])
+  window.addEventListener(
+    ev,
+    (e) => {
+      downPointers.delete(e.pointerId);
+      flushDeferredSoon();
+    },
+    opt,
+  );
+window.addEventListener('blur', () => (downPointers.clear(), flushDeferredSoon()));
+function flushDeferredSoon(ms = 0) {
+  if (!deferred.size) return;
+  clearTimeout(deferTimer);
+  deferTimer = setTimeout(flushDeferred, ms);
+}
+function flushDeferred() {
+  deferTimer = null;
+  const now = performance.now();
+  for (const [root, d] of [...deferred]) {
+    if (busy() && now - d.since < MAX_DEFER_MS) continue;
+    deferred.delete(root);
+    if (!root.isConnected) continue;
+    if (renderKeepScroll(root, d.html, d.key, d.opts)) root.dispatchEvent(new CustomEvent('lc:render'));
+  }
+  if (deferred.size) flushDeferredSoon(100);
+}
+
 const scrollMem = new Map(Object.entries(store.get('sessionStorage', 'lc:scroll', {})));
 const saveScroll = () => store.set('sessionStorage', 'lc:scroll', Object.fromEntries([...scrollMem].slice(-60)));
 window.addEventListener('pagehide', () => {
@@ -567,7 +784,17 @@ export const forgetScroll = () => (scrollMem.clear(), saveScroll());
  */
 export function renderKeepScroll(root, html, key, { bottom = false, anchor = null, toBottom = false, fresh = false } = {}) {
   const sameKey = root._key === key;
-  if (sameKey && root._html === html && !anchor && !toBottom) return false;
+  if (sameKey && root._html === html && !anchor && !toBottom) return deferred.delete(root), false;
+  if (remoteDepth && sameKey && !anchor && !toBottom && busy()) {
+    const d = deferred.get(root);
+    const since = d?.since ?? performance.now();
+    if (performance.now() - since < MAX_DEFER_MS) {
+      deferred.set(root, { html, key, opts: { bottom, fresh }, since });
+      flushDeferredSoon(IDLE_MS);
+      return false;
+    }
+  }
+  deferred.delete(root);
   const old = root.querySelector('[data-scroll]');
   let top = null;
   let atBottom = false;
@@ -623,14 +850,35 @@ export function renderKeepScroll(root, html, key, { bottom = false, anchor = nul
   }
   const el = root.querySelector('[data-scroll]');
   if (!el) return true;
+  ownScrollUntil = performance.now() + 100; // הגלילה שלנו לא נחשבת גלילה של המשתמש
   const target = anchor ? el.querySelector(anchor) : null;
-  if (toBottom) el.scrollTop = el.scrollHeight;
+  let toEnd = false;
+  if (toBottom) toEnd = true;
   else if (target) {
     el.scrollTop += target.getBoundingClientRect().top - el.getBoundingClientRect().top - Math.min(90, el.clientHeight / 4);
-  } else if (top !== null) el.scrollTop = bottom && atBottom ? el.scrollHeight : top;
-  else if (!fresh && scrollMem.has(key)) el.scrollTop = scrollMem.get(key);
-  else el.scrollTop = bottom ? el.scrollHeight : 0;
+  } else if (top !== null) {
+    if (bottom && atBottom) toEnd = true;
+    else el.scrollTop = top;
+  } else if (!fresh && scrollMem.has(key)) el.scrollTop = scrollMem.get(key);
+  else if (bottom) toEnd = true;
+  else el.scrollTop = 0;
+  if (toEnd) stickToEnd(el);
   return true;
+}
+
+/**
+ * גלילה לתחתית. עם content-visibility הגובה של שורות מחוץ למסך משוער, וכשהשורות האחרונות נפרסות באמת
+ * scrollHeight משתנה: מתקנים שוב בפריימים הבאים, כל עוד המשתמש לא גלל בעצמו.
+ */
+function stickToEnd(el, tries = 3) {
+  const t0 = lastScroll;
+  ownScrollUntil = performance.now() + 100;
+  el.scrollTop = el.scrollHeight;
+  if (tries <= 0) return;
+  requestAnimationFrame(() => {
+    if (!el.isConnected || lastScroll !== t0) return;
+    if (el.scrollHeight - el.scrollTop - el.clientHeight > 1) stickToEnd(el, tries - 1);
+  });
 }
 
 /** ספירות לאחור ושעונים שמתעדכנים בלי רינדור מלא: [data-clock], [data-until] */
@@ -671,11 +919,17 @@ export function makeSeenTracker(send) {
   };
   const add = (keys) => {
     for (const k of keys) if (k && !sent.has(k)) pending.add(k);
-    if (pending.size && !timer) timer = setTimeout(flush, 500);
+    // אצווה כל ~1.5 שניות: כל seen גורם לשרת לשלוח תצוגה חדשה ולרינדור מחדש של המסך
+    if (pending.size && !timer) timer = setTimeout(flush, 1500);
   };
-  return {
+  const api = {
     add,
     observe(root) {
+      if (!root._seenHook) {
+        // רינדור שנדחה (בזמן גלילה) והוחל מאוחר יותר
+        root._seenHook = true;
+        root.addEventListener('lc:render', () => api.observe(root));
+      }
       io?.disconnect();
       io = null;
       const items = root.querySelectorAll('[data-newkey]');
@@ -693,6 +947,7 @@ export function makeSeenTracker(send) {
       sent.clear();
     },
   };
+  return api;
 }
 
 /**
@@ -750,7 +1005,9 @@ export function bindHold(root, onDone, ms = 1500) {
     el.classList.add('holding');
     const name = el.dataset.hold;
     const timer = setTimeout(() => {
-      const ok = el.isConnected;
+      // הכפתור הוחלף באמצע ההחזקה (הגיע מצב חדש): מחפשים את אותו כפתור במסך החדש
+      const cur = el.isConnected ? el : root.querySelector(`[data-hold="${CSS.escape(name)}"]`);
+      const ok = !!cur && !cur.disabled;
       stop();
       if (ok) {
         sfx.buzz(80);

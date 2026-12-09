@@ -1,5 +1,5 @@
 // מסך כניסה: בחירת תפקיד וכפתור "התחל" (שפותח את האודיו ומבקש Wake Lock), ואז טעינת הלקוח המתאים.
-import { connect, sfx, keepAwake, tts, toast, esc, store, textSize } from './shared/util.js';
+import { connect, sfx, keepAwake, tts, toast, esc, store, textSize, fromServer } from './shared/util.js';
 import { IC } from './shared/icons.js';
 
 const ROLES = {
@@ -46,13 +46,22 @@ async function start() {
   css.rel = 'stylesheet';
   css.href = `/${role}/style.css`;
   document.head.appendChild(css);
+  // המודולים של התפקיד נטענים במקביל לקובץ הראשי (במקום בשרשרת ייבוא)
+  for (const href of [`/${role}/app.js`, ...(role === 'tv' ? [] : ['/shared/panel.js', '/shared/coach.js'])]) {
+    const l = document.createElement('link');
+    l.rel = 'modulepreload';
+    l.href = href;
+    document.head.appendChild(l);
+  }
   const mod = await import(`./${role}/app.js`);
   let app = null;
   const ctx = { role, act: (a, o) => net.act(a, o) };
   const net = connect(
     role,
     (msg) => {
-      if (msg.t === 'state') app.update(msg.view);
+      // עדכון מהשרת: אם המשתמש גולל או נוגע במסך, החלפת ה-DOM ממתינה לרגע שקט (ראו renderKeepScroll)
+      if (msg.t === 'state') fromServer(() => app.update(msg.view));
+      else if (msg.t === 'beat') app?.beat?.(msg.clock);
       else if (msg.t === 'error') toast(msg.text, 'err');
       else if (msg.t === 'toast') toast(msg.text);
     },

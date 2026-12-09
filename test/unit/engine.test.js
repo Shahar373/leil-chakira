@@ -22,6 +22,7 @@ const act = (s, role, a) => applyAction(c, idx, s, role, a);
 const nextAct = (s) => {
   act(s, 'victim', { a: 'vote', on: true });
   act(s, 'police', { a: 'vote', on: true });
+  act(s, 'police', { a: 'resume' });
 };
 
 test('המשחק מתחיל רק כששני הטלפונים מוכנים', () => {
@@ -299,6 +300,7 @@ test('רמת רמז לא ניתנת לפני שהתוכן שהיא מזכירה 
   assert.ok(a2('victim', { a: 'hint', suspect: 's1' }).error, 'הרמה הבאה מחכה לתמונה');
   a2('victim', { a: 'vote', on: true });
   a2('police', { a: 'vote', on: true });
+  a2('victim', { a: 'resume' });
   tick(c2, s, 60000);
   assert.ok(a2('victim', { a: 'hint', suspect: 's1' }).ok);
   const hv = buildView('police', c2, idx2, s, PRESENT).hints.find((x) => x.id === 'h_yossi');

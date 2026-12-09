@@ -226,3 +226,6 @@ body.role-victim { background: #000; }
   .recents, .rc-card, .voice.playing .wave i { animation: none; }
 }
 .victim .option.sel { --sel: #b8901c; background: #fbf0c9; }
+/* צ׳אט ארוך: הודעות מחוץ למסך לא נפרסות ולא מצוירות (חוסך עשרות ms ברינדור מחדש בטלפון חלש).
+   overflow-clip-margin: ההכלה חותכת ציור מחוץ לקופסה, וכך הצל והזנב של הבועה נשארים */
+.chat .msg { content-visibility: auto; contain-intrinsic-size: auto 64px; overflow-clip-margin: 12px; }

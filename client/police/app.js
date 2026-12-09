@@ -1,6 +1,6 @@
 // תיק המשטרה: מסמכים, חקירות (שאלות והטחת ראיות במשפטים), חיפוש ומטה החקירה.
 import { esc, plural, cap99, byGender, markText, snippet, sfx, toast, store, makeClock, makeNotifier, makeFeedWatch, makeRouter, makeSeenTracker, renderKeepScroll, tickTimers, bindHold, bindLongPress, placeNotices, forgetScroll } from '../shared/util.js';
-import { newPanelState, fixPanelState, panelHTML, panelAction, panelBadge, panelBack, evMeta, lockFx, unlockBurst, lobbyHTML, overlayHTML, endingHTML, pinButton, miniPin, pauseButton, lockHTML, lockKey, unlockAction } from '../shared/panel.js';
+import { newPanelState, fixPanelState, panelHTML, panelAction, panelBadge, panelBack, evMeta, lockFx, unlockBurst, lobbyHTML, overlayHTML, endingHTML, draftSync, bindHoldMirror, pinButton, miniPin, pauseButton, lockHTML, lockKey, unlockAction } from '../shared/panel.js';
 import { IC, CREST } from '../shared/icons.js';
 import { makeCoach } from '../shared/coach.js';
 
@@ -362,6 +362,8 @@ export function mount(root, ctx) {
 
   function render() {
     if (!view) return;
+    // אשף ההאשמה פתוח בטלפון הזה: הטלפון השני והטלוויזיה רואים שמנסחים
+    draftSync(ctx, view, ui.tab === 'panel' && ui.panel.tab === 'act');
     let html;
     let key;
     const opts = {};
@@ -499,6 +501,7 @@ export function mount(root, ctx) {
 
   const env = { ctx, ui: ui.panel, rerender: render, view: () => view, notifier, openPanel };
   bindHold(root, (name) => panelAction(name, {}, env));
+  bindHoldMirror(root, ctx);
   // לחיצה ארוכה על משפט או תשובה: דרך נוספת לסמן ללוח
   bindLongPress(root, '[data-long]', (el) => {
     const pin = el.querySelector('.mpin');
@@ -603,6 +606,9 @@ export function mount(root, ctx) {
 
   const logLen = (v) => v?.file?.suspects.reduce((n, s) => n + s.transcript.length, 0) || 0;
 
+  // ההפסקה בין המערכות היא שכבה מעל אותו מסך: לא מאפסת את מה שפתוח
+  const stage = (x) => (x.phase === 'interlude' ? 'play' : x.phase);
+
   return {
     update(v) {
       const prev = view;
@@ -617,7 +623,7 @@ export function mount(root, ctx) {
           if (ui.tab === 'suspect' && ui.id && v.phase === 'play') ctx.act({ a: 'focus', suspect: ui.id }, { quiet: true });
         } else forgetScroll();
         router.init(route(), { tab: 'docs', id: null });
-      } else if (prev.gameId !== v.gameId || prev.phase !== v.phase) {
+      } else if (prev.gameId !== v.gameId || stage(prev) !== stage(v)) {
         if (prev.gameId !== v.gameId) {
           Object.assign(ui.panel, newPanelState());
           ui.q = '';

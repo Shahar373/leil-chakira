@@ -25,7 +25,9 @@ export function makeCoach({ role, root, steps }) {
   let advancing = 0;
   let resting = false; // אחרי פעולה עם תוצאה: השכבה נעלמת לרגע כדי שיראו את התוצאה
   let layer = null;
-  let raf = 0;
+  let raf = 0; // מיקום מחדש אחד לכל פריים לכל היותר, רק כשמשהו השתנה (בלי לולאה רציפה)
+  let ro = null; // ResizeObserver על הרכיב המואר ועל הבועה
+  let watched = [];
   let lastSig = '';
   let scrolled = null;
   const forced = new URLSearchParams(location.search).get('tutorial') === '1';
@@ -64,8 +66,8 @@ export function makeCoach({ role, root, steps }) {
     active = true;
     if (!layer) build();
     layer.hidden = false;
+    listen(true);
     go(n);
-    loop();
   }
 
   function go(n) {
@@ -99,7 +101,7 @@ export function makeCoach({ role, root, steps }) {
     advancing = 0;
     active = false;
     store.set('localStorage', doneKey(), 'done');
-    cancelAnimationFrame(raf);
+    listen(false);
     layer?.remove();
     layer = null;
   }
@@ -193,14 +195,41 @@ export function makeCoach({ role, root, steps }) {
     Object.assign(bub.style, { width: `${bw}px`, left: `${(W - bw) / 2}px`, top: `${y}px` });
   }
 
-  function loop() {
-    cancelAnimationFrame(raf);
-    const tick = () => {
-      if (!active) return;
-      place();
-      raf = requestAnimationFrame(tick);
-    };
-    raf = requestAnimationFrame(tick);
+  /** מיקום מחדש בפריים הבא (מאוחד): אחרי רינדור, שינוי גודל, גלילה או סוף אנימציה */
+  function soon() {
+    if (raf || !active) return;
+    raf = requestAnimationFrame(() => {
+      raf = 0;
+      if (active) place();
+      observe();
+    });
+  }
+  /** עוקבים אחרי הגודל של הרכיב המואר ושל הבועה (תוכן שנפתח, מקלדת וכו׳) */
+  function observe() {
+    if (!ro || !layer) return;
+    const s = steps[i];
+    let els = s?.target ? s.target(view) : [];
+    els = (Array.isArray(els) ? els : [els]).filter((e) => e && e.isConnected);
+    els.push(layer.querySelector('.cm-bubble'));
+    if (els.length === watched.length && els.every((e, k) => e === watched[k])) return;
+    ro.disconnect();
+    watched = els;
+    for (const e of els) ro.observe(e);
+  }
+  function listen(on) {
+    const f = on ? 'addEventListener' : 'removeEventListener';
+    window[f]('resize', soon);
+    document[f]('scroll', soon, true);
+    document[f]('transitionend', soon, true);
+    document[f]('animationend', soon, true);
+    if (on && !ro && 'ResizeObserver' in window) ro = new ResizeObserver(soon);
+    if (!on) {
+      cancelAnimationFrame(raf);
+      raf = 0;
+      ro?.disconnect();
+      ro = null;
+      watched = [];
+    }
   }
 
   return {
@@ -218,10 +247,10 @@ export function makeCoach({ role, root, steps }) {
         }
         return;
       }
-      if (v.phase !== 'play') {
+      if (v.phase !== 'play' && v.phase !== 'interlude') {
         // סוף המשחק או משחק חדש: ההדרכה נעלמת (ההתקדמות נשמרת לפי המשחק)
         active = false;
-        cancelAnimationFrame(raf);
+        listen(false);
         layer?.remove();
         layer = null;
         return;
@@ -229,6 +258,7 @@ export function makeCoach({ role, root, steps }) {
       // שכבת-על של המשחק (השהיה, פתיח מערכה): ההדרכה מחכה מתחתיה
       layer.hidden = blocked() || resting;
       if (layer.hidden) return;
+      soon(); // הרינדור יכול להזיז את הרכיב המואר
       const s = steps[i];
       // הטקסט יכול להשתנות לפי המסך (למשל כשהמגירה נפתחת)
       const title = val(s.title) || '';

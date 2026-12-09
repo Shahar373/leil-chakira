@@ -78,6 +78,7 @@ function simulate(c0, { strict, zeroLast = false }) {
   for (let a = 1; a <= nActs; a++) {
     act('victim', { a: 'vote', on: true });
     act('police', { a: 'vote', on: true });
+    act('victim', { a: 'resume' }); // בין מערכות: ההפסקה נגמרת בלחיצה מאחד הטלפונים
     sweep();
     actReadyAt.push(met(c.meta.acts[a - 1].ready, s));
   }
@@ -97,6 +98,7 @@ function idleRun(c, perActMs = 40 * 60000, step = 10000) {
   for (let a = 1; a <= c.meta.acts.length; a++) {
     applyAction(c, idx, s, 'victim', { a: 'vote', on: true });
     applyAction(c, idx, s, 'police', { a: 'vote', on: true });
+    applyAction(c, idx, s, 'victim', { a: 'resume' });
     const start = s.clock;
     for (let t = 0; t < perActMs; t += step) {
       tick(c, s, step);

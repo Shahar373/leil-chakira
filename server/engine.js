@@ -1,6 +1,6 @@
 // מנוע המשחק: מצב, פעולות ותנאי פתיחה. גנרי לחלוטין, מונע-נתונים.
 import crypto from 'node:crypto';
-import { met, normCode } from './caseLoader.js';
+import { met, normCode, contentVisible, unlocked } from './caseLoader.js';
 
 export const PHONES = ['victim', 'police'];
 const other = (role) => (role === 'victim' ? 'police' : 'victim');
@@ -10,6 +10,13 @@ const silent = (c, sid) => {
   if (s?.gender === 'm') return `${s.name} מסרב לדבר כרגע`;
   if (s?.gender === 'f') return `${s.name} מסרבת לדבר כרגע`;
   return 'אין תשובה כרגע. נסו שוב בעוד רגע';
+};
+const PHONE_NAME = { victim: 'הטלפון של הקורבן', police: 'תיק המשטרה' };
+/** לאיזה טלפון נוגעת רמת רמז: phone של הרמה, ואחריו phone של הנושא (רשות) */
+export const hintPhone = (h, level) => {
+  const l = h?.levels?.[level];
+  const p = (l && typeof l === 'object' && l.phone) || h?.phone;
+  return PHONES.includes(p) ? p : null;
 };
 const LOCK_TRIES = 3;
 const LOCK_WAIT_MS = 60000;
@@ -79,7 +86,26 @@ export function newState(c) {
     focusSuspect: null,
     feed: [],
     feedSeq: 0,
+    ...extras(),
   };
+}
+
+/** שדות שנוספו אחרי v2. מצב שמור ישן לא מכיל אותם, אז משלימים בכל כניסה למנוע */
+const extras = () => ({
+  endPage: 0, // העמוד שמוצג בטלוויזיה בסיום (הטלפונים מקדמים)
+  tv: { sound: null, voice: null, pages: 0 }, // מה שהטלוויזיה דיווחה על עצמה
+  tvCmd: { k: null, seq: 0 }, // בקשה חד־פעמית לטלוויזיה: recap | intro | soundtest
+  drafting: null, // הטלפון שמנסח עכשיו האשמה
+  holding: null, // הטלפון שמחזיק עכשיו את כפתור האישור
+  rejected: null, // { by }: ההאשמה האחרונה נדחתה
+  stats: { victim: { pins: 0, unlocks: 0, hints: 0, breaks: 0 }, police: { pins: 0, unlocks: 0, hints: 0, breaks: 0 } },
+  wall: { start: 0, end: 0 }, // זמן אמיתי (ms) של תחילת המשחק ושל הסגירה, לכרזת הסיום
+  lastKind: null, // סוג הפעולה האחרונה שאפשר לבטל, לתווית בעמוד הניהול
+});
+export function ensureState(state) {
+  const d = extras();
+  for (const k of Object.keys(d)) if (state[k] === undefined) state[k] = d[k];
+  return state;
 }
 
 function setFlag(state, flag) {
@@ -102,6 +128,7 @@ export const boardSlots = (c) => c.meta.boardSlots ?? 10;
 function advanceAct(c, state) {
   state.act += 1;
   state.phase = 'play';
+  if (state.act === 1) state.wall.start = Date.now();
   state.votes = { victim: false, police: false };
   state.budgetLeft += (c.interrogations.budget || [])[state.act - 1] || 0;
   setFlag(state, `act:${state.act}`);
@@ -136,11 +163,26 @@ function finish(c, state) {
     score,
     proofScore,
     ending: ending.id,
+    stars: starsOf(ending, correct, score, proofScore),
     at: state.clock,
   };
   state.proposal = null;
+  state.drafting = state.holding = null;
+  state.endPage = 0;
+  state.wall.end = Date.now();
   state.phase = 'ended';
   feed(state, 'התיק נסגר', 'act');
+}
+
+/**
+ * דירוג אחד (0-3 כוכבים) שמתאים לנוסח של הסיום: `stars` שהוגדר בסיום עצמו גובר.
+ * אחרת: אשם שגוי 0, אשם נכון 1, כל שלושת הסעיפים נכונים 2, ונכונים ומוכחים כולם 3.
+ */
+export function starsOf(ending, correct, score, proofScore) {
+  if (Number.isInteger(ending?.stars)) return Math.max(0, Math.min(3, ending.stars));
+  if (!correct.culprit) return 0;
+  if (score >= 3 && proofScore >= 3) return 3;
+  return score >= 3 ? 2 : 1;
 }
 
 /** הסיום הראשון שתנאיו מתקיימים: when = { culprit?, minScore?, minProof? } */
@@ -176,12 +218,118 @@ function withEvIds(idx, a) {
   return out;
 }
 
+/** פעולות שמותרות גם בהפסקה שבין המערכות */
+const INTERLUDE_OK = new Set(['seen', 'vote', 'resume', 'drafting', 'hold', 'tvcmd', 'endpage']);
+/** תוויות לעמוד הניהול: רק סוג הצעד שיבוטל, בלי התוכן */
+export const UNDO_LABEL = {
+  vote: 'מוכנות למערכה הבאה',
+  resume: 'מעבר מערכה',
+  pin: 'סימון ללוח',
+  unpin: 'הסרה מהלוח',
+  link: 'קישור ראיה לחשוד',
+  unlock: 'פתיחת נעילה',
+  ask: 'שאלה בחקירה',
+  confront: 'הטחה בחקירה',
+  hint: 'רמז',
+  propose: 'הגשת האשמה',
+  reject: 'דחיית האשמה',
+  approve: 'סגירת התיק',
+};
+
 /**
  * מפעיל פעולת שחקן. משנה את state במקום.
  * מחזיר { ok: true, undoable?, silent? } או { error }.
+ * פריט שנחשף באמצע מערכה בגלל דגל (למשל הודעה ששוחזרה) ואין לו התראה אחרת מקבל התראה כאן.
  */
 export function applyAction(c, idx, state, role, a) {
+  ensureState(state);
+  if (role === 'tv') return tvAction(state, a);
   if (!PHONES.includes(role)) return { error: 'תצוגה בלבד' };
+  const watch = state.phase === 'play' && a?.a !== 'resume';
+  const before = watch ? visibleNow(c, state) : null;
+  const r = doAction(c, idx, state, role, a);
+  if (r.undoable) state.lastKind = a.a;
+  if (before && r.ok && !r.silent && state.phase === 'play') {
+    // פריט שהטלפון הזה פתח בעצמו בקוד: הוא כבר רואה אותו
+    const skip = a.a === 'unlock' ? role : null;
+    announceNew(c, state, before, visibleNow(c, state), skip ? [skip] : []);
+  }
+  return r;
+}
+
+/** הטלוויזיה היא תצוגה בלבד, אבל מדווחת על עצמה (קול, עמודי סיום) ומדפדפת לבד בסיום כגיבוי */
+function tvAction(state, a) {
+  if (a?.a === 'tvstatus') {
+    const tv = { ...state.tv };
+    if (typeof a.sound === 'boolean') tv.sound = a.sound;
+    if (typeof a.voice === 'boolean') tv.voice = a.voice;
+    if (Number.isInteger(a.pages) && a.pages >= 0 && a.pages <= 60) tv.pages = a.pages;
+    if (JSON.stringify(tv) === JSON.stringify(state.tv)) return { ok: true, silent: true };
+    state.tv = tv;
+    return { ok: true };
+  }
+  if (a?.a === 'endpage' && a.auto) {
+    // דפדוף אוטומטי איטי: רק אם אף טלפון לא דפדף בינתיים (from = העמוד שהטלוויזיה הציגה)
+    if (state.phase !== 'ended' || a.from !== state.endPage) return { ok: true, silent: true };
+    const max = state.tv.pages ? state.tv.pages - 1 : 60;
+    if (state.endPage >= max) return { ok: true, silent: true };
+    state.endPage += 1;
+    return { ok: true };
+  }
+  return { error: 'תצוגה בלבד' };
+}
+
+/** פקודות מעמוד הניהול שעוברות דרך המנוע (מחזיר null לפעולה לא מוכרת) */
+export function applyAdmin(c, idx, state, a) {
+  ensureState(state);
+  if (a?.a === 'tvcmd') return tvCmd(state, a.k);
+  return null;
+}
+function tvCmd(state, k) {
+  if (!['recap', 'intro', 'soundtest'].includes(k)) return { error: 'בקשה לא מוכרת' };
+  if (k !== 'soundtest' && state.phase === 'lobby') return { error: 'המשחק עוד לא התחיל' };
+  state.tvCmd = { k, seq: (state.tvCmd?.seq || 0) + 1 };
+  return { ok: true, toast: k === 'recap' ? 'הסיכום מוצג בטלוויזיה 📺' : k === 'intro' ? 'הפתיח מוקרא שוב בטלוויזיה 📺' : 'בודקים קול בטלוויזיה 📺' };
+}
+
+/** כל פריט תוכן שגלוי כרגע בטלפונים: מזהה -> { owner, kind, chat?, restored? } */
+export function visibleNow(c, state) {
+  const out = new Map();
+  for (const ch of c.victim.chats || []) {
+    if (!met(ch.requires, state) || !unlocked(ch, state)) continue;
+    for (const m of ch.messages || []) {
+      if (m.kind === 'system' || (m.deleted && !m.recover) || !contentVisible(m, state)) continue;
+      out.set(m.id, { owner: 'victim', kind: 'message', chat: ch, restored: !!m.deleted });
+    }
+  }
+  for (const g of c.victim.gallery || []) if (contentVisible(g, state)) out.set(g.id, { owner: 'victim', kind: 'gallery', item: g, restored: !!g.deleted });
+  for (const n of c.victim.notes || []) if (contentVisible(n, state)) out.set(n.id, { owner: 'victim', kind: 'note', item: n });
+  for (const d of c.police.documents || []) if (contentVisible(d, state)) out.set(d.id, { owner: 'police', kind: 'doc', item: d });
+  return out;
+}
+
+/** התראה על פריטים שהופיעו עכשיו (פריט אחד: לאן בדיוק; כמה: כמה ואיפה הראשון) */
+function announceNew(c, state, before, after, skipOwners = []) {
+  const fresh = {};
+  for (const [id, x] of after) if (!before.has(id) && !skipOwners.includes(x.owner)) (fresh[x.owner] ||= []).push([id, x]);
+  for (const [owner, list] of Object.entries(fresh)) {
+    const [id, x] = list[0];
+    const open = x.kind === 'message' ? { app: 'chat', id: x.chat.id } : { app: x.kind, id };
+    let n;
+    if (x.kind === 'message') {
+      const many = list.filter(([, y]) => y.kind === 'message' && y.chat === x.chat).length;
+      n = x.restored
+        ? { icon: '♻️', title: many > 1 ? 'הודעות שנמחקו שוחזרו' : 'הודעה שנמחקה שוחזרה', body: `בצ׳אט ${x.chat.name}` }
+        : { icon: '💬', title: many > 1 ? 'הודעות חדשות' : 'הודעה חדשה', body: `בצ׳אט ${x.chat.name}` };
+    } else if (x.kind === 'gallery') n = { icon: '🖼️', title: x.restored ? 'תמונה שנמחקה שוחזרה' : 'תמונה חדשה בגלריה', body: x.item.title || '' };
+    else if (x.kind === 'note') n = { icon: '📝', title: 'פתק חדש', body: x.item.title || '' };
+    else n = { icon: '📄', title: 'מסמך חדש בתיק', body: x.item.title || '' };
+    if (list.length > 1 && !list.every(([, y]) => y.kind === 'message' && y.chat === x.chat)) n.body = `${n.body ? n.body + ' · ' : ''}ועוד ${list.length - 1} פריטים`;
+    notify(state, [owner], { ...n, open });
+  }
+}
+
+function doAction(c, idx, state, role, a) {
   a = withEvIds(idx, a);
   const playing = state.phase === 'play';
   const isPinned = (ev) => state.pinned.some((p) => p.ev === ev);
@@ -208,22 +356,71 @@ export function applyAction(c, idx, state, role, a) {
       return changed ? { ok: true } : { ok: true, silent: true };
     }
     case 'pause': {
+      if (state.phase === 'interlude') return { error: 'השעון כבר עצור עד שממשיכים למערכה הבאה' };
       if (!playing) return { error: 'המשחק עוד לא התחיל או שכבר הסתיים' };
       state.paused = !!a.on;
+      if (state.paused) state.holding = null;
+      return { ok: true };
+    }
+    case 'tvcmd':
+      return tvCmd(state, a.k);
+    case 'drafting': {
+      // טלפון פתח או סגר את אשף ההאשמה: הטלפון השני והטלוויזיה רואים שמנסחים
+      const on = !!a.on && playing && !state.proposal && state.act >= lastAct(c);
+      const next = on ? role : state.drafting === role ? null : state.drafting;
+      if (next === state.drafting) return { ok: true, silent: true };
+      state.drafting = next;
+      return { ok: true };
+    }
+    case 'hold': {
+      // הלחיצה הארוכה על ״לאשר״: הטלוויזיה מציגה את החתימה מתמלאת
+      const on = !!a.on && playing && !!state.proposal && state.proposal.by !== role;
+      const next = on ? role : state.holding === role ? null : state.holding;
+      if (next === state.holding) return { ok: true, silent: true };
+      state.holding = next;
+      return { ok: true };
+    }
+    case 'endpage': {
+      if (state.phase !== 'ended') return { ok: true, silent: true };
+      const max = state.tv.pages ? state.tv.pages - 1 : 60;
+      const to = Math.max(0, Math.min(max, state.endPage + (Number(a.dir) < 0 ? -1 : 1)));
+      if (to === state.endPage) return { ok: true, silent: true };
+      state.endPage = to;
       return { ok: true };
     }
   }
 
   if (state.paused) return { error: 'המשחק בהשהיה' };
+  if (state.phase === 'interlude' && !INTERLUDE_OK.has(a.a)) return { error: 'הפסקה בין המערכות. ממשיכים ב״התיישבנו, ממשיכים״' };
 
   switch (a.a) {
     case 'vote': {
       if (state.phase === 'ended') return { error: 'התיק נסגר' };
+      if (state.phase === 'interlude') {
+        // ״לחזור למערכה״: ביטול ההצבעה מחזיר את המשחק למערכה הנוכחית, והשעון ממשיך
+        if (a.on) return { ok: true, silent: true };
+        state.votes[role] = false;
+        state.phase = 'play';
+        return { ok: true, undoable: true };
+      }
       if (state.act >= lastAct(c)) return { error: 'זו המערכה האחרונה' };
       state.votes[role] = !!a.on;
-      if (state.votes.victim && state.votes.police) advanceAct(c, state);
-      else if (a.on && playing)
+      if (state.votes.victim && state.votes.police) {
+        // התחלת המשחק: ישר למערכה הראשונה. בין מערכות: הפסקה (השעון והאירועים עצורים) עד ״התיישבנו, ממשיכים״
+        if (state.phase === 'lobby') advanceAct(c, state);
+        else {
+          state.phase = 'interlude';
+          state.drafting = state.holding = null;
+        }
+      } else if (a.on && playing)
         notify(state, [other(role)], { icon: '🍽️', title: 'מוכנים למערכה הבאה?', body: 'הטלפון השני מוכן לעבור. מאשרים במטה החקירה.', open: { app: 'panel', tab: 'act' } });
+      return { ok: true, undoable: true };
+    }
+    case 'resume': {
+      if (state.phase !== 'interlude') return { ok: true, silent: true };
+      advanceAct(c, state);
+      const t = c.meta.acts[state.act - 1];
+      notify(state, [other(role)], { icon: '📺', title: 'תסתכלו בטלוויזיה', body: `${t.title} מתחילה. הפתיח מוקרא בטלוויזיה.`, open: { app: 'panel', tab: 'act' } });
       return { ok: true, undoable: true };
     }
     case 'pin': {
@@ -235,6 +432,7 @@ export function applyAction(c, idx, state, role, a) {
       if (state.pinned.filter((p) => p.by === role).length >= boardSlots(c))
         return { error: `כל ${boardSlots(c)} המקומות שלך על הלוח תפוסים. כדי לסמן עוד, מסירים פריט` };
       state.pinned.push({ ev: a.ev, by: role });
+      state.stats[role].pins += 1;
       setFlag(state, `pin:${a.ev}`);
       state.focus = a.ev;
       state.focusSuspect = null;
@@ -287,6 +485,7 @@ export function applyAction(c, idx, state, role, a) {
         return { ok: true, toast: 'זה לא הקוד. נסו שוב' };
       }
       setFlag(state, `unlock:${a.id}`);
+      state.stats[role].unlocks += 1;
       progress(state);
       feed(state, 'נעילה נפתחה בטלפון של הקורבן', 'event', role);
       return { ok: true, undoable: true, toast: 'נפתח! 🔓' };
@@ -330,6 +529,7 @@ export function applyAction(c, idx, state, role, a) {
         state.log[sid].push({ k: 's', v: br.to });
         state.focusSuspect = sid;
         state.focusSeq += 1;
+        state.stats[role].breaks += 1;
         progress(state);
         feed(state, `${c.suspects.find((s) => s.id === sid)?.name || ''}: הגרסה נשברה!`, 'break', role);
         return { ok: true, undoable: true };
@@ -375,6 +575,15 @@ export function applyAction(c, idx, state, role, a) {
       if (!h) return { error: a.suspect ? 'אין כרגע רמז חדש בכיוון הזה. נסו ״מה שהכי דחוף״' : 'אין כרגע רמז חדש. נסו להצליב את מה שכבר יש לכם' };
       state.hints[h.id] = (state.hints[h.id] || 0) + 1;
       if (!state.hintOrder.includes(h.id)) state.hintOrder.push(h.id);
+      state.stats[role].hints += 1;
+      // שני הטלפונים מקבלים התראה. כשהרמז נוגע לטלפון מסוים (phone ברמה או בנושא), ההתראה אומרת לאיזה
+      const ph = hintPhone(h, state.hints[h.id] - 1);
+      notify(state, PHONES, {
+        icon: '💡',
+        title: role === 'victim' ? 'רמז חדש מהטלפון של הקורבן' : 'רמז חדש מתיק המשטרה',
+        body: ph ? `הרמז נוגע ל${PHONE_NAME[ph]}. הוא מחכה במטה, בלשונית הרמזים.` : 'הוא מחכה במטה, בלשונית הרמזים.',
+        open: { app: 'panel', tab: 'hints' },
+      });
       return { ok: true, undoable: true };
     }
     case 'propose': {
@@ -394,13 +603,18 @@ export function applyAction(c, idx, state, role, a) {
         proof[k] = list;
       }
       state.proposal = { by: role, culprit: a.culprit, motive: a.motive, method: a.method, proof };
-      notify(state, [other(role)], { icon: '⚖️', title: 'האשמה ממתינה לאישור', body: 'הטלפון השני הגיש האשמה סופית.', open: { app: 'panel', tab: 'act' } });
+      state.drafting = state.holding = state.rejected = null;
+      notify(state, [other(role)], { icon: '⚖️', title: 'האשמה ממתינה לאישור', body: 'הטלפון השני הגיש האשמה סופית. 📺 היא מוצגת גם בטלוויזיה.', open: { app: 'panel', tab: 'act' } });
       return { ok: true, undoable: true };
     }
     case 'reject': {
       if (!state.proposal) return { ok: true, silent: true };
-      if (state.proposal.by !== role) notify(state, [state.proposal.by], { icon: '⚖️', title: 'ההאשמה לא אושרה', body: 'הטלפון השני רוצה לחשוב עוד.', open: { app: 'panel', tab: 'act' } });
+      if (state.proposal.by !== role) {
+        notify(state, [state.proposal.by], { icon: '⚖️', title: 'השותף רוצה לחקור עוד. דברו', body: 'ההאשמה שלכם נשמרה. אפשר לחזור אליה, לתקן ולהגיש שוב.', open: { app: 'panel', tab: 'act' } });
+        state.rejected = { by: role };
+      }
       state.proposal = null;
+      state.holding = null;
       return { ok: true, undoable: true };
     }
     case 'approve': {
@@ -408,6 +622,7 @@ export function applyAction(c, idx, state, role, a) {
       if (state.proposal.by !== other(role)) return { error: 'הטלפון השני צריך לאשר' };
       if (!Object.values(state.proposal.proof).flat().every(isPinned)) {
         state.proposal = null;
+        state.holding = null;
         return { ok: true, toast: 'ראיה שהוצמדה להאשמה הוסרה מהלוח. הגישו מחדש' };
       }
       finish(c, state);
@@ -428,9 +643,12 @@ function dueOf(w, state) {
 /** מקדם את שעון המשחק ומפעיל אירועים מתוזמנים. מחזיר true אם משהו השתנה. */
 export function tick(c, state, dtMs) {
   if (state.phase !== 'play' || state.paused) return false;
+  ensureState(state);
   state.clock += dtMs;
   let changed = false;
   let again = true;
+  let before = null; // מה שהיה גלוי לפני האירוע הראשון שירה עכשיו
+  const told = new Set(); // טלפונים שקיבלו התראה מהאירוע עצמו
   while (again) {
     again = false;
     for (const ev of c.events || []) {
@@ -443,14 +661,20 @@ export function tick(c, state, dtMs) {
         if (d !== undefined && d < due) [due, byIdle] = [d, w.idle !== undefined];
       }
       if (state.clock < due) continue;
+      before ??= visibleNow(c, state);
       state.fired[ev.id] = true;
       setFlag(state, `event:${ev.id}`);
       if (byIdle) progress(state);
       const to = ev.to === 'both' ? PHONES : [ev.to];
-      if (ev.title) notify(state, to, { title: ev.title, body: ev.body || '', icon: ev.icon, open: ev.open });
+      if (ev.title) {
+        notify(state, to, { title: ev.title, body: ev.body || '', icon: ev.icon, open: ev.open });
+        to.forEach((r) => told.add(r));
+      }
       if (ev.feed) feed(state, ev.feed, 'event');
       changed = again = true;
     }
   }
+  // תוכן שהאירוע חשף בלי התראה משלו (למשל אירוע שקט שמשחזר הודעה): התראה כללית
+  if (before) announceNew(c, state, before, visibleNow(c, state), [...told]);
   return changed;
 }

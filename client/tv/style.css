@@ -25,8 +25,10 @@ body.role-tv { margin: 0; background: #0a0705; color: #f4ecd9; overflow: hidden;
 /* השולחן: עץ כהה. מעליו אור מנורה חם עם הבהוב עדין מאוד והצללה בפינות */
 .tv-stage { position: absolute; top: 0; left: 0; right: 0; bottom: 0; z-index: 0; border-radius: .6rem; overflow: hidden; background: var(--tex-wood) 0 0 / 46rem 23rem, linear-gradient(180deg, #4a2e19, #38210f 55%, #2a180a); }
 .tv-stage::after { content: ""; position: absolute; top: 0; left: 0; right: 0; bottom: 0; pointer-events: none; z-index: 8;
-  background: radial-gradient(75% 65% at 58% -8%, rgba(255, 220, 150, .17), transparent 62%), radial-gradient(125% 125% at 50% 42%, transparent 58%, rgba(0, 0, 0, .36) 100%); animation: tv-lamp 13s infinite; }
-@keyframes tv-lamp { 0%, 41%, 44%, 70%, 74%, 100% { opacity: 1; } 42.5% { opacity: .9; } 71% { opacity: .95; } 72.5% { opacity: .86; } }
+  background: radial-gradient(75% 65% at 58% -8%, rgba(255, 220, 150, .17), transparent 62%), radial-gradient(125% 125% at 50% 42%, transparent 58%, rgba(0, 0, 0, .36) 100%); }
+/* הבהוב המנורה: חד־פעמי, מופעל מדי פעם מהטיימר של הטלוויזיה (לא לולאה אינסופית) */
+.tv-stage.tv-flicker::after { animation: tv-lamp 1.6s 1; }
+@keyframes tv-lamp { 0%, 20%, 55%, 100% { opacity: 1; } 10% { opacity: .9; } 35% { opacity: .95; } 45% { opacity: .86; } }
 .tv-kicker { font-family: var(--type); font-size: 1.4rem; letter-spacing: .06em; color: var(--gold); font-weight: 700; }
 .tv-muted { opacity: .75; font-size: 1.4rem; }
 
@@ -285,9 +287,8 @@ body.role-tv { margin: 0; background: #0a0705; color: #f4ecd9; overflow: hidden;
 /* ---------- שכבות ---------- */
 .tv-over:empty { display: none; }
 .tv-paused, .tv-accuse { position: absolute; top: 0; left: 0; right: 0; bottom: 0; background: rgba(12, 8, 5, .88); display: flex; align-items: center; justify-content: center; z-index: 5; border-radius: .6rem; }
-.tv-paused-box { position: relative; display: flex; flex-direction: column; align-items: center; gap: 1.1rem; padding: 2.2rem 3.4rem 1.8rem; background: var(--paper); color: var(--ink); box-shadow: 0 1.5rem 4rem rgba(0, 0, 0, .7); animation: tv-drift 90s ease-in-out infinite alternate; }
+.tv-paused-box { position: relative; display: flex; flex-direction: column; align-items: center; gap: 1.1rem; max-width: 94%; max-height: 94%; overflow: hidden; padding: 2.2rem 3.4rem 1.8rem; background: var(--paper); color: var(--ink); box-shadow: 0 1.5rem 4rem rgba(0, 0, 0, .7); transition: transform 4s ease-in-out; }
 .tv-paused-box::before { content: ""; position: absolute; top: -.8rem; left: 50%; width: 9rem; height: 1.9rem; margin-left: -4.5rem; background: var(--tape); transform: rotate(-2deg); box-shadow: 0 .1rem .3rem rgba(0, 0, 0, .3); }
-@keyframes tv-drift { from { transform: translate(-6rem, -1.5rem) rotate(-1deg); } to { transform: translate(6rem, 1.5rem) rotate(1deg); } }
 .tv-paused-title { font-family: var(--serif); font-size: 4.4rem; font-weight: 700; line-height: 1.15; } .tv-paused-hint { font-size: 1.6rem; color: #453f34; }
 .tv-paused .tv-join-sm { width: 15rem; padding: 0 .8rem .8rem; box-shadow: 0 0 0 .1rem #cfc5a6; transform: none; } .tv-join-sm img { width: 12.4rem; height: 12.4rem; }
 .tv-join-sm .tv-join-head { margin: 0 -.8rem; padding: .5rem .6rem .4rem; } .tv-join-sm .tv-join-head b { font-size: 1.4rem; } .tv-join-sm .tv-join-ico { font-size: 1.7rem; grid-row: auto; }
@@ -372,3 +373,87 @@ body.role-tv #toasts .toast.err { background: #a32b20; } body.role-tv #toasts .t
 @media (prefers-reduced-motion: reduce) {
   .tv *, .tv *::before, .tv *::after, .tv-stage::after { animation: none !important; transition: none !important; }
 }
+
+/* ---------- לובי: בדיקת קול, טיפ למחשב הנייד ---------- */
+.tv-lobby-sound { display: flex; align-items: center; gap: 1rem; max-width: 46rem; }
+.tv-test { flex: none; cursor: pointer; font: inherit; font-size: 1.5rem; font-weight: 700; color: var(--ink); background: var(--paper); border: 0; border-radius: .3rem; padding: .35rem 1.2rem; box-shadow: 0 .2rem .5rem rgba(0, 0, 0, .5); }
+.tv-test-res { font-size: 1.4rem; line-height: 1.3; color: #e3d6b8; text-shadow: 0 .1rem .3rem #000; } .tv-test-res[data-res=ok] { color: #a7f3a0; } .tv-test-res[data-res=novoice], .tv-test-res[data-res=off] { color: #fcd34d; }
+.tv-lobby-tip { font-size: 1.4rem; color: #e3d6b8; text-shadow: 0 .1rem .3rem #000; max-width: 46rem; text-align: center; }
+body.role-tv .tv-test { cursor: pointer; }
+.tv-sound-chip[hidden] { display: none; } .tv-sound-chip[data-kind=novoice] { opacity: .85; border-color: #d97706; }
+
+/* ---------- הפסקה / השהיה / סיכום: ״איפה אנחנו עומדים״ ---------- */
+.tv-paused[data-kind=interlude] .tv-paused-box, .tv-paused[data-kind=recap] .tv-paused-box { width: 108rem; }
+.tv-paused[data-kind=paused] .tv-paused-box { width: 100rem; }
+.tv-paused-k { font-family: var(--type); font-size: 1.5rem; font-weight: 700; letter-spacing: .14em; color: var(--red); }
+.tv-paused[data-kind=interlude] .tv-paused-title, .tv-paused[data-kind=recap] .tv-paused-title { font-size: 3.6rem; text-align: center; }
+.tv-paused-hint { text-align: center; }
+.tv-paused-swap { font-size: 1.6rem; color: #3d372d; background: var(--tape); padding: .3rem 1.4rem; transform: rotate(-.6deg); }
+.tv-recap { align-self: stretch; display: flex; flex-direction: column; gap: 1rem; padding-top: 1rem; border-top: .14rem dashed #b9ae90; }
+.tv-rc-sus { display: flex; flex-wrap: wrap; justify-content: center; gap: .8rem 1.2rem; }
+.tv-rc-s { display: grid; grid-template-columns: auto auto; grid-template-rows: auto auto; column-gap: .7rem; align-items: center; padding: .4rem 1rem .4rem .8rem; background: #fff; border-inline-start: .45rem solid var(--c); box-shadow: .08rem .15rem .35rem rgba(0, 0, 0, .25); min-width: 15rem; }
+.tv-rc-face { grid-row: 1 / 3; font-size: 2.6rem; line-height: 1; }
+.tv-rc-s b { font-size: 1.7rem; line-height: 1.15; } .tv-rc-s small { font-size: 1.4rem; color: var(--ink2); }
+.tv-rc-s .tv-breaks, .tv-rc-s .tv-rc-muted { grid-column: 3; grid-row: 1 / 3; margin-inline-start: .6rem; font-size: 1.5rem; }
+.tv-rc-s .tv-breaks { font-weight: 800; color: var(--red); }
+.tv-rc-muted { color: #7a7262; font-size: 1.4rem; }
+.tv-rc-stats { display: flex; flex-wrap: wrap; justify-content: center; gap: .6rem 1.4rem; }
+.tv-rc-stats span { display: flex; align-items: baseline; gap: .45rem; font-size: 1.6rem; padding: .3rem .9rem; background: var(--paper2); border-radius: .2rem; }
+.tv-rc-stats b { font-size: 2rem; } .tv-rc-stats small { font-size: 1.4rem; color: var(--ink2); }
+.tv-rc-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 2.4rem; }
+.tv-rc-cols h5 { margin: 0 0 .3rem; font-family: var(--type); font-size: 1.4rem; letter-spacing: .08em; color: #7a5a12; }
+.tv-rc-cols li { font-size: 1.55rem; line-height: 1.3; padding: .2rem 0; border-bottom: .08rem dotted #c9bd9c; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tv-rc-cols li.tv-k-break { color: var(--red); font-weight: 700; } .tv-rc-cols li.tv-k-act { font-weight: 700; }
+.tv-paused[data-kind=paused] .tv-recap { gap: .8rem; }
+/* ״בפרק הקודם…״ */
+.tv-banner.tv-k-recap { font-family: var(--serif); font-size: 3.4rem; border-top: .7rem solid var(--gold); }
+.tv-banner.tv-k-recap small { font-family: "Heebo", sans-serif; max-width: 70rem; margin-inline: auto; }
+
+/* ---------- ניסוח האשמה ולחיצה ארוכה ---------- */
+.tv-draft { position: absolute; top: .9rem; left: 50%; transform: translateX(-50%) rotate(-.6deg); z-index: 6; font-size: 1.9rem; font-weight: 700; color: var(--ink); background: var(--tape); padding: .4rem 2rem .3rem; box-shadow: 0 .3rem 1rem rgba(0, 0, 0, .6); white-space: nowrap; animation: tv-fade .4s ease-out; }
+.tv-unsigned.tv-holding .tv-sig { position: relative; color: var(--blue); animation: none; }
+.tv-unsigned.tv-holding small { background: linear-gradient(to left, var(--blue) 0 100%) no-repeat right top / 0 .3rem; animation: tv-sign 1.5s linear forwards; }
+@keyframes tv-sign { to { background-size: 100% .3rem; } }
+
+/* ---------- פתיחת התיק ---------- */
+.tv-open { position: absolute; top: 0; left: 0; right: 0; bottom: 0; z-index: 7; border-radius: .6rem; display: flex; align-items: center; justify-content: center; background: rgba(12, 8, 5, .9); animation: tv-fade .6s ease-out; }
+.tv-open-card { position: relative; width: 92rem; max-height: 88%; overflow: hidden; display: flex; flex-direction: column; gap: 1rem; padding: 3rem 4.4rem 2.8rem; font-size: 2.2rem; transform: rotate(-.6deg); box-shadow: 0 0 0 1.1rem var(--manila2), .6rem 1.3rem 3rem 1.1rem rgba(0, 0, 0, .65); animation: tv-deal .8s ease-out; }
+.tv-open-card .tv-kicker { color: var(--red); font-size: .75em; letter-spacing: .2em; }
+.tv-open-card h1 { font-family: var(--serif); font-size: 2.4em; line-height: 1.05; } .tv-open-card h2 { font-family: var(--type); font-weight: 400; font-size: 1em; color: var(--ink2); }
+.tv-open-card p { font-size: 1em; line-height: 1.55; padding-top: .8em; border-top: .14rem dashed #b9ae90; }
+.tv-open-sus { display: flex; flex-direction: column; align-items: center; gap: 2.4rem; }
+.tv-open-sus > .tv-kicker { font-size: 2.4rem; letter-spacing: .3em; }
+.tv-open-row { display: flex; gap: 2.6rem; justify-content: center; flex-wrap: wrap; max-width: 150rem; }
+.tv-open-s { position: relative; width: 19rem; display: flex; flex-direction: column; align-items: center; gap: .5rem; padding: 1.6rem 1rem 1.2rem; background: var(--paper); color: var(--ink); border-top: .6rem solid var(--c); box-shadow: var(--shadow); transform: rotate(var(--r)); animation: tv-deal .6s calc(var(--i) * .75s) ease-out both; }
+.tv-open-s .tv-face { width: 9rem; height: 9rem; font-size: 5.6rem; }
+.tv-open-s b { font-size: 2.2rem; line-height: 1.15; text-align: center; } .tv-open-s small { font-size: 1.5rem; color: var(--ink2); text-align: center; line-height: 1.25; }
+.tv-open-skip { position: absolute; bottom: 1.4rem; left: 2rem; font-size: 1.32rem; color: #bfb29a; }
+.tv-calm .tv-open-s, .tv-calm .tv-open-card, .tv-calm { animation: none; }
+
+/* ---------- סיום: שורות ההאשמה, דירוג, מה פספסתם, כרזה ---------- */
+.tv-end-page.tv-same { animation: none; }
+.tv-vrows { align-self: stretch; display: flex; flex-direction: column; gap: .9em; text-align: start; font-size: 1.1em; }
+.tv-vrow { display: grid; grid-template-columns: 3.6em minmax(0, 1fr) auto; gap: .8em; align-items: center; padding-bottom: .55em; border-bottom: .12rem dashed #b9ae90; }
+.tv-vrow > b { font-family: var(--type); color: #7a5a12; }
+.tv-vrow-guess { overflow-wrap: anywhere; line-height: 1.25; font-weight: 600; }
+.tv-vrow-wait .tv-vrow-guess { color: #b0a58a; letter-spacing: .3em; }
+.tv-vrow-stamps { display: flex; gap: .6em; }
+.tv-vstamp { font-family: var(--type); font-weight: 700; font-size: .78em; padding: .1em .6em 0; border: .14em solid currentColor; border-radius: .2em; white-space: nowrap; transform: rotate(-4deg); }
+.tv-vstamp.ok { color: var(--green); } .tv-vstamp.no { color: var(--red); } .tv-vproof.no { color: #94570a; }
+.tv-vrow-new .tv-vstamp { animation: tv-stamp-plain .4s .5s cubic-bezier(.2, 1.5, .4, 1) both; } .tv-vrow-new .tv-vproof { animation-delay: 1.3s; }
+.tv-end .tv-stars[data-n="0"] { color: #9a8f78; text-shadow: none; }
+.tv-missed { display: flex; gap: 4em; justify-content: center; }
+.tv-missed div { display: flex; flex-direction: column; align-items: center; } .tv-missed b { font-family: var(--serif); font-size: 3em; line-height: 1; } .tv-missed small { font-size: .8em; color: var(--ink2); }
+.tv-missed-note { font-size: .8em !important; color: var(--ink2); }
+.tv-dots i.past { background: #a8875a; }
+.tv-end-help { font-size: 1.4rem; color: #cdbf98; }
+.tv-end-page.tv-poster { gap: .55em; padding: 1.4em 2.6em 1.3em; background: linear-gradient(180deg, #fbf6e6, #f1e6c6); border: .2rem solid #8a6a2f; outline: .1rem solid #8a6a2f; outline-offset: -.7rem; }
+.tv-poster h1 { font-size: 2.4em; }
+.tv-poster-stamp { position: absolute; top: .9em; left: 1.4em; font-size: 1.5em; transform: rotate(-12deg); animation: tv-stamp-plain .5s .4s cubic-bezier(.2, 1.5, .4, 1) both; }
+.tv-poster-end { font-family: var(--hand); font-size: 1.35em; color: #6b2a12; line-height: 1.1; }
+.tv-poster-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1em; align-self: stretch; padding: .6em 0; border-top: .14rem solid #8f8467; border-bottom: .14rem solid #8f8467; }
+.tv-poster-grid div { display: flex; flex-direction: column; align-items: center; gap: .1em; } .tv-poster-grid b { font-size: 1.35em; line-height: 1.15; white-space: nowrap; } .tv-poster-grid small { font-size: .7em; color: var(--ink2); }
+.tv-credits { align-self: stretch; display: flex; flex-direction: column; gap: .3em; font-size: .8em; text-align: start; }
+.tv-credit { display: flex; gap: .8em; align-items: baseline; } .tv-credit b { flex: none; min-width: 9.5em; } .tv-credit span { color: #3d372d; }
+.tv-credit-top { margin-top: .2em; font-weight: 700; color: #7a5a12; }
+.tv-has-novoice .tv-foot { padding-left: 13rem; }
