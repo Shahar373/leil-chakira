@@ -14,6 +14,31 @@ const silent = (c, sid) => {
 const LOCK_TRIES = 3;
 const LOCK_WAIT_MS = 60000;
 
+/** רמת רמז: מחרוזת, או { text, requires?, refs? } (refs = מזהי פריטים או ראיות שהרמז מזכיר) */
+export const levelText = (l) => (typeof l === 'string' ? l : l?.text || '');
+/** פריט שהרמז מפנה אליו "זמין" כשהוא מופיע בטלפון (פריט נעול נחשב זמין כשהוא מופיע, גם לפני הפתיחה) */
+export function refAvailable(idx, state, ref) {
+  const it = idx.items[ref] || idx.items[idx.ev[ref]?.container];
+  if (!it) return false;
+  return it.listed ? it.listed(state) : it.visible(state);
+}
+/** רמת רמז זמינה רק כשהתנאי שלה מתקיים וכל מה שהיא מזכירה כבר הגיע */
+export function levelOpen(idx, state, l) {
+  if (typeof l === 'string' || !l) return true;
+  return met(l.requires, state) && (l.refs || []).every((r) => refAvailable(idx, state, r));
+}
+
+/** קבוצת המקור של ראיה: אותו צ׳אט, אותו חשוד (משפטים ותשובות), או הפריט עצמו */
+export function sourceGroup(idx, ev) {
+  const e = idx.ev[ev];
+  const it = e && idx.items[e.container];
+  if (!it) return null;
+  if (it.kind === 'message') return `chat:${it.chat}`;
+  if (it.kind === 'claim') return `sus:${idx.claims[it.id]?.suspect}`;
+  if (it.kind === 'answer') return `sus:${idx.questions[it.id]?.suspect}`;
+  return `item:${it.id}`;
+}
+
 export function newState(c) {
   const versions = {};
   const log = {};
@@ -297,16 +322,25 @@ export function applyAction(c, idx, state, role, a) {
         feed(state, `${c.suspects.find((s) => s.id === sid)?.name || ''}: הגרסה נשברה!`, 'break', role);
         return { ok: true, undoable: true };
       }
-      const ri = (sus.reactions || []).findIndex((r) => r.evidence === a.ev);
-      if (ri >= 0) {
+      // תגובה אנושית (חינם): קודם תגובה למשפט הזה, ואז תגובה כללית של החשוד
+      const ci = (claim.reactions || []).findIndex((r) => r.evidence === a.ev);
+      const ri = ci >= 0 ? -1 : (sus.reactions || []).findIndex((r) => r.evidence === a.ev);
+      if (ci >= 0 || ri >= 0) {
         setFlag(state, `react:${sid}:${a.ev}`);
-        state.log[sid].push({ k: 'c', ev: a.ev, cl: claim.id, r: 'react', i: ri });
+        state.log[sid].push(ci >= 0 ? { k: 'c', ev: a.ev, cl: claim.id, r: 'react', i: ci, on: 'claim' } : { k: 'c', ev: a.ev, cl: claim.id, r: 'react', i: ri });
         return { ok: true, undoable: true };
       }
       // ראיה נכונה שהוטחה מוקדם מדי (רלוונטית לגרסה מאוחרת יותר): לא עולה כלום
       const later = sus.versions.slice(state.versions[sid] + 1).some((v) => (v.claims || []).some((x) => (x.breaks || []).some((b) => b.evidence === a.ev)));
       if (later) {
         state.log[sid].push({ k: 'c', ev: a.ev, cl: claim.id, r: 'early' });
+        return { ok: true, undoable: true };
+      }
+      // "קרוב": הראיה מאותו מקור (אותו צ׳אט, אותו מסמך, אותו חשוד) כמו ראיה שסותרת את המשפט הזה. לא עולה כלום
+      const g = sourceGroup(idx, a.ev);
+      const refuters = [...(claim.breaks || []).map((b) => b.evidence), ...(claim.refutedBy || [])];
+      if (g && refuters.some((e) => sourceGroup(idx, e) === g)) {
+        state.log[sid].push({ k: 'c', ev: a.ev, cl: claim.id, r: 'close' });
         return { ok: true, undoable: true };
       }
       // הטחה שגויה עולה שאלה מהתקציב. כשהתקציב ריק, החשוד משתתק לזמן מה (כך אין מבוי סתום).
@@ -323,7 +357,8 @@ export function applyAction(c, idx, state, role, a) {
           (!a.suspect || h.suspect === a.suspect) &&
           met(h.requires, state) &&
           !met(h.done, state) &&
-          (state.hints[h.id] || 0) < h.levels.length,
+          (state.hints[h.id] || 0) < h.levels.length &&
+          levelOpen(idx, state, h.levels[state.hints[h.id] || 0]),
       );
       if (!h) return { error: a.suspect ? 'אין כרגע רמז חדש בכיוון הזה. נסו ״מה שהכי דחוף״' : 'אין כרגע רמז חדש. נסו להצליב את מה שכבר יש לכם' };
       state.hints[h.id] = (state.hints[h.id] || 0) + 1;
@@ -370,6 +405,14 @@ export function applyAction(c, idx, state, role, a) {
   return { error: 'משהו השתבש. רעננו את הדף ונסו שוב' };
 }
 
+/** זמן המשחק שבו טריגר אחד של אירוע מגיע: { idle } / { flag, after } / { act, after }. undefined = עוד לא */
+function dueOf(w, state) {
+  // אירוע "תקיעות": יורה אחרי פרק זמן בלי התקדמות
+  if (w.idle !== undefined) return state.lastProgress + w.idle * 1000;
+  const base = state.flags[w.flag || `act:${w.act}`];
+  return base === undefined ? undefined : base + (w.after || 0) * 1000;
+}
+
 /** מקדם את שעון המשחק ומפעיל אירועים מתוזמנים. מחזיר true אם משהו השתנה. */
 export function tick(c, state, dtMs) {
   if (state.phase !== 'play' || state.paused) return false;
@@ -380,19 +423,17 @@ export function tick(c, state, dtMs) {
     again = false;
     for (const ev of c.events || []) {
       if (state.fired[ev.id] || !met(ev.requires, state)) continue;
-      let due;
-      if (ev.when.idle !== undefined) {
-        // אירוע "תקיעות": יורה אחרי פרק זמן בלי התקדמות
-        due = state.lastProgress + ev.when.idle * 1000;
-      } else {
-        const base = state.flags[ev.when.flag || `act:${ev.when.act}`];
-        if (base === undefined) continue;
-        due = base + (ev.when.after || 0) * 1000;
+      // when.any: כמה טריגרים חלופיים (התקדמות של השחקנים, וגיבוי מתוזמן קצר). האירוע יורה לפי המוקדם שבהם
+      let due = Infinity;
+      let byIdle = false;
+      for (const w of ev.when.any || [ev.when]) {
+        const d = dueOf(w, state);
+        if (d !== undefined && d < due) [due, byIdle] = [d, w.idle !== undefined];
       }
       if (state.clock < due) continue;
       state.fired[ev.id] = true;
       setFlag(state, `event:${ev.id}`);
-      if (ev.when.idle !== undefined) progress(state);
+      if (byIdle) progress(state);
       const to = ev.to === 'both' ? PHONES : [ev.to];
       if (ev.title) notify(state, to, { title: ev.title, body: ev.body || '', icon: ev.icon, open: ev.open });
       if (ev.feed) feed(state, ev.feed, 'event');

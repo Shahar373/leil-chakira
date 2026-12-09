@@ -162,6 +162,7 @@ button.claim.sel { font-weight: 600; }
 .line.ver.pop { animation: pop .5s .5s both; }
 .line.res.miss .say { background: #d5d9e0; }
 .line.res.early .say { background: #fff3c4; }
+.line.res.close .say { background: #e2f3e4; }
 .line.res.react .say { background: #e3ecff; }
 .cooldown { padding: 16px; border-radius: 14px; background: #4a2222; color: #ffc9c0; text-align: center; }
 .cooldown b { font-variant-numeric: tabular-nums; }

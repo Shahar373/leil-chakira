@@ -187,10 +187,14 @@ export function validateCase(c) {
       stats.questions += 1;
     };
     (sus.questions || []).forEach((q, i) => checkQ(q, `${w} questions[${i}]`));
-    (sus.reactions || []).forEach((r, i) => {
-      if (!evIds.has(r.evidence)) err(`${w} reactions[${i}]`, `ראיה לא מוכרת "${r.evidence}"`);
-      if (!isStr(r.text)) err(`${w} reactions[${i}]`, 'text חסר');
-    });
+    for (const k of ['early', 'close']) if (sus[k] !== undefined && !isStr(sus[k])) err(w, `${k} חייב להיות טקסט`);
+    const checkReactions = (list, rw) =>
+      (list || []).forEach((r, i) => {
+        if (!evIds.has(r.evidence)) err(`${rw} reactions[${i}]`, `ראיה לא מוכרת "${r.evidence}"`);
+        if (!isStr(r.text)) err(`${rw} reactions[${i}]`, 'text חסר');
+      });
+    checkReactions(sus.reactions, w);
+    const susReacts = new Set((sus.reactions || []).map((r) => r.evidence));
     (sus.versions || []).forEach((v, i) => {
       const vw = `${w} versions[${i}]`;
       need(v, vw, ['id']);
@@ -208,7 +212,12 @@ export function validateCase(c) {
         if (typeof cl.lie !== 'boolean') err(cw, 'lie חייב להיות true/false');
         if (cl.lie) stats.lies += 1;
         if (!cl.lie && (cl.breaks || []).length) err(cw, 'רק משפט שקרי יכול להישבר');
-        for (const e of cl.refutedBy || []) if (!evIds.has(e)) err(cw, `refutedBy: ראיה לא מוכרת "${e}"`);
+        checkReactions(cl.reactions, cw);
+        for (const e of cl.refutedBy || []) {
+          if (!evIds.has(e)) err(cw, `refutedBy: ראיה לא מוכרת "${e}"`);
+          // ראיה שמפריכה משפט בלי לשבור אותו לא אמורה לעלות שאלה: צריכה תגובה (למשפט או כללית)
+          else if (!(cl.reactions || []).some((r) => r.evidence === e) && !susReacts.has(e)) err(cw, `refutedBy: אין תגובה לראיה "${e}" (הטחה נכונה תעלה שאלה)`);
+        }
         (cl.breaks || []).forEach((b, j) => {
           const bw = `${cw} breaks[${j}]`;
           if (!evIds.has(b.evidence)) err(bw, `ראיה לא מוכרת "${b.evidence}"`);
@@ -228,24 +237,41 @@ export function validateCase(c) {
     eventIds.add(e.id);
     checkReq(e.requires, w);
     if (!['victim', 'police', 'both'].includes(e.to)) err(w, 'to חייב להיות victim/police/both');
-    if (!e.when || (e.when.act === undefined && !isStr(e.when.flag) && e.when.idle === undefined)) err(w, 'when חייב act, flag או idle');
-    if (e.when?.idle !== undefined && !(typeof e.when.idle === 'number' && e.when.idle >= 30)) err(w, 'when.idle חייב להיות 30 שניות לפחות');
     if (isStr(e.feed) && e.feed.length > 60) err(w, 'feed ארוך מדי לבאנר בטלוויזיה (עד 60 תווים)');
-    if (e.when?.act !== undefined && !(e.when.act >= 1 && e.when.act <= nActs)) err(w, 'when.act מחוץ לטווח');
-    if (e.when?.flag) reqs.push([e.when.flag, w]);
-    if (e.when?.after !== undefined && !(typeof e.when.after === 'number' && e.when.after >= 0)) err(w, 'when.after לא תקין');
+    // when: טריגר אחד, או when.any: כמה טריגרים חלופיים (המוקדם קובע)
+    if (e.when?.any !== undefined && (!isArr(e.when.any) || !e.when.any.length)) err(w, 'when.any חייב להיות מערך לא ריק');
+    const alts = isArr(e.when?.any) ? e.when.any : [e.when];
+    alts.forEach((t, j) => {
+      const tw = e.when?.any ? `${w} when.any[${j}]` : w;
+      if (!t || (t.act === undefined && !isStr(t.flag) && t.idle === undefined)) return err(tw, 'when חייב act, flag או idle');
+      if (t.idle !== undefined && !(typeof t.idle === 'number' && t.idle >= 30)) err(tw, 'when.idle חייב להיות 30 שניות לפחות');
+      if (t.act !== undefined && !(t.act >= 1 && t.act <= nActs)) err(tw, 'when.act מחוץ לטווח');
+      if (t.flag) reqs.push([t.flag, tw]);
+      if (t.after !== undefined && !(typeof t.after === 'number' && t.after >= 0)) err(tw, 'when.after לא תקין');
+    });
     if (e.open && !['chat', 'gallery', 'note', 'doc', 'suspect', 'panel'].includes(e.open.app)) err(w, 'open.app לא מוכר');
     if (e.open && !['suspect', 'panel'].includes(e.open.app)) reqs.push([`open:${e.open.id}`, w + ' open']);
   });
 
   // ---- רמזים ----
+  const hintRefs = []; // נבדקים בסוף, אחרי שכל המזהים ידועים
   (c.hints || []).forEach((h, i) => {
     const w = `hints.json [${i}]`;
     claim(h.id, w);
     checkReq(h.requires, w);
     checkReq(h.done, w + ' done');
     if (!h.done) err(w, 'done חסר');
-    if (!isArr(h.levels) || h.levels.length < 2 || !h.levels.every(isStr)) err(w, 'נדרשות לפחות 2 רמות רמז');
+    // רמה: מחרוזת, או { text, requires?, refs? }. refs = מזהי פריטים או ראיות שהרמה מזכירה
+    const lvOk = (l) => isStr(l) || (l && typeof l === 'object' && isStr(l.text));
+    if (!isArr(h.levels) || h.levels.length < 2 || !h.levels.every(lvOk)) err(w, 'נדרשות לפחות 2 רמות רמז');
+    (isArr(h.levels) ? h.levels : []).forEach((l, j) => {
+      if (!l || typeof l !== 'object') return;
+      const lw = `${w} levels[${j}]`;
+      for (const k of Object.keys(l)) if (!['text', 'requires', 'refs'].includes(k)) err(lw, `מפתח לא מוכר "${k}"`);
+      checkReq(l.requires, lw);
+      if (l.refs !== undefined && !isArr(l.refs)) err(lw, 'refs חייב להיות מערך');
+      for (const r of isArr(l.refs) ? l.refs : []) hintRefs.push([r, lw]);
+    });
     if (h.suspect !== undefined && !suspectIds.has(h.suspect)) err(w, 'חשוד לא מוכר');
   });
 
@@ -313,6 +339,8 @@ export function validateCase(c) {
     if (n === 0) err('evidence.json', `לראיה "${id}" אין מקור`);
     if (n > 1) err('evidence.json', `לראיה "${id}" יותר ממקור אחד`);
   }
+
+  for (const [r, where] of hintRefs) if (!isStr(r) || !ids.has(r)) err(where, `refs: מזהה לא קיים "${r}"`);
 
   // ---- דגלים בתנאים ----
   for (const [f, where] of reqs) {

@@ -18,7 +18,9 @@ const CHIP_MINI_MS = 20000; // תווית הקול מתכווצת לאייקון
 const MAP_LABEL_REM = 1.32; // גודל מינימלי לכיתוב במפה
 const MAP_LABEL_MAX = 1.6; // עד כמה מותר להגדיל כיתוב ביחס למה שנכתב בתיק
 // תוצאות הטחה, באותו נוסח שבתיק המשטרה
-const RESULT = { break: '💥 הגרסה נשברה', react: '💬 תגובה', early: '⏳ מוקדם מדי', miss: '✗ לא קשור' };
+const RESULT = { break: '💥 הגרסה נשברה', react: '💬 תגובה', early: '⏳ עוד לא הזמן', close: '🎯 קרוב', miss: '✗ לא קשור' };
+/** מה התוצאה אומרת לשחקנים, כמו בתיק המשטרה (לתוצאות שלא מסבירות את עצמן) */
+const RESULT_WHY = { early: 'הראיה מתאימה לגרסה מאוחרת יותר', close: 'הכיוון נכון, אבל זו לא הראיה המדויקת' };
 const ORDINAL = ['ראשונה', 'שנייה', 'שלישית', 'רביעית', 'חמישית'];
 /** להקראה: "מערכה 2" -> "מערכה שנייה" (מנוע הדיבור קורא ספרות במגדר שגוי) */
 const spokenAct = (title) => String(title || '').replace(/מערכה (\d+)/, (m, d) => (ORDINAL[d - 1] ? `מערכה ${ORDINAL[d - 1]}` : m));
@@ -1112,7 +1114,7 @@ export function mount(root) {
           note = { kind: 'ask', text: `❓ שאלה בחקירה של ${s.name}: «${q.text}»` };
           sound.fx('ask');
         } else if (c.r !== 'break') {
-          const cost = c.r !== 'miss' ? 'לא ירדה שאלה' : ixEvent.silent ? 'נגמרו השאלות, אז אין תשובה כרגע' : 'ירדה שאלה';
+          const cost = (c.r !== 'miss' ? 'לא ירדה שאלה' : ixEvent.silent ? 'נגמרו השאלות, אז אין תשובה כרגע' : 'ירדה שאלה') + (RESULT_WHY[c.r] ? `. ${RESULT_WHY[c.r]}` : '');
           note = { kind: c.r, text: `${RESULT[c.r]} · ${cost} · הטחה בחקירה של ${s.name}` };
           setTimeout(() => showPulse(c.r, cost), 0); // אחרי הרינדור, כשהלוח כבר בנוי
           sound.fx(c.r === 'miss' ? 'miss' : 'ask');

@@ -1,6 +1,19 @@
 // סינון המצב לפי תפקיד. תוכן נעול, תוכן של הטלפון השני והפתרון לא עוזבים את השרת.
 import { met, contentVisible, unlocked } from './caseLoader.js';
-import { askable, boardSlots } from './engine.js';
+import { askable, boardSlots, levelText } from './engine.js';
+
+const EARLY = 'לא ברור לי מה זה קשור למה שאמרתי עכשיו.';
+const CLOSE = 'רגע. מה בדיוק אתם רוצים להגיד בזה?';
+const DEFLECT = 'אין לי מה להגיד על זה.';
+/** מה החשוד עונה להטחה, לפי התוצאה שנרשמה בתמליל */
+function confrontText(idx, sus, l) {
+  const claim = idx.claims[l.cl]?.claim;
+  if (l.r === 'break') return claim.breaks[l.i].reaction;
+  if (l.r === 'react') return (l.on === 'claim' ? claim.reactions : sus.reactions)[l.i].text;
+  if (l.r === 'early') return sus.early || EARLY;
+  if (l.r === 'close') return sus.close || CLOSE;
+  return (sus.deflect || [])[l.i] || DEFLECT;
+}
 
 function common(c, idx, s, present, env) {
   const last = c.meta.acts.length;
@@ -51,7 +64,7 @@ function common(c, idx, s, present, env) {
     accusation: s.phase !== 'lobby' && s.act >= last ? c.meta.accusation : null,
     hints: s.hintOrder.map((id) => {
       const h = c.hints.find((h) => h.id === id);
-      return { id, suspect: h.suspect || null, levels: h.levels.slice(0, s.hints[id]), done: met(h.done, s) };
+      return { id, suspect: h.suspect || null, levels: h.levels.slice(0, s.hints[id]).map(levelText), done: met(h.done, s) };
     }),
     hintCount: Object.values(s.hints).reduce((a, b) => a + b, 0),
     feed: s.feed.slice(-6),
@@ -192,11 +205,7 @@ function policeView(c, idx, s) {
         const q = allQ.find((q) => q.id === l.q);
         return { k: 'q', text: q.text, answer: q.answer, pin: pinInfo(idx, s, q.id) };
       }
-      const base = { k: 'c', ev: idx.ev[l.ev]?.title || '', claim: claimText(l.cl), cl: l.cl, r: l.r };
-      if (l.r === 'break') return { ...base, text: idx.claims[l.cl].claim.breaks[l.i].reaction };
-      if (l.r === 'react') return { ...base, text: sus.reactions[l.i].text };
-      if (l.r === 'early') return { ...base, text: sus.early || 'לא ברור לי מה זה קשור למה שאמרתי עכשיו.' };
-      return { ...base, text: (sus.deflect || [])[l.i] || 'אין לי מה להגיד על זה.' };
+      return { k: 'c', ev: idx.ev[l.ev]?.title || '', claim: claimText(l.cl), cl: l.cl, r: l.r, text: confrontText(idx, sus, l) };
     });
     return {
       id: sid,
@@ -226,15 +235,7 @@ function tvInterro(c, idx, s, sid, sus) {
       if (q) out.q = { at: i, text: q.text, answer: q.answer };
     } else if (l.k === 'c' && !out.c) {
       const claim = idx.claims[l.cl]?.claim;
-      const text =
-        l.r === 'break'
-          ? claim.breaks[l.i].reaction
-          : l.r === 'react'
-            ? sus.reactions[l.i].text
-            : l.r === 'early'
-              ? sus.early || 'לא ברור לי מה זה קשור למה שאמרתי עכשיו.'
-              : (sus.deflect || [])[l.i] || 'אין לי מה להגיד על זה.';
-      out.c = { at: i, r: l.r, ev: idx.ev[l.ev]?.title || '', evId: l.ev, claim: claim?.text || '', claimId: l.cl, text };
+      out.c = { at: i, r: l.r, ev: idx.ev[l.ev]?.title || '', evId: l.ev, claim: claim?.text || '', claimId: l.cl, text: confrontText(idx, sus, l) };
     }
   }
   return out;

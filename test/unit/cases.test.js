@@ -94,3 +94,31 @@ test('הוולידטור תופס שבירה שמדלגת על גרסה, וחף 
   c.solution.clears.pop();
   assert.ok(validateCase(c).errors.length > 0);
 });
+
+test('בודק הפתירות תופס רמז שמפנה לתוכן שעוד לא הגיע, ומקבל אותו כשהרמה מחכה לו', () => {
+  const c = demo();
+  const h = c.hints.find((x) => x.id === 'h_yossi');
+  h.levels[1] = { text: h.levels[1], refs: ['g_door'] };
+  let r = checkSolvable(c);
+  assert.ok(!r.ok && r.problems.some((p) => p.includes('h_yossi')));
+  h.levels[1].requires = { all: ['event:e_door'] };
+  r = checkSolvable(c);
+  assert.ok(r.ok, r.problems.join(' | '));
+});
+
+test('הוולידטור תופס refs למזהה שלא קיים, ו-refutedBy בלי תגובה', () => {
+  let c = demo();
+  c.hints[0].levels[0] = { text: 'x', refs: ['nope'] };
+  assert.ok(validateCase(c).errors.length > 0);
+  c = demo();
+  for (const v of c.interrogations.suspects.s3.versions) for (const cl of v.claims) delete cl.reactions;
+  c.interrogations.suspects.s3.reactions = [];
+  assert.ok(validateCase(c).errors.some((e) => e.includes('refutedBy')));
+});
+
+test('בודק הפתירות תופס תוכן שמחכה להמתנה ארוכה במשחק תקוע', () => {
+  const c = demo();
+  c.events.find((e) => e.id === 'e_neighbor').when = { act: 1, after: 3600 };
+  const r = checkSolvable(c);
+  assert.ok(!r.ok && r.problems.some((p) => p.includes('e_neighbor')));
+});

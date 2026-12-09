@@ -247,3 +247,83 @@ test('רשומת ציר זמן שהופרכה נשארת על הציר, מסומ
   assert.equal(row().disproved, true);
   assert.equal(row().claim, undefined, 'רשומה שהופרכה כבר לא מוצגת כטענה פתוחה');
 });
+
+test('הטחה ״קרוב״: ראיה מאותו צ׳אט כמו הראיה שסותרת את המשפט לא עולה שאלה', () => {
+  const s = started();
+  act(s, 'victim', { a: 'pin', ev: 'x_f2' });
+  act(s, 'victim', { a: 'pin', ev: 'ev_story' });
+  const b0 = s.budgetLeft;
+  assert.ok(act(s, 'police', { a: 'confront', suspect: 's1', claim: 's1v1b', ev: 'x_f2' }).ok);
+  assert.equal(s.budgetLeft, b0, 'אותו צ׳אט כמו הראיה השוברת: חינם');
+  assert.equal(s.versions.s1, 0, 'וזה לא שובר את הגרסה');
+  const last = () => buildView('police', c, idx, s, PRESENT).file.suspects.find((x) => x.id === 's1').transcript.at(-1);
+  assert.equal(last().r, 'close');
+  assert.ok(last().text, 'יש שורת תגובה גם בלי טקסט ייעודי');
+  assert.equal(buildView('tv', c, idx, s, PRESENT).interro.s1.c.r, 'close');
+  assert.ok(act(s, 'police', { a: 'confront', suspect: 's1', claim: 's1v1a', ev: 'x_f2' }).ok);
+  assert.equal(last().r, 'miss', 'משפט שאין לו ראיה סותרת מהמקור הזה: הטחה שגויה');
+  assert.equal(s.budgetLeft, b0 - 1);
+  assert.ok(act(s, 'police', { a: 'confront', suspect: 's1', claim: 's1v1b', ev: 'ev_story' }).ok);
+  assert.equal(last().r, 'miss', 'צ׳אט אחר: הטחה שגויה');
+});
+
+test('תגובה למשפט מסוים קודמת לתגובה הכללית, ולא עולה שאלה', () => {
+  const c2 = structuredClone(c);
+  c2.interrogations.suspects.s1.versions[0].claims[1].reactions = [{ evidence: 'ev_story', text: 'תגובה למשפט' }];
+  c2.interrogations.suspects.s1.reactions = [{ evidence: 'ev_story', text: 'תגובה כללית' }];
+  const idx2 = buildIndex(c2);
+  const s = newState(c2);
+  applyAction(c2, idx2, s, 'victim', { a: 'vote', on: true });
+  applyAction(c2, idx2, s, 'police', { a: 'vote', on: true });
+  applyAction(c2, idx2, s, 'victim', { a: 'pin', ev: 'ev_story' });
+  const b0 = s.budgetLeft;
+  const say = () => buildView('police', c2, idx2, s, PRESENT).file.suspects.find((x) => x.id === 's1').transcript.at(-1);
+  applyAction(c2, idx2, s, 'police', { a: 'confront', suspect: 's1', claim: 's1v1b', ev: 'ev_story' });
+  assert.deepEqual([say().r, say().text], ['react', 'תגובה למשפט']);
+  applyAction(c2, idx2, s, 'police', { a: 'confront', suspect: 's1', claim: 's1v1a', ev: 'ev_story' });
+  assert.deepEqual([say().r, say().text], ['react', 'תגובה כללית']);
+  assert.equal(s.budgetLeft, b0);
+  assert.ok('react:s1:ev_story' in s.flags);
+});
+
+test('רמת רמז לא ניתנת לפני שהתוכן שהיא מזכירה הגיע', () => {
+  const c2 = structuredClone(c);
+  const h = c2.hints.find((x) => x.id === 'h_yossi');
+  h.levels[1] = { text: h.levels[1], refs: ['g_door'] }; // תמונה שמגיעה באירוע במערכה 2
+  const idx2 = buildIndex(c2);
+  const s = newState(c2);
+  const a2 = (role, a) => applyAction(c2, idx2, s, role, a);
+  a2('victim', { a: 'vote', on: true });
+  a2('police', { a: 'vote', on: true });
+  assert.ok(a2('victim', { a: 'hint', suspect: 's1' }).ok);
+  assert.ok(a2('victim', { a: 'hint', suspect: 's1' }).error, 'הרמה הבאה מחכה לתמונה');
+  a2('victim', { a: 'vote', on: true });
+  a2('police', { a: 'vote', on: true });
+  tick(c2, s, 60000);
+  assert.ok(a2('victim', { a: 'hint', suspect: 's1' }).ok);
+  const hv = buildView('police', c2, idx2, s, PRESENT).hints.find((x) => x.id === 'h_yossi');
+  assert.equal(typeof hv.levels[1], 'string', 'הטלפון מקבל טקסט בלבד');
+});
+
+test('אירוע עם טריגרים חלופיים יורה לפי המוקדם: התקדמות או גיבוי מתוזמן', () => {
+  const c2 = structuredClone(c);
+  c2.events.find((e) => e.id === 'e_neighbor').when = { any: [{ flag: 'pin:ev_car', after: 5 }, { act: 1, after: 600 }] };
+  const idx2 = buildIndex(c2);
+  const mk = () => {
+    const s = newState(c2);
+    applyAction(c2, idx2, s, 'victim', { a: 'vote', on: true });
+    applyAction(c2, idx2, s, 'police', { a: 'vote', on: true });
+    return s;
+  };
+  const fast = mk();
+  tick(c2, fast, 60000);
+  assert.ok(!fast.fired.e_neighbor);
+  applyAction(c2, idx2, fast, 'victim', { a: 'pin', ev: 'ev_car' });
+  tick(c2, fast, 6000);
+  assert.ok(fast.fired.e_neighbor, 'התקדמות מקדימה את האירוע');
+  const slow = mk();
+  tick(c2, slow, 599000);
+  assert.ok(!slow.fired.e_neighbor);
+  tick(c2, slow, 2000);
+  assert.ok(slow.fired.e_neighbor, 'הגיבוי המתוזמן יורה גם בלי התקדמות');
+});

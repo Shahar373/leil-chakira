@@ -64,6 +64,11 @@ function simulate(c0, { strict }) {
           if (s.pinned.some((p) => p.ev === r.evidence) && !(`react:${sid}:${r.evidence}` in s.flags))
             act('police', { a: 'confront', suspect: sid, claim: cur2.claims[0].id, ev: r.evidence });
         }
+        // תגובות למשפט מסוים: רק כשהמשפט בגרסה הנוכחית
+        for (const cl of sus.versions[s.versions[sid]].claims || [])
+          for (const r of cl.reactions || [])
+            if (s.pinned.some((p) => p.ev === r.evidence) && !(`react:${sid}:${r.evidence}` in s.flags))
+              act('police', { a: 'confront', suspect: sid, claim: cl.id, ev: r.evidence });
       }
       progress = Object.keys(s.flags).length + Object.keys(itemAct).length !== before;
     }
@@ -79,6 +84,83 @@ function simulate(c0, { strict }) {
 }
 
 const mins = (t) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3));
+
+/**
+ * משחק "תקוע": שני הטלפונים לא עושים כלום חוץ מלעבור מערכה. מחזיר לכל אירוע את הדקה במערכה שבה ירה,
+ * כדי לוודא שתוכן לא מחכה להמתנה ארוכה (גיבוי מתוזמן קצר לכל מה שמגיע בהתקדמות).
+ */
+function idleRun(c, perActMs = 40 * 60000, step = 10000) {
+  const idx = buildIndex(c);
+  const s = newState(c);
+  const fired = {}; // event -> { act, min }
+  for (let a = 1; a <= c.meta.acts.length; a++) {
+    applyAction(c, idx, s, 'victim', { a: 'vote', on: true });
+    applyAction(c, idx, s, 'police', { a: 'vote', on: true });
+    const start = s.clock;
+    for (let t = 0; t < perActMs; t += step) {
+      tick(c, s, step);
+      for (const id of Object.keys(s.fired)) fired[id] ??= { act: s.act, min: (s.clock - start) / 60000 };
+    }
+  }
+  return fired;
+}
+
+/**
+ * היסק סטטי: אילו דגלים בטוח קיימים (ומאיזו מערכה) כשתנאי מסוים מתקיים.
+ * שמרני: "any" לא מוסיף כלום, ואירוע עם כמה טריגרים חלופיים מוסיף רק את מה שמשותף לכולם.
+ */
+function makeImplier(c, idx) {
+  const events = Object.fromEntries((c.events || []).map((e) => [e.id, e]));
+  const raw = {}; // item id -> רשימת תנאים שחייבים להתקיים כדי שיופיע
+  for (const ch of c.victim.chats || []) {
+    raw[ch.id] = [ch.requires];
+    for (const m of ch.messages || []) raw[m.id] = [ch.requires, ch.lock ? { all: [`unlock:${ch.id}`] } : null, m.requires, m.deleted && m.recover ? m.recover.requires : null];
+  }
+  for (const x of [...(c.victim.gallery || []), ...(c.victim.notes || []), ...(c.police.documents || [])])
+    raw[x.id] = [x.requires, x.deleted && x.recover ? x.recover.requires : null];
+  for (const [id, q] of Object.entries(idx.questions)) raw[id] = [{ all: [`asked:${id}`] }, q.q.requires];
+  for (const [id, cl] of Object.entries(idx.claims)) raw[id] = [{ all: [`ver:${cl.version}`] }];
+  for (const id of Object.keys(idx.versions)) raw[id] = [{ all: [`ver:${id}`] }];
+  const prevVer = {};
+  for (const sus of Object.values(c.interrogations.suspects)) sus.versions.forEach((v, i) => i && (prevVer[v.id] = sus.versions[i - 1].id));
+  const itemOf = (ref) => (ref in raw ? ref : idx.ev[ref]?.container);
+
+  return function closure(reqs) {
+    const F = new Set();
+    let actMin = 1;
+    const addReq = (r) => {
+      if (!r) return;
+      if (r.act) actMin = Math.max(actMin, r.act);
+      for (const f of r.all || []) add(f);
+    };
+    const add = (f) => {
+      if (F.has(f)) return;
+      F.add(f);
+      const [k, ...rest] = f.split(':');
+      const arg = rest.join(':');
+      if (k === 'act') actMin = Math.max(actMin, Number(arg));
+      else if (k === 'event' && events[arg]) {
+        const e = events[arg];
+        addReq(e.requires);
+        const alts = e.when.any || [e.when];
+        if (alts.length === 1 && alts[0].flag) add(alts[0].flag);
+        if (alts.every((w) => w.act)) actMin = Math.max(actMin, Math.min(...alts.map((w) => w.act)));
+      } else if (k === 'ver' && prevVer[arg]) add(`ver:${prevVer[arg]}`);
+      else if (k === 'broke' && idx.claims[arg]) add(`ver:${idx.claims[arg].version}`);
+      else if (k === 'react') add(`pin:${rest[1]}`);
+      else if (['pin', 'open', 'unlock', 'asked'].includes(k)) for (const r of raw[itemOf(arg)] || []) addReq(r);
+    };
+    for (const r of reqs) addReq(r);
+    const has = (f) => F.has(f) || (f.startsWith('act:') && Number(f.slice(4)) <= actMin);
+    const implied = (r) => !r || ((r.act || 0) <= actMin && (r.all || []).every(has) && (!r.any?.length || r.any.some(has)));
+    /** האם הפריט (או המקור של הראיה) בטוח מופיע בטלפון כשהתנאים מתקיימים */
+    const available = (ref) => {
+      const id = itemOf(ref);
+      return !!id && (raw[id] || []).every(implied);
+    };
+    return { implied, available };
+  };
+}
 
 export function checkSolvable(c) {
   const problems = [];
@@ -116,6 +198,7 @@ export function checkSolvable(c) {
 
   // 5. שקרים: כל שקר ניתן להפרכה בלי שאלות, כל חשוד משקר, והאשם לא מתוודה
   let lies = 0;
+  let multiBreak = 0; // שקרים שיותר מראיה אחת סותרת אותם
   let crossSuspect = 0; // שבירות שנשענות על דברי חשוד אחר
   const dir = { victim: 0, police: 0 }; // מאיזה טלפון מגיעה הראיה המפריכה
   for (const [sid, sus] of Object.entries(c.interrogations.suspects)) {
@@ -127,6 +210,7 @@ export function checkSolvable(c) {
         lies += 1;
         anyLie = true;
         const refuters = [...(cl.breaks || []).map((b) => b.evidence), ...(cl.refutedBy || [])];
+        if (refuters.length > 1) multiBreak += 1;
         const ok = refuters.filter((ev) => ev in strict.firstSeen);
         if (!ok.length) fail('שקר שלא ניתן להפרכה', cl.id);
         for (const ev of ok) {
@@ -182,6 +266,18 @@ export function checkSolvable(c) {
       }
     }
   }
+  // רמה של רמז לא מפנה לתוכן שעלול עוד לא להגיע כשהיא מוצגת (refs, לפי התנאים של הרמז ושל הרמות עד אליה)
+  const closure = makeImplier(c, idx);
+  for (const h of c.hints || []) {
+    const reqs = [h.requires];
+    h.levels.forEach((l, j) => {
+      if (typeof l !== 'object') return;
+      reqs.push(l.requires);
+      if (!met(l.requires, loose.s)) fail('רמת רמז שלא ניתן להגיע אליה', `${h.id}:${j + 1}`);
+      const { available } = closure(reqs);
+      for (const r of l.refs || []) if (!available(r)) fail('רמז שמפנה לתוכן שעלול עוד לא להגיע', `${h.id}:${j + 1}`);
+    });
+  }
   // מספיק שלכל טענה בהאשמה (מי/מניע/איך) יש לפחות ראיה אחת שרמז מוביל אליה
   for (const k of ['culprit', 'motive', 'method']) if (!sol.proof[k].some((ev) => covered.has(ev))) fail('אין רמז שמוביל להוכחה של', k);
 
@@ -229,6 +325,17 @@ export function checkSolvable(c) {
   for (const t of c.timeline || []) if (!met(t.requires, loose.s)) fail('רשומת ציר זמן שלא נחשפת', t.id);
   for (const t of c.timeline || []) if (t.disprovedBy && !met(t.disprovedBy, loose.s)) fail('רשומת ציר זמן שההפרכה שלה לא ניתנת להשגה', t.id);
 
+  // 10ב. קצב: תוכן שמגיע באירוע לא מחכה יותר מרבע שעה במשחק תקוע (ההתקדמות של השחקנים מקדימה אותו)
+  const MAX_WAIT_MIN = 15;
+  const gating = new Set(JSON.stringify([c.victim, c.police]).match(/"event:[A-Za-z0-9_-]+"/g)?.map((x) => x.slice(7, -1)) || []);
+  const idle = idleRun(c);
+  const lastDrop = Array.from({ length: nActs }, () => 0);
+  for (const [id, f] of Object.entries(idle)) {
+    if (!gating.has(id)) continue;
+    lastDrop[f.act - 1] = Math.max(lastDrop[f.act - 1], f.min);
+    if (f.min > MAX_WAIT_MIN) fail('תוכן שמגיע רק אחרי המתנה ארוכה', id);
+  }
+
   // 11. איזון: בכל מערכה שני הטלפונים מקבלים תוכן חדש
   const balance = Array.from({ length: nActs }, () => ({ victim: 0, police: 0 }));
   for (const [id, a] of Object.entries(loose.itemAct)) if (a >= 1) balance[a - 1][idx.items[id].owner] += 1;
@@ -249,7 +356,9 @@ export function checkSolvable(c) {
       itemsPerAct: balance.map((b) => `${b.victim}+${b.police}`),
       pinnablePerAct: perAct,
       lies,
+      multiBreak,
       refutedFrom: dir,
+      idleLastDropMin: lastDrop.map((m) => Math.round(m)),
       crossSuspect,
       locks: Object.keys(loose.lockOk).length,
       events: (c.events || []).length,
