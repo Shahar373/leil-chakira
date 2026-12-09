@@ -377,3 +377,34 @@ test('אזהרת מעבר מערכה סופרת פריטים חדשים שלא �
   }
   assert.deepEqual(buildView('police', c, idx, s, PRESENT).unreadNew, { victim: 0, police: 0 }, 'אחרי פתיחה האזהרה נעלמת');
 });
+
+test('נעילה: התצוגה סופרת ניסיונות שנשארו לפני החסימה, וקוד שגוי לא שולח טוסט', () => {
+  const s = started();
+  const lock = () => buildView('victim', c, idx, s, PRESENT).phone.notes.find((x) => x.id === 'n_secret').lock;
+  assert.equal(lock().left, 3);
+  const r = act(s, 'victim', { a: 'unlock', id: 'n_secret', code: '1111' });
+  assert.ok(r.ok && !r.toast, 'השגיאה מוצגת במסך הנעילה, לא כטוסט');
+  assert.equal(lock().tries, 1);
+  assert.equal(lock().left, 2);
+  act(s, 'victim', { a: 'unlock', id: 'n_secret', code: '2222' });
+  act(s, 'victim', { a: 'unlock', id: 'n_secret', code: '3333' });
+  assert.ok(lock().until > s.clock);
+  assert.equal(lock().left, 3, 'אחרי החסימה: שוב שלושה ניסיונות');
+});
+
+test('הטחה שגויה: התמליל אומר כמה שאלות נשארו, או שהחשוד השתתק', () => {
+  const s = started();
+  act(s, 'victim', { a: 'pin', ev: 'ev_car' });
+  act(s, 'victim', { a: 'pin', ev: 'ev_story' });
+  const b0 = s.budgetLeft;
+  act(s, 'police', { a: 'confront', suspect: 's1', claim: 's1v1a', ev: 'ev_car' });
+  const last = () => buildView('police', c, idx, s, PRESENT).file.suspects.find((x) => x.id === 's1').transcript.at(-1);
+  assert.equal(last().r, 'miss');
+  assert.equal(last().left, b0 - 1);
+  assert.equal(last().mute, undefined);
+  s.budgetLeft = 0;
+  act(s, 'police', { a: 'confront', suspect: 's1', claim: 's1v1a', ev: 'ev_story' });
+  assert.equal(last().r, 'miss');
+  assert.equal(last().mute, true);
+  assert.equal(last().left, undefined);
+});

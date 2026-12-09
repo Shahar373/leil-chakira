@@ -1,8 +1,8 @@
 // הטלפון של הקורבן: מסך בית של אנדרואיד, אפליקציות (הודעות, גלריה, פתקים), ומעליהן כלי החקירה (חיפוש ומטה החקירה).
-import { esc, plural, cap99, markText, snippet, tts, sfx, toast, store, makeClock, makeNotifier, makeFeedWatch, makeRouter, makeSeenTracker, renderKeepScroll, tickTimers, bindHold, bindLongPress, placeNotices, forgetScroll } from '../shared/util.js';
-import { newPanelState, fixPanelState, panelHTML, panelAction, panelBadge, panelBack, lockFx, unlockBurst, lobbyHTML, overlayHTML, endingHTML, draftSync, bindHoldMirror, pinButton, miniPin, lockHTML, lockKey, unlockAction } from '../shared/panel.js';
+import { esc, plural, cap99, markText, snippet, tts, sfx, toast, store, makeClock, makeNotifier, makeFeedWatch, makeSinceTracker, makeRouter, makeSeenTracker, renderKeepScroll, tickTimers, bindHold, bindLongPress, placeNotices, forgetScroll } from '../shared/util.js';
+import { newPanelState, fixPanelState, panelHTML, panelAction, panelBadge, panelBack, lockFx, unlockBurst, lobbyHTML, overlayHTML, endingHTML, draftSync, introPending, bindHoldMirror, pinButton, miniPin, lockHTML, lockKey, unlockAction } from '../shared/panel.js';
 import { IC, APPS } from '../shared/icons.js';
-import { makeCoach } from '../shared/coach.js';
+import { makeCoach, TALK_STEP } from '../shared/coach.js';
 
 const PARENT = { chat: 'chats', photo: 'gallery', note: 'notes' };
 const SCREENS = ['home', 'chats', 'chat', 'gallery', 'photo', 'notes', 'note', 'search', 'panel'];
@@ -32,20 +32,43 @@ export function mount(root, ctx) {
   let playing = null;
   let restored = false;
   let recents = false; // מסך "אפליקציות פתוחות"
+  let delTip = null; // הסבר קטן על הודעה שנמחקה (המפתח שלה)
+  let delTimer = 0;
   let navDir = 'push'; // כיוון המעבר בין מסכים, לאנימציה
   let lastKey = null;
 
   const seen = makeSeenTracker((ids) => ctx.act({ a: 'seen', ids }, { quiet: true }));
   const feedWatch = makeFeedWatch('victim');
+  /** פתיחת יעד של התראה או של שורה ב״חדש מאז״ */
+  function openTarget(open) {
+    if (open.app === 'chat') go('chat', open.id);
+    else if (open.app === 'gallery') go(open.id ? 'photo' : 'gallery', open.id);
+    else if (open.app === 'note') go(open.id ? 'note' : 'notes', open.id);
+    else if (open.app === 'panel') openPanel(open.tab);
+  }
+  // מה גלוי עכשיו בטלפון הזה, לרשימת ״חדש מאז שהחזקתם את הטלפון הזה״
+  const since = makeSinceTracker('victim', (v) => {
+    const out = [];
+    for (const c of v.phone.chats) {
+      if (c.lock) continue;
+      for (const m of c.messages)
+        if (m.kind !== 'system' && m.kind !== 'deleted') out.push({ key: `m:${m.key}`, group: `c:${c.id}`, icon: '💬', label: c.name, unit: ['הודעה חדשה אחת', 'הודעות חדשות'], open: { app: 'chat', id: c.id } });
+    }
+    for (const g of v.phone.gallery) if (!g.lock && !g.gone) out.push({ key: `g:${g.key}`, group: `g:${g.id}`, icon: '🖼️', label: g.title, open: { app: 'gallery', id: g.id } });
+    for (const n of v.phone.notes) if (!n.lock) out.push({ key: `n:${n.key}`, group: `n:${n.id}`, icon: '📝', label: n.title, open: { app: 'note', id: n.id } });
+    return out;
+  });
+  function checkSince() {
+    if (!view) return;
+    const rows = since.update(view, !introPending(view) && !view.paused && document.visibilityState !== 'hidden');
+    if (rows) (ui.panel.since = rows), render();
+  }
   const notifier = makeNotifier(
     'victim',
-    (open) => {
-      if (open.app === 'chat') go('chat', open.id);
-      else if (open.app === 'gallery') go(open.id ? 'photo' : 'gallery', open.id);
-      else if (open.app === 'note') go(open.id ? 'note' : 'notes', open.id);
-      else if (open.app === 'panel') openPanel(open.tab);
-    },
+    openTarget,
     {
+      // כרטיס פתיחת המערכה (או רשימת ״חדש מאז״) פתוח: הבאנרים מחכים עד שסוגרים אותו
+      hold: () => introPending(view) || !!ui.panel.since,
       // המטה כבר פתוח: מחליפים לשונית במקום באנר שמכסה אותה
       intercept(n) {
         if (n.open?.app !== 'panel' || ui.screen !== 'panel' || view?.phase !== 'play' || ui.panel.proofSheet) return false;
@@ -234,7 +257,10 @@ export function mount(root, ctx) {
     if (m.kind === 'system') return `<div class="daysep sys" data-k="${esc(m.key)}"><span dir="auto">${tx(m.text)}</span></div>`;
     let inner = '';
     let cls = '';
-    if (m.kind === 'deleted') inner = `<span class="deleted">${IC.ban}<span>הודעה זו נמחקה</span></span><i class="tsp"></i>`;
+    if (m.kind === 'deleted')
+      inner = `<button class="deleted" data-act="deleted-info" data-k="${esc(m.key)}" aria-expanded="${delTip === m.key}">${IC.ban}<span>הודעה זו נמחקה</span></button><i class="tsp"></i>${
+        delTip === m.key ? `<span class="del-tip" role="status" data-del-tip>ההודעה נמחקה לפני שהטלפון הגיע אליכם, ואי אפשר לקרוא אותה. אם היא תשוחזר, היא תופיע כאן.</span>` : ''
+      }`;
     else {
       if (m.recovered) inner += `<span class="recovered">♻️ הודעה מחוקה ששוחזרה</span>`;
       if (m.image) {
@@ -491,32 +517,19 @@ export function mount(root, ctx) {
         done: (v, n) => myPins(v) > n,
       },
       {
-        title: '🧰 כלי החקירה',
-        text: '🔎 חיפוש מוצא טקסט בכל החומר. 🕵️ המטה הוא מרכז החקירה. פתחו אותו.',
+        title: '🕵️ המטה',
+        text: 'מרכז החקירה, משותף לשני הטלפונים: הלוח, רמזים כשנתקעים, והמעבר למערכה הבאה. 🔎 חיפוש מוצא טקסט בכל החומר. פתחו את המטה.',
         target: () => root.querySelector('.sysbar .kit'),
         done: () => ui.screen === 'panel',
       },
-      {
-        title: '🕵️ מטה החקירה',
-        text: 'הלוח, רמזים כשנתקעים, והמעבר למערכה הבאה. במערכה האחרונה מגישים כאן את ההאשמה.',
-        prepare: () => ui.screen !== 'panel' && openPanel(),
-        target: () => root.querySelector('.panel .seg'),
-      },
-      {
-        title: '🗣️ מדברים ביניכם',
-        text: 'אף טלפון לא רואה הכול. הקוד של נעילה כאן מסתתר תמיד בטלפון השני.',
-      },
-      {
-        title: '📺 זהו, מתחילים',
-        text: 'הטלוויזיה מציגה כל מה שמסמנים. עוברים למערכה הבאה כששני הטלפונים מאשרים במטה.',
-      },
+      TALK_STEP,
     ],
   });
 
   const tick = () => tickTimers(root, clock.now(), render);
   setInterval(tick, 500);
 
-  const env = { ctx, ui: ui.panel, rerender: render, view: () => view, notifier, openPanel };
+  const env = { ctx, ui: ui.panel, rerender: render, view: () => view, notifier, openPanel, openTarget, onIntroClosed: checkSince };
   bindHold(root, (name) => panelAction(name, {}, env));
   bindHoldMirror(root, ctx);
   // לחיצה ארוכה על הודעה: דרך נוספת לסמן ללוח (או להסיר)
@@ -580,6 +593,12 @@ export function mount(root, ctx) {
         return toast('אין כאן שום דבר ששייך לחקירה. החומר נמצא בהודעות, בגלריה ובפתקים');
       case 'coach-replay':
         return coach.replay();
+      case 'deleted-info':
+        // הקשה על הודעה שנמחקה: הסבר קצר במקום, שנעלם לבד
+        clearTimeout(delTimer);
+        delTip = delTip === d.k ? null : d.k;
+        if (delTip) delTimer = setTimeout(() => ((delTip = null), render()), 4000);
+        return render();
       case 'transcript':
         transcripts[d.id] = true;
         return render();
@@ -658,6 +677,7 @@ export function mount(root, ctx) {
       }
       notifier.update(v);
       feedWatch.update(v);
+      checkSince();
       render(); // תגי ההתראות מתעדכנים אחרי notifier (בלי שינוי: לא נוגעים ב-DOM)
     },
   };

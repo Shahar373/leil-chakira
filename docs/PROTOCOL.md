@@ -29,7 +29,7 @@ WebSocket יחיד (עם `permessage-deflate` להודעות מעל 1KB). הלק
 | `pin` / `unpin` | `ev` | `ev` = `pin.id` של הפריט. כל פריט תוכן ניתן לסימון. לכל טלפון `view.boardSlots` מקומות (`case.json` → `boardSlots`, ברירת מחדל 10). כשהלוח מלא, הלקוח מציע בטוסט להסיר את הראיה הוותיקה של הטלפון הזה ולסמן (`unpin` ואז `pin`) |
 | `link` | `ev, suspect\|null` | |
 | `focus` | `ev` או `suspect` | "הצג בטלוויזיה": ראיה מהלוח, או תיק חשוד |
-| `unlock` | `id, code` | קוד שגוי מחזיר toast. 3 שגויים = חסימה לדקת משחק (`lock.until`) |
+| `unlock` | `id, code` | קוד שגוי לא שולח toast: `lock.tries` עולה, והטלפון מציג את השגיאה בתוך מסך הנעילה. 3 שגויים = חסימה לדקת משחק (`lock.until`) |
 | `ask` | `q` | משטרה בלבד. עולה שאלה מ-`budgetLeft` |
 | `confront` | `suspect, claim, ev` | משטרה בלבד. `claim` מתוך `file.suspects[].claims` (הגרסה הנוכחית). תוצאה בתמליל: `break` / `react` / `early` / `close` (שלושתם חינם) / `miss` (עולה שאלה; כשהתקציב ריק: השתקה עד `cooldownUntil`). פירוט בסעיף "הטחה" |
 | `hint` | `suspect?` | בלי `suspect`: הרמז הבא בתור. נושא שהרמה הבאה שלו עוד לא זמינה (ראו "רמזים") מדולג |
@@ -65,7 +65,8 @@ WebSocket יחיד (עם `permessage-deflate` להודעות מעל 1KB). הלק
 טלפון הקורבן: `notifs[]`, `phone{owner, chats[{id,name,emoji,type,sub,unread,lock?,messages[{id,key,isNew,me,name,color,day,time,kind,text,recovered,transcript,duration,image,pin{id,pinned}}]}], gallery[{id,key,day,time,deleted?,lock?|gone?|title,svg,emoji,bg,caption,pin,isNew}], notes[{id,key,title,time,lock?|body,pin,isNew}]}`.
 
 תיק המשטרה: `notifs[]`, `file{documents[{id,key,title,kind,meta,lock?|body,svg,pin,isNew}], suspects[{id, claims[{id,text}], questions[{id,text}], cooldownUntil, isNew, versionKey, transcript[...]}]}`.
-רשומות התמליל: `{k:'s', current, claims[{id,text,pin}]}`, `{k:'q', text, answer, pin}`, `{k:'c', ev, claim, r, text}`.
+רשומות התמליל: `{k:'s', current, claims[{id,text,pin}]}`, `{k:'q', text, answer, pin}`, `{k:'c', ev, claim, r, text, left?, mute?}`.
+בהטחה שגויה (`r: 'miss'`) המחיר נרשם ברשומה: `left` = כמה שאלות נשארו אחריה (ירדה שאלה), או `mute: true` (התקציב היה ריק והחשוד השתתק). ברשומות ישנות שני השדות חסרים.
 `suspects[].isNew` נכבה כששולחים `seen` עם `versionKey`.
 
 טלוויזיה: `pinned[].sub` (שורת מקור קטנה, כשיש), `pinned[].kind` (סוג הפריט המקורי: `message|gallery|note|doc|answer|claim`), `pinned[].art` (`{svg,emoji,bg}` לפריט מצולם, כשיש), `timeline[{id,day,time,text,suspect,place,claim?,disproved?}]`, `map{title,svg}`, `statements{suspectId: [text]}` (הגרסה הנוכחית של כל חשוד),
@@ -83,7 +84,7 @@ WebSocket יחיד (עם `permessage-deflate` להודעות מעל 1KB). הלק
 שני אינדקסים רצופים יכולים לחלוק תווית: כשהמחרוזת ב-`dayLabels[day]` של הפריט הבא זהה לזו של הפריט הנוכחי (למשל `["הלילה", "הלילה", "הבוקר"]`), ציר הזמן בטלוויזיה לא מדפיס מפריד יום שני, והרשומות ממשיכות תחת אותה כותרת.
 מפריד מודפס רק כשהתווית עצמה מתחלפת (ובראש כל עמוד של ציר הזמן, עם ״· המשך״ כשהעמוד ממשיך את אותה תווית).
 
-`lock` = `{prompt, until}`. פריט נעול מגיע בלי התוכן שלו.
+`lock` = `{prompt, until, tries, left, numeric?}`. `tries` = ניסיונות שגויים עד עכשיו, `left` = ניסיונות שנשארו לפני החסימה הבאה (1 עד 3). פריט נעול מגיע בלי התוכן שלו.
 התראות: `{id, title, body, icon, open:{app: chat|gallery|note|doc|suspect|panel, id?, tab?}}`.
 
 ### ציר הזמן: טענה, אימות והפרכה
@@ -121,3 +122,9 @@ WebSocket יחיד (עם `permessage-deflate` להודעות מעל 1KB). הלק
 - `requires`: תנאי (בפורמט של `requires`) שבלעדיו הרמה הזאת לא ניתנת. הרמות הקודמות של אותו נושא כבר ניתנו.
 - `refs`: מזהי פריטים (הודעה, צ׳אט, מסמך, תמונה, פתק, משפט, שאלה) או ראיות שהרמה מזכירה. המנוע לא נותן את הרמה לפני שכולם מופיעים בטלפון (פריט נעול נחשב מופיע גם לפני הפתיחה).
   בדיקת הפתירות מוודאת סטטית שהתנאים של הרמז ושל הרמות עד אליה מבטיחים את כל ה-`refs`, כך שרמז לא מפנה לתוכן שעוד לא הגיע.
+
+## מצב מקומי בטלפונים (localStorage, לפי `gameId`)
+
+לא חלק מהפרוטוקול, אבל משפיע על מה שרואים: `lc:act:<role>:<gameId>` (כרטיס פתיחת המערכה נסגר; עד אז באנרי ההתראות מחכים),
+`lc:coach:*` (ההדרכה), `lc:known:<role>:<gameId>` = `{act, keys}`: הפריטים שהמכשיר כבר ראה. בכניסה למערכה חדשה הטלפון מציג
+״חדש מאז שהחזקתם את הטלפון הזה״ עם מה שנוסף מאז (שימושי אחרי החלפת טלפונים בהפסקה).

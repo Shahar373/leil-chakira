@@ -1,20 +1,23 @@
 // תיק המשטרה: מסמכים, חקירות (שאלות והטחת ראיות במשפטים), חיפוש ומטה החקירה.
-import { esc, plural, cap99, byGender, markText, snippet, sfx, toast, store, makeClock, makeNotifier, makeFeedWatch, makeRouter, makeSeenTracker, renderKeepScroll, tickTimers, bindHold, bindLongPress, placeNotices, forgetScroll } from '../shared/util.js';
-import { newPanelState, fixPanelState, panelHTML, panelAction, panelBadge, panelBack, evMeta, lockFx, unlockBurst, lobbyHTML, overlayHTML, endingHTML, draftSync, bindHoldMirror, pinButton, miniPin, pauseButton, lockHTML, lockKey, unlockAction } from '../shared/panel.js';
+import { esc, plural, cap99, byGender, markText, snippet, sfx, toast, store, makeClock, makeNotifier, makeFeedWatch, makeSinceTracker, makeRouter, makeSeenTracker, renderKeepScroll, tickTimers, bindHold, bindLongPress, placeNotices, forgetScroll } from '../shared/util.js';
+import { newPanelState, fixPanelState, panelHTML, panelAction, panelBadge, panelBack, evMeta, lockFx, unlockBurst, lobbyHTML, overlayHTML, endingHTML, draftSync, introPending, bindHoldMirror, pinButton, miniPin, pauseButton, lockHTML, lockKey, unlockAction } from '../shared/panel.js';
 import { IC, CREST } from '../shared/icons.js';
-import { makeCoach } from '../shared/coach.js';
+import { makeCoach, TALK_STEP } from '../shared/coach.js';
 
 const KIND = { report: 'דוח', testimony: 'עדות', document: 'מסמך', lab: 'מעבדה', photo: 'צילום' };
 const TABS = ['docs', 'doc', 'suspects', 'suspect', 'search', 'panel'];
 const PARENT = { doc: 'docs', suspect: 'suspects' };
 const UI_KEY = 'lc:ui:police';
 const RESULT = {
-  break: ['💥 הגרסה נשברה', ''],
+  break: ['💥 הגרסה נשברה', 'לא ירדה שאלה'],
   react: ['💬 תגובה', 'לא ירדה שאלה'],
   early: ['⏳ עוד לא הזמן', 'לא ירדה שאלה. הראיה הזאת תתאים לגרסה מאוחרת יותר. קודם שברו את הגרסה הנוכחית בראיה אחרת'],
   close: ['🎯 קרוב', 'לא ירדה שאלה. הכיוון נכון, אבל זו לא הראיה המדויקת'],
-  miss: ['✗ לא קשור', 'הטחה שגויה'],
+  miss: ['✗ לא קשור', 'ירדה שאלה'],
 };
+/** המחיר של הטחה שגויה, במפורש: כמה שאלות נשארו אחריה, או שהחשוד השתתק */
+const missCost = (l, s) =>
+  l.mute ? `נגמרו השאלות, ו${s.short} ${byGender(s, 'שותק', 'שותקת', 'לא עונה')} לזמן מה` : Number.isInteger(l.left) ? `ירדה שאלה · ${l.left === 1 ? 'נשארה שאלה אחת' : l.left ? `נשארו ${l.left} שאלות` : 'לא נשארו שאלות'}` : 'ירדה שאלה';
 
 export function mount(root, ctx) {
   let view = null;
@@ -33,14 +36,34 @@ export function mount(root, ctx) {
 
   const seen = makeSeenTracker((ids) => ctx.act({ a: 'seen', ids }, { quiet: true }));
   const feedWatch = makeFeedWatch('police');
+  /** פתיחת יעד של התראה או של שורה ב״חדש מאז״ */
+  function openTarget(open) {
+    if (open.app === 'doc') go(open.id ? 'doc' : 'docs', open.id);
+    else if (open.app === 'suspect') go(open.id ? 'suspect' : 'suspects', open.id);
+    else if (open.app === 'panel') openPanel(open.tab);
+  }
+  // מה גלוי עכשיו בתיק המשטרה, לרשימת ״חדש מאז שהחזקתם את הטלפון הזה״
+  const since = makeSinceTracker('police', (v) => {
+    const out = [];
+    for (const d of v.file.documents) if (!d.lock) out.push({ key: `d:${d.key}`, group: `d:${d.id}`, icon: '📄', label: d.title, open: { app: 'doc', id: d.id } });
+    for (const it of v.file.suspects) {
+      const s = v.suspects.find((x) => x.id === it.id);
+      if (s && versionsOf(it) > 1) out.push({ key: `v:${it.versionKey}`, group: `v:${it.id}`, icon: '🎙️', label: `גרסה חדשה: ${s.name}`, open: { app: 'suspect', id: it.id } });
+      for (const q of it.questions) out.push({ key: `q:${q.id}`, group: `q:${it.id}`, icon: '❓', label: `שאלות חדשות ל${s?.short || ''}`, open: { app: 'suspect', id: it.id } });
+    }
+    return out;
+  });
+  function checkSince() {
+    if (!view) return;
+    const rows = since.update(view, !introPending(view) && !view.paused && document.visibilityState !== 'hidden');
+    if (rows) (ui.panel.since = rows), render();
+  }
   const notifier = makeNotifier(
     'police',
-    (open) => {
-      if (open.app === 'doc') go(open.id ? 'doc' : 'docs', open.id);
-      else if (open.app === 'suspect') go(open.id ? 'suspect' : 'suspects', open.id);
-      else if (open.app === 'panel') openPanel(open.tab);
-    },
+    openTarget,
     {
+      // כרטיס פתיחת המערכה (או רשימת ״חדש מאז״) פתוח: הבאנרים מחכים עד שסוגרים אותו
+      hold: () => introPending(view) || !!ui.panel.since,
       // המטה כבר פתוח: מחליפים לשונית במקום באנר שמכסה אותה
       intercept(n) {
         if (n.open?.app !== 'panel' || ui.tab !== 'panel' || view?.phase !== 'play' || ui.panel.proofSheet) return false;
@@ -104,7 +127,13 @@ export function mount(root, ctx) {
   const tx = (s) => markText(s, t.mark);
   const backBtn = () => `<button class="back" data-act="up" aria-label="חזרה">${IC.back}</button>`;
   const top = (title, back, { pause = true, sub = '', kicker = '' } = {}) =>
-    `<div class="topbar">${back ? backBtn() : `<span class="shield">${CREST}</span>`}<div class="top-title">${kicker ? `<small class="kicker">${esc(kicker)}</small>` : ''}<b dir="auto">${esc(title)}</b>${sub ? `<small dir="auto">${esc(sub)}</small>` : ''}</div><span class="top-clock" id="clock" data-clock></span>${pause ? pauseButton() : ''}</div>`;
+    `<div class="topbar">${back ? backBtn() : `<span class="shield">${CREST}</span>`}<div class="top-title">${kicker ? `<small class="kicker">${esc(kicker)}</small>` : ''}<b dir="auto">${esc(title)}</b>${sub ? `<small dir="auto">${esc(sub)}</small>` : ''}</div>${actChip()}${pause ? pauseButton() : ''}</div>`;
+  // בכותרת: באיזו מערכה (ואיזו מנה) אנחנו. שעון החקירה מוצג רק במטה, כדי שלא ירגיש כמו לחץ זמן
+  const actChip = () => {
+    const a = view.acts[view.act - 1];
+    if (ui.tab === 'panel') return ''; // במטה המערכה כבר מוצגת בשורת המצב
+    return a ? `<span class="top-act" data-top-act title="${esc(a.subtitle || '')}">${esc(a.title)}</span>` : '';
+  };
 
   function nav() {
     // התגים סופרים רק מה שהגיע במהלך המשחק: מסמך חדש, גרסה חדשה. מה שהיה שם מההתחלה מסומן בנקודה ברשימה
@@ -232,12 +261,13 @@ export function mount(root, ctx) {
         }
         if (l.k === 'q')
           return `<div class="line me"><div class="say"><small class="who">שאלתם</small><span dir="auto">${tx(l.text)}</span></div></div><div class="line them ans"><div class="say-row" data-long><div class="say ${t.hl === 'q' + i ? 'hl' : ''}" data-k="q${i}">${who}<span dir="auto">${tx(l.answer)}</span></div>${miniPin(l.pin)}</div></div>`;
-        const [label, cost] = RESULT[l.r] || RESULT.miss;
+        const [label, free] = RESULT[l.r] || RESULT.miss;
+        const cost = l.r === 'miss' || !RESULT[l.r] ? missCost(l, s) : free;
         const me = `<div class="line me"><div class="say confront" data-k="c${i}"><small class="who">על השולחן</small><b dir="auto">📌 הטחתם: ${esc(l.ev)}</b><span class="against" dir="auto">במשפט: «${esc(l.claim)}»</span></div></div>`;
         if (live === 'typing' && i === lastBreak) return `${me}<div class="line them" data-typing><div class="say typing" role="status" aria-label="שתיקה"><i></i><i></i><i></i></div></div>`;
         const boom = live === 'show' && i === lastBreak;
         return `${me}
-          <div class="line them res ${esc(l.r)} ${boom ? 'boom' : ''}" data-result="${esc(l.r)}"><div class="say"><small class="res-label">${label}${cost ? ` · ${cost}` : ''}</small>${who}<span dir="auto">${tx(l.text)}</span></div></div>`;
+          <div class="line them res ${esc(l.r)} ${boom ? 'boom' : ''}" data-result="${esc(l.r)}"><div class="say"><small class="res-label">${label}</small><small class="res-cost ${l.r === 'miss' ? 'paid' : 'free'}" data-cost-line>${esc(cost)}</small>${who}<span dir="auto">${tx(l.text)}</span></div></div>`;
       })
       .join('');
   }
@@ -402,7 +432,6 @@ export function mount(root, ctx) {
 
   // ---------- הדרכה בתחילת המערכה הראשונה ----------
   const myPins = (v) => v.pinned.filter((x) => x.owner === 'police').length;
-  const countLines = (v, k) => v.file.suspects.reduce((n, s) => n + s.transcript.filter((l) => l.k === k).length, 0);
   const openDoc = () => view.file.documents.find((d) => !d.lock);
   const curSuspect = () => (ui.tab === 'suspect' ? view.file.suspects.find((x) => x.id === ui.id) : null);
   /** חדר חקירות פתוח מול חשוד שאפשר לדבר איתו (קודם מי שכבר פתוח) */
@@ -417,16 +446,9 @@ export function mount(root, ctx) {
     root,
     steps: [
       {
-        title: '🗂️ תיק המשטרה',
-        text: 'דוחות, עדויות וממצאים מהזירה. פתחו מסמך.',
-        prepare: () => ui.tab !== 'docs' && go('docs'),
-        skip: () => !openDoc(),
-        target: () => root.querySelector(`.doc-row[data-id="${CSS.escape(openDoc().id)}"]`),
-        done: () => ui.tab === 'doc',
-      },
-      {
+        // מסמך פתוח מתיק המשטרה, וסימון ראשון ללוח (חינם)
         title: '📌 מסמנים ללוח',
-        text: 'מה שמסמנים מופיע בטלוויזיה ובטלפון השני, ואפשר להטיח אותו בחשודים.',
+        text: 'זה מסמך מתיק המשטרה. מה שמסמנים מופיע בטלוויזיה ובטלפון השני, ואפשר להטיח אותו בחשודים.',
         prepare: () => {
           const d = view.file.documents.find((x) => x.id === ui.id);
           if (ui.tab !== 'doc' || !d || d.lock) openDoc() && go('doc', openDoc().id);
@@ -438,68 +460,44 @@ export function mount(root, ctx) {
       },
       {
         title: '🎙️ חקירות',
-        text: () => (ui.tab === 'suspects' ? 'השאלות מוגבלות, והמונה מראה כמה נשארו במערכה. בחרו חשוד.' : 'כאן חוקרים את החשודים. הקישו על ״חקירות״.'),
+        text: () => (ui.tab === 'suspects' ? 'כאן חוקרים את החשודים. בחרו חשוד.' : 'כאן חוקרים את החשודים. הקישו על ״חקירות״.'),
         skip: () => !view.file.suspects.length,
-        target: () => (ui.tab === 'suspects' ? [root.querySelector('.budget'), root.querySelector('.sus-row')] : root.querySelector('.tabs [data-tab=suspects]')),
+        target: () => (ui.tab === 'suspects' ? root.querySelector('.sus-row') : root.querySelector('.tabs [data-tab=suspects]')),
         done: () => ui.tab === 'suspect',
       },
       {
-        title: '❓ שואלים',
-        text: () => (room.sheet === 'ask' ? 'בחרו שאלה ולחצו ״לשאול״. כל שאלה יורדת מהמונה.' : 'הקישו על ״שאלות״, בחרו שאלה ושאלו. כל שאלה יורדת מהמונה.'),
+        // רק מראים: שאלה אמיתית עולה מהמונה, אז ההדרכה לא מבקשת לשאול
+        title: '❓ שאלות',
+        text: () => `כל שאלה עולה אחת מהמונה. במערכה הזו ${view.budgetLeft === 1 ? 'נשארה שאלה אחת' : `נשארו ${view.budgetLeft} שאלות`}, אז לא שואלים עכשיו. שואלים כשיש סיבה.`,
         prepare: toRoom,
-        skip: () => {
-          const it = curSuspect();
-          return !it || cooling(it) || !it.questions.length || view.budgetLeft <= 0;
-        },
-        target: () => (room.sheet === 'ask' ? root.querySelector('.sheet') : root.querySelector('[data-act=ask-open]')),
-        start: (v) => countLines(v, 'q'),
-        done: (v, n) => countLines(v, 'q') > n,
-        after: 2600,
-        leave: () => room.sheet === 'ask' && (closeSheet(), render()),
+        skip: () => !curSuspect(),
+        target: () => root.querySelector('[data-act=ask-open]') || root.querySelector('.dock'),
+        leave: () => room.sheet && (closeSheet(), render()),
       },
       {
+        // רק מראים. בלוח ריק אין מה להטיח, אז מדלגים
         title: '💥 מטיחים ראיה',
-        text: () =>
-          room.sheet === 'confront' ? 'הטחה נכונה שוברת את הגרסה ולא עולה שאלה. הטחה שגויה עולה שאלה אחת.' : 'הקישו על משפט מהגרסה הנוכחית, ובחרו ראיה מהלוח שסותרת אותו.',
+        text: 'מקישים על משפט מהגרסה, ובוחרים ראיה מהלוח שסותרת אותו. הטחה נכונה שוברת את הגרסה ולא עולה כלום. שגויה עולה שאלה.',
         prepare: toRoom,
-        skip: () => {
-          const it = curSuspect();
-          return !it || cooling(it) || !it.claims.length;
-        },
-        target: () => (room.sheet === 'confront' ? root.querySelector('.sheet') : root.querySelector('.line.ver.cur')),
-        start: (v) => countLines(v, 'c'),
-        done: (v, n) => countLines(v, 'c') > n,
-        after: 3200,
+        skip: () => !view.pinned.length || !curSuspect()?.claims.length,
+        target: () => root.querySelector('.line.ver.cur'),
         prefer: 'above',
-        leave: () => room.sheet === 'confront' && (closeSheet(), render()),
+        leave: () => room.sheet && (closeSheet(), render()),
       },
       {
         title: '🕵️ המטה',
-        text: 'מרכז החקירה, משותף לשני הטלפונים. פתחו אותו.',
+        text: 'מרכז החקירה, משותף לשני הטלפונים: הלוח, רמזים כשנתקעים, והמעבר למערכה הבאה. פתחו אותו.',
         target: () => root.querySelector('.tabs [data-tab=panel]'),
         done: () => ui.tab === 'panel',
       },
-      {
-        title: '🕵️ מטה החקירה',
-        text: 'הלוח, רמזים כשנתקעים, והמעבר למערכה הבאה. במערכה האחרונה מגישים כאן את ההאשמה.',
-        prepare: () => ui.tab !== 'panel' && openPanel(),
-        target: () => root.querySelector('.panel .seg'),
-      },
-      {
-        title: '🗣️ מדברים ביניכם',
-        text: 'אף טלפון לא רואה הכול. הקוד של נעילה כאן מסתתר תמיד בטלפון השני.',
-      },
-      {
-        title: '📺 זהו, מתחילים',
-        text: 'הטלוויזיה מציגה כל מה שמסמנים. עוברים למערכה הבאה כששני הטלפונים מאשרים במטה.',
-      },
+      TALK_STEP,
     ],
   });
 
   const tick = () => tickTimers(root, clock.now(), render);
   setInterval(tick, 500);
 
-  const env = { ctx, ui: ui.panel, rerender: render, view: () => view, notifier, openPanel };
+  const env = { ctx, ui: ui.panel, rerender: render, view: () => view, notifier, openPanel, openTarget, onIntroClosed: checkSince };
   bindHold(root, (name) => panelAction(name, {}, env));
   bindHoldMirror(root, ctx);
   // לחיצה ארוכה על משפט או תשובה: דרך נוספת לסמן ללוח
@@ -650,6 +648,13 @@ export function mount(root, ctx) {
       }
       // תשובה חדשה בתמליל (גם אחרי undo): נגללים אליה
       if (prev && ui.tab === 'suspect' && logLen(v) > logLen(prev)) t.toBottom = true;
+      // הטחה שגויה: המחיר מוצג גם כהודעה בולטת, לא רק בתמליל
+      if (prev && v.phase === 'play')
+        for (const it of v.file.suspects) {
+          const before = prev.file?.suspects.find((x) => x.id === it.id)?.transcript.length ?? it.transcript.length;
+          const s = v.suspects.find((x) => x.id === it.id);
+          for (const l of it.transcript.slice(before)) if (l.k === 'c' && l.r === 'miss' && s) toast(`✗ ${missCost(l, s)}`, 'err');
+        }
       render();
       // נעילה: קוד שגוי מנער את השדה, קוד נכון חושף את המסמך
       if (prev && lockFx(root, locksOf(prev), locksOf(v)).includes(ui.id) && ui.tab === 'doc') {
@@ -660,6 +665,7 @@ export function mount(root, ctx) {
       }
       notifier.update(v);
       feedWatch.update(v);
+      checkSince();
       render(); // תגי ההתראות מתעדכנים אחרי notifier (בלי שינוי: לא נוגעים ב-DOM)
     },
   };

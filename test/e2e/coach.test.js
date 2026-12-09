@@ -76,7 +76,8 @@ test('ההדרכה עולה רק אחרי כרטיס הפתיחה של המער�
 });
 
 test('הטלפון של הקורבן: כל הצעדים, בעשייה', async () => {
-  assert.equal(await vic.locator('.cm-bubble .cm-dots i').count(), 7);
+  assert.equal(await vic.locator('.cm-bubble .cm-dots i').count(), 5);
+  assert.equal(await vic.locator('.cm [data-cm=next]').textContent(), 'הבא');
   await next(vic); // הטלפון של הקורבן
   await atStep(vic, 1);
   await tap(vic, '.dock [data-screen=chats]');
@@ -87,44 +88,60 @@ test('הטלפון של הקורבן: כל הצעדים, בעשייה', async ()
   await atStep(vic, 3);
   await tap(vic, '.kit [data-screen=panel]');
   await atStep(vic, 4);
-  await vic.waitForSelector('.panel .seg');
-  await next(vic);
-  await atStep(vic, 5);
-  await next(vic);
-  await atStep(vic, 6);
   assert.equal(await vic.locator('.cm [data-cm=skip]').isVisible(), false, 'בכרטיס האחרון אין דילוג');
+  assert.equal(await vic.locator('.cm [data-cm=next]').textContent(), 'סיום');
+  assert.match(await vic.locator('.cm-title').textContent(), /מדברים ביניכם/);
   await next(vic);
   await vic.waitForSelector('.cm', { state: 'detached' });
 });
 
-test('תיק המשטרה: כל הצעדים, בעשייה', async () => {
-  assert.equal(await pol.locator('.cm-bubble .cm-dots i').count(), 9);
-  await tap(pol, '.doc-row');
+test('תיק המשטרה: כל הצעדים. שאלה והטחה רק מוצגות, בלי לבזבז שאלות', async () => {
+  assert.equal(await pol.locator('.cm-bubble .cm-dots i').count(), 6);
+  await tap(pol, '.pin'); // המסמך נפתח לבד, מסמנים ממנו
   await atStep(pol, 1);
-  await tap(pol, '.pin');
-  await atStep(pol, 2);
   await tap(pol, '.tabs [data-tab=suspects]');
   await tap(pol, '.sus-row');
-  await atStep(pol, 3);
-  const left = Number(await pol.locator('[data-act=ask-open] small').textContent().then((t) => t.match(/\d+/)[0]));
-  await tap(pol, '[data-act=ask-open]');
-  await tap(pol, '[data-act=ask-pick]');
-  await tap(pol, '[data-act=ask]');
-  await pol.waitForSelector('.line.ans');
+  await atStep(pol, 2);
+  const left = () => pol.locator('[data-act=ask-open] small').textContent().then((t) => Number(t.match(/\d+/)[0]));
+  const before = await left();
+  assert.match(await pol.locator('.cm-text').textContent(), /לא שואלים עכשיו/);
+  await next(pol); // שאלות: רק הסבר
+  await atStep(pol, 3); // הטחה: הלוח לא ריק (הטלפון של הקורבן סימן), אז הצעד מוצג
+  assert.equal(await pol.locator('.line.res').count(), 0);
+  await next(pol);
   await atStep(pol, 4);
-  assert.match(await pol.locator('[data-act=ask-open] small').textContent(), new RegExp(String(left - 1)), 'השאלה ירדה מהמונה');
-  await tap(pol, '[data-act=claim]');
-  await tap(pol, '[data-act=confront-pick]');
-  await tap(pol, '[data-act=confront]');
-  await pol.waitForSelector('[data-result]');
-  await atStep(pol, 5);
+  assert.equal(await pol.locator('.line.ans, .line.res').count(), 0, 'שום שאלה או הטחה לא נשלחו');
   await tap(pol, '.tabs [data-tab=panel]');
-  await atStep(pol, 6);
+  await atStep(pol, 5);
+  assert.equal(await pol.locator('.cm [data-cm=next]').textContent(), 'סיום');
+  assert.match(await pol.locator('.cm-title').textContent(), /מדברים ביניכם/);
   await next(pol);
-  await atStep(pol, 7);
+  await pol.waitForSelector('.cm', { state: 'detached' });
+  await pol.click('.tabs [data-tab=suspects]'); // הלשונית חוזרת לחשוד שהיה פתוח
+  await pol.waitForSelector('[data-act=ask-open]');
+  assert.equal(await left(), before, 'המונה לא ירד בזמן ההדרכה');
+});
+
+test('צעד ההטחה מדלג כשהלוח ריק', async () => {
+  // מסירים את כל מה שעל הלוח, ומפעילים שוב את ההדרכה בתיק המשטרה
+  await pol.click('.tabs [data-tab=panel]');
+  await pol.click('[data-act=ptab][data-tab=board]');
+  while (await pol.locator('.ev-card').count()) {
+    await pol.locator('.ev-card .ev-head').first().click();
+    await pol.click('.ev-card.open [data-act=unpin]');
+    const sure = pol.locator('[data-unpin-ask] [data-act=unpin]');
+    if (await sure.count()) await sure.click();
+    await pol.waitForTimeout(300);
+  }
+  await pol.click('[data-act=coach-replay]');
+  await atStep(pol, 0);
+  await next(pol); // בלי לסמן
+  await atStep(pol, 1);
+  await tap(pol, '.tabs [data-tab=suspects]'); // חוזרת ישר לחשוד שהיה פתוח
+  await atStep(pol, 2);
   await next(pol);
-  await atStep(pol, 8);
-  await next(pol);
+  await atStep(pol, 4); // 3 (הטחה) דולג
+  await pol.click('.cm [data-cm=skip]');
   await pol.waitForSelector('.cm', { state: 'detached' });
 });
 

@@ -12,10 +12,16 @@ const GAP = 12; // מרווח בין החלון לבועה
  *   text / title: מחרוזת או פונקציה (כשהטקסט תלוי במסך הנוכחי).
  *   prepare(): מביא את המסך הנכון לפני הצעד. skip(): מדלגים על הצעד אם אין בו טעם.
  *   start(view) → מצב בסיס; done(view, base) → true כשהשחקנים עשו את הפעולה.
- *   leave(): ניקוי ביציאה מהצעד (למשל סגירת מגירה). ok: תווית הכפתור.
+ *   leave(): ניקוי ביציאה מהצעד (למשל סגירת מגירה). ok: תווית הכפתור (ברירת מחדל: ״הבא״, ובאחרון ״סיום״).
  *   after: כמה זמן (ms) להשאיר את המסך נקי אחרי הפעולה, כדי לקרוא את התוצאה לפני הצעד הבא.
  *   prefer: 'above' כשהבועה צריכה לשבת מעל הרכיב (מתחתיו מופיעה התוצאה).
  */
+/** הכרטיס האחרון, זהה בשני הטלפונים: כך שניהם מסיימים באותה נקודה ומתחילים לדבר */
+export const TALK_STEP = {
+  title: '🗣️ מדברים ביניכם',
+  text: 'אף טלפון לא רואה הכול. קוד של נעילה מסתתר תמיד בטלפון השני, אז מספרים זה לזה מה מצאתם. מה שמסמנים מופיע בטלוויזיה.',
+};
+
 export function makeCoach({ role, root, steps }) {
   let view = null;
   let active = false;
@@ -117,7 +123,8 @@ export function makeCoach({ role, root, steps }) {
     layer.querySelector('.cm-dots').innerHTML = steps.map((_, j) => `<i class="${j === i ? 'on' : j < i ? 'past' : ''}"></i>`).join('');
     layer.querySelector('.cm-count').textContent = `${i + 1}/${steps.length}`;
     const next = layer.querySelector('.cm-next');
-    next.textContent = s.ok || (last ? 'יאללה' : s.done ? 'הבא' : 'הבנתי');
+    // אותן תוויות בשני הטלפונים: ״הבא״ בכל צעד, ״סיום״ באחרון
+    next.textContent = s.ok || (last ? 'סיום' : 'הבא');
     next.classList.toggle('ghost', !!s.done);
     next.classList.toggle('primary', !s.done);
     layer.querySelector('.cm-skip').hidden = last;

@@ -18,7 +18,7 @@ export const hintPhone = (h, level) => {
   const p = (l && typeof l === 'object' && l.phone) || h?.phone;
   return PHONES.includes(p) ? p : null;
 };
-const LOCK_TRIES = 3;
+export const LOCK_TRIES = 3;
 const LOCK_WAIT_MS = 60000;
 
 /** רמת רמז: מחרוזת, או { text, requires?, refs? } (refs = מזהי פריטים או ראיות שהרמז מזכיר) */
@@ -482,7 +482,8 @@ function doAction(c, idx, state, role, a) {
       if (!codes.includes(normCode(a.code))) {
         state.lockTries[a.id] = (state.lockTries[a.id] || 0) + 1;
         if (state.lockTries[a.id] % LOCK_TRIES === 0) state.lockUntil[a.id] = state.clock + LOCK_WAIT_MS;
-        return { ok: true, toast: 'זה לא הקוד. נסו שוב' };
+        // בלי טוסט: הטלפון מציג את השגיאה בתוך מסך הנעילה (lock.tries / lock.left)
+        return { ok: true };
       }
       setFlag(state, `unlock:${a.id}`);
       state.stats[role].unlocks += 1;
@@ -557,9 +558,11 @@ function doAction(c, idx, state, role, a) {
       }
       // הטחה שגויה עולה שאלה מהתקציב. כשהתקציב ריק, החשוד משתתק לזמן מה (כך אין מבוי סתום).
       const misses = state.log[sid].filter((l) => l.k === 'c' && l.r === 'miss').length;
-      state.log[sid].push({ k: 'c', ev: a.ev, cl: claim.id, r: 'miss', i: misses % Math.max(1, (sus.deflect || []).length) });
-      if (state.budgetLeft > 0) state.budgetLeft -= 1;
-      else state.cooldown[sid] = state.clock + (c.interrogations.cooldownSec ?? 120) * 1000;
+      const entry = { k: 'c', ev: a.ev, cl: claim.id, r: 'miss', i: misses % Math.max(1, (sus.deflect || []).length) };
+      // המחיר נרשם ברשומה, כדי שהתמליל יגיד במפורש מה ירד: שאלה (left = כמה נשארו אחריה) או שתיקה (mute)
+      if (state.budgetLeft > 0) (state.budgetLeft -= 1), (entry.left = state.budgetLeft);
+      else (state.cooldown[sid] = state.clock + (c.interrogations.cooldownSec ?? 120) * 1000), (entry.mute = true);
+      state.log[sid].push(entry);
       return { ok: true, undoable: true };
     }
     case 'hint': {

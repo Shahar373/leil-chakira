@@ -59,7 +59,12 @@ after(async () => {
 });
 
 const introOk = async () => {
-  for (const p of [vic, pol]) await p.click('[data-act=intro-ok]');
+  for (const p of [vic, pol]) {
+    await p.click('[data-act=intro-ok]');
+    // ממערכה 2: רשימת ״חדש מאז שהחזקתם את הטלפון הזה״ (כשנוסף משהו)
+    const since = p.locator('[data-overlay=since] [data-act=since-close]');
+    if (await since.count()) await since.click();
+  }
 };
 const closeBanners = async (p) => {
   for (const b of await p.locator('[data-banner=close]').all()) await b.click().catch(() => {});
@@ -158,12 +163,42 @@ test('נעילה בטלפון הקורבן נפתחת בקוד שנמצא בתי
   await seeText(pol, '1987');
   await victimApp('notes');
   await vic.click('[data-id=n_secret]');
+  // מסך הנעילה אומר איפה הקוד, והשגיאה מופיעה בתוכו (לא כטוסט), עם הניסיונות שנשארו
+  await see(vic, '[data-lock] [data-talk]');
+  assert.match(await vic.locator('[data-lock] [data-talk]').textContent(), /בטלפון השני/);
   await vic.fill('[data-lock-input]', '0000');
   await vic.click('[data-act=unlock]');
-  await seeText(vic, 'זה לא הקוד');
+  await see(vic, '[data-lock] [data-lock-err]');
+  assert.match(await vic.locator('[data-lock-err]').textContent(), /זה לא הקוד · נשארו 2 ניסיונות/);
+  assert.equal(await vic.locator('.toast').filter({ hasText: 'זה לא הקוד' }).count(), 0, 'בלי טוסט מעל השדה');
   await vic.fill('[data-lock-input]', '1987');
   await vic.click('[data-act=unlock]');
   await seeText(vic, 'מחברת המתכונים');
+});
+
+test('הסרה מהלוח בהקשה אחת אפשר לבטל מהטוסט, והקישור לחשוד חוזר', async () => {
+  await policeTab('panel');
+  await pol.click('[data-act=ptab][data-tab=board]');
+  const openCard = async (p) => {
+    const head = p.locator(`[data-act=ev-toggle][data-id=${P.car}]`);
+    if ((await head.getAttribute('aria-expanded')) !== 'true') await head.click();
+  };
+  await openCard(pol);
+  // ראיה של הטלפון השני: קודם אישור
+  await pol.click(`.ev-card.open [data-act=unpin][data-ev=${P.car}]`);
+  await see(pol, '[data-unpin-ask]');
+  await pol.click('[data-act=unpin-cancel]');
+  await see(pol, '[data-unpin-ask]', { state: 'detached' });
+  // הטלפון שסימן: הסרה מיידית, וטוסט ״הוסר מהלוח · לבטל״
+  await vic.click('.sysbar [data-act=home]');
+  await vic.click('[data-act=go][data-screen=panel]');
+  await vic.click('[data-act=ptab][data-tab=board]');
+  await openCard(vic);
+  await vic.click(`.ev-card.open [data-act=unpin][data-ev=${P.car}]`);
+  await see(tv, `.tv-card[data-ev=${P.car}]`, { state: 'detached' });
+  await vic.locator('.toast', { hasText: 'הוסר מהלוח' }).locator('.toast-act').click();
+  await see(tv, `.tv-card[data-ev=${P.car}]`);
+  await see(tv, '.tv-sus[data-suspect=s1] .tv-pins[data-n="1"]');
 });
 
 test('השהיה משותפת: נראית בכל המסכים ועוצרת את השעון', async () => {

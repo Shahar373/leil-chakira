@@ -1,6 +1,6 @@
 // סינון המצב לפי תפקיד. תוכן נעול, תוכן של הטלפון השני והפתרון לא עוזבים את השרת.
 import { met, contentVisible, unlocked } from './caseLoader.js';
-import { askable, boardSlots, levelText, hintPhone, UNDO_LABEL } from './engine.js';
+import { askable, boardSlots, levelText, hintPhone, UNDO_LABEL, LOCK_TRIES } from './engine.js';
 
 /** מזהה ציבורי של ראיה (או null) */
 const pubOf = (idx, ev) => (ev && idx.ev[ev]?.pub) || null;
@@ -184,6 +184,8 @@ const lockInfo = (x, s) => ({
   prompt: x.lock.prompt || 'הקלידו את הקוד',
   until: s.lockUntil[x.id] || 0,
   tries: s.lockTries?.[x.id] || 0,
+  // ניסיונות שנשארו לפני החסימה הבאה
+  left: LOCK_TRIES - ((s.lockTries?.[x.id] || 0) % LOCK_TRIES),
   numeric: [x.lock.code, ...(x.lock.alt || [])].every((c) => /^\d+$/.test(String(c ?? '').trim())) || undefined,
 });
 /** פריט שלא היה זמין בפתיחת המשחק (הגיע במערכה מאוחרת, באירוע או בשחזור): רק כאלה נספרים בתגי "חדש" */
@@ -277,7 +279,7 @@ function policeView(c, idx, s) {
         const q = allQ.find((q) => q.id === l.q);
         return { k: 'q', text: q.text, answer: q.answer, pin: pinInfo(idx, s, q.id) };
       }
-      return { k: 'c', ev: idx.ev[l.ev]?.title || '', claim: claimText(l.cl), cl: l.cl, r: l.r, text: confrontText(idx, sus, l) };
+      return { k: 'c', ev: idx.ev[l.ev]?.title || '', claim: claimText(l.cl), cl: l.cl, r: l.r, text: confrontText(idx, sus, l), left: l.left, mute: l.mute || undefined };
     });
     return {
       id: sid,

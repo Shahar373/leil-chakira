@@ -514,7 +514,8 @@ export function moment({ icon = '', title, body = '', cls = '', ms = 4500 }) {
 }
 /**
  * opts.intercept(n): מחזיר true אם ההתראה טופלה במקום (למשל המטה כבר פתוח והלשונית הוחלפה),
- * ואז היא לא מוצגת כבאנר.
+ * ואז היא לא מוצגת כבאנר. opts.hold(): מחזיר true כשאסור להציג באנרים עכשיו (כרטיס פתיחת מערכה),
+ * וההתראות מחכות לקריאה הבאה ל-update.
  */
 export function makeNotifier(role, onOpen, opts = {}) {
   let gameId = null;
@@ -553,6 +554,8 @@ export function makeNotifier(role, onOpen, opts = {}) {
         reload = true;
       }
       notifs = view.notifs || [];
+      // כרטיס פתיחת מערכה על המסך: הבאנרים מחכים עד שסוגרים אותו (ואז update נקרא שוב)
+      if (view.phase !== 'ended' && opts.hold?.()) return syncBell(), false;
       // המשחק נגמר: מסך הסיום נקי מבאנרים ומהפעמון
       if (view.phase === 'ended') {
         last = notifs.reduce((m, n) => Math.max(m, n.id), last);
@@ -612,6 +615,50 @@ export function makeNotifier(role, onOpen, opts = {}) {
     unacked: () => notifs.filter((n) => !acked.has(n.id)).length,
   };
   return api;
+}
+
+/**
+ * "חדש מאז שהחזקתם את הטלפון הזה": המכשיר זוכר (ב-localStorage, לפי gameId) אילו פריטים כבר היו גלויים בו.
+ * כשנכנסים למערכה חדשה, update מחזיר את מה שנוסף מאז, מקובץ לשורות, פעם אחת. list(view) מחזיר
+ * [{ key, group, icon, label, open }] של כל מה שגלוי עכשיו (key ייחודי לפריט, group = שורה אחת ברשימה).
+ */
+export function makeSinceTracker(role, list) {
+  let gameId = null;
+  let known = null; // { act, keys: Set }
+  const k = () => `lc:known:${role}:${gameId}`;
+  const save = () => store.set('localStorage', k(), { act: known.act, keys: [...known.keys] });
+  return {
+    /** ready: המסך באמת מוצג (כרטיס הפתיחה נסגר, הדף לא ברקע). מחזיר שורות להצגה או null */
+    update(view, ready) {
+      if (view.gameId !== gameId) {
+        gameId = view.gameId;
+        const saved = store.get('localStorage', k(), null);
+        known = saved && Array.isArray(saved.keys) ? { act: Number(saved.act) || 0, keys: new Set(saved.keys) } : null;
+      }
+      if (view.phase !== 'play' || !ready) return null;
+      const items = list(view);
+      if (!known) {
+        known = { act: view.act, keys: new Set(items.map((x) => x.key)) };
+        save();
+        return null;
+      }
+      const fresh = view.act > known.act ? items.filter((x) => !known.keys.has(x.key)) : [];
+      const size = known.keys.size;
+      for (const x of items) known.keys.add(x.key);
+      if (view.act !== known.act || known.keys.size !== size) {
+        known.act = view.act;
+        save();
+      }
+      if (!fresh.length) return null;
+      const rows = new Map();
+      for (const x of fresh) {
+        const r = rows.get(x.group) || { icon: x.icon, label: x.label, open: x.open, n: 0, unit: x.unit };
+        r.n += 1;
+        rows.set(x.group, r);
+      }
+      return [...rows.values()];
+    },
+  };
 }
 
 /** טוסט כשהטלפון השני עשה משהו (סימון ללוח, שבירת גרסה, פתיחת נעילה) */

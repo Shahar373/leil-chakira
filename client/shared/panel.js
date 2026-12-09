@@ -34,7 +34,7 @@ const GRIP = '<i class="sheet-grip" aria-hidden="true"></i>';
 const emptyAcc = () => ({ culprit: '', motive: '', method: '', proof: { culprit: [], motive: [], method: [] } });
 
 export function newPanelState() {
-  return { tab: 'board', openEv: null, filter: '', acc: emptyAcc(), accStep: 0, proofSheet: null, endStep: 0, hintConfirm: false, hintSus: '', pauseAsk: false, propMin: null, voteAsk: false };
+  return { tab: 'board', unpinAsk: null, openEv: null, filter: '', acc: emptyAcc(), accStep: 0, proofSheet: null, endStep: 0, hintConfirm: false, hintSus: '', pauseAsk: false, propMin: null, voteAsk: false };
 }
 
 /** מצב שנשמר ב-sessionStorage יכול להיות חלקי או ישן */
@@ -50,6 +50,8 @@ export function fixPanelState(p) {
   out.pauseAsk = false;
   out.hintConfirm = false;
   out.voteAsk = false;
+  out.unpinAsk = null;
+  out.since = null;
   return out;
 }
 
@@ -58,6 +60,8 @@ const stars = (r) => (Number.isInteger(r.stars) ? r.stars : !r.correct.culprit ?
 const propSig = (p) => (p ? JSON.stringify(p) : null);
 const actKey = (view) => `lc:act:${view.role}:${view.gameId}`;
 const ackedAct = (view) => Number(store.get('localStorage', actKey(view), 0)) || 0;
+/** כרטיס הפתיחה של המערכה הנוכחית עוד לא נסגר בטלפון הזה */
+export const introPending = (view) => !!view && view.phase === 'play' && view.act > ackedAct(view);
 
 /** כפתור ההשהיה שבכותרת של שני הטלפונים */
 export const pauseButton = () => `<button class="hdr-btn" data-act="pause-ask" aria-label="השהיית המשחק">${IC.pause}</button>`;
@@ -124,7 +128,7 @@ function accusationRows(view, p) {
 function draftNote(view) {
   const d = view.drafting;
   if (!d || d === view.role || view.proposal || view.phase !== 'play' || view.paused) return '';
-  return `<div class="draft-note" role="status" data-draft="${esc(d)}">⚖️ ${esc(ROLE_NAME[d])} מנסח האשמה… שבו יחד</div>`;
+  return `<div class="draft-note" role="status" data-draft="${esc(d)}">⚖️ ${esc(ROLE_NAME[d])} מנסח האשמה · 🗣️ שבו יחד</div>`;
 }
 
 /** שכבות-על: השהיה, הפסקה בין מערכות, אישור השהיה, האשמה נכנסת, פתיחת מערכה */
@@ -139,10 +143,13 @@ function overlayMain(view, ui) {
     return `<div class="overlay" data-overlay="interlude"><div class="overlay-card wide">
       <div class="act-card"><span class="overlay-icon">🍽️</span><h2 dir="auto">סוף ${esc(cur.title)}</h2><b dir="auto">מגישים את המנה הבאה${next?.subtitle ? `: ${esc(next.subtitle)}` : ''}</b></div>
       <p>השעון והאירועים עצורים. בטלוויזיה מוצג סיכום של מה שגיליתם עד עכשיו. כשכולם יושבים עם הצלחות, ממשיכים מאחד הטלפונים.</p>
-      <p class="swap">🔄 רוצים להתחלף? זה הזמן להחליף טלפונים ביניכם. הכול נשאר במקומו.</p>
+      ${talkCue('ספרו זה לזה מה מצאתם עד עכשיו. כל טלפון ראה דברים אחרים.')}
+      <p class="swap">🔄 רוצים להתחלף? זה הזמן להחליף טלפונים ביניכם. הכול נשאר במקומו, ובמערכה הבאה כל טלפון יראה מה חדש בו.</p>
       ${tvWarn(view)}
-      <button class="btn primary big" data-act="resume">התיישבנו, ממשיכים</button>
-      <button class="btn ghost" data-act="vote" data-on="0">לחזור למערכה</button>
+      <div class="overlay-actions">
+        <button class="btn primary big" data-act="resume">התיישבנו, ממשיכים</button>
+        <button class="btn ghost" data-act="vote" data-on="0">רגע, חוזרים ל${esc(cur.title)}</button>
+      </div>
     </div></div>`;
   }
   if (view.paused)
@@ -158,19 +165,38 @@ function overlayMain(view, ui) {
       <button class="btn" data-act="reject">עוד לא, חוזרים לחקור</button>
       <button class="linkbtn on-light" data-act="prop-min">רגע, בודקים משהו קודם</button>
     </div></div>`;
-  if (view.phase === 'play' && view.act > ackedAct(view)) {
+  if (introPending(view)) {
     const a = view.acts[view.act - 1];
     return `<div class="overlay" data-overlay="intro"><div class="overlay-card wide">
       <div class="act-card"><span class="overlay-icon">🍽️</span><h2 dir="auto">${esc(a.title)}</h2><b dir="auto">${esc(a.subtitle)}</b></div>
       <p dir="auto">${para(view.actIntro)}</p>
+      ${view.act > 1 ? talkCue('לפני שמתפצלים: מה כל אחד מתכוון לבדוק עכשיו?') : ''}
       <button class="btn primary big" data-act="intro-ok">יאללה</button>
     </div></div>`;
   }
+  if (ui.since?.length && view.phase === 'play') return sinceCard(ui.since);
   if (ui.pauseAsk)
     return `<div class="overlay" data-overlay="pause-ask"><div class="overlay-card"><div class="overlay-icon">${PAUSE_ICON}</div><h2>להשהות את המשחק?</h2><p>השעון והאירועים ייעצרו בשני הטלפונים ובטלוויזיה.</p>
       <div class="row"><button class="btn primary" data-act="pause" data-on="1">להשהות</button><button class="btn" data-act="pause-cancel">ביטול</button></div></div></div>`;
   if (ui.proofSheet && view.phase === 'play' && view.accusation && !p) return proofSheet(view, ui);
   return '';
+}
+
+/** "חדש מאז שהחזקתם את הטלפון הזה": אחרי מעבר מערכה (ואולי החלפת טלפונים), מה נוסף מאז שהמכשיר הזה ראה את התיק */
+function sinceCard(rows) {
+  const MAX = 7;
+  const shown = rows.slice(0, MAX);
+  const more = rows.length - shown.length;
+  return `<div class="overlay" data-overlay="since"><div class="overlay-card wide since-card">
+    <h2>🆕 חדש מאז שהחזקתם את הטלפון הזה</h2>
+    <div class="since-list">${shown
+      .map(
+        (r, i) =>
+          `<button class="since-row" data-act="since-open" data-i="${i}"><span class="since-icon" aria-hidden="true">${esc(r.icon)}</span><span class="since-main"><b dir="auto">${esc(r.label)}</b>${r.n > 1 && r.unit ? `<small>${esc(plural(r.n, r.unit[0], r.unit[1]))}</small>` : ''}</span><i class="go" aria-hidden="true">${IC.chevron}</i></button>`,
+      )
+      .join('')}${more > 0 ? `<p class="hint-text">ועוד ${more}</p>` : ''}</div>
+    <div class="overlay-actions"><button class="btn primary big" data-act="since-close">הבנתי, ממשיכים</button></div>
+  </div></div>`;
 }
 
 /** מגירת ההוכחות של סעיף בהאשמה: כל הלוח, ראיות שקושרו לחשוד שנבחר קודם */
@@ -268,7 +294,8 @@ export function endingHTML(view, ui = {}) {
     step < END_STEPS - 1
       ? `<div class="end-next"><button class="btn primary big" data-act="end-next">לחשוף: ${END_NEXT[step + 1]}</button><button class="linkbtn on-dark" data-act="end-all">לחשוף הכול בבת אחת</button></div>`
       : '';
-  return `<div class="ending" data-scroll data-end-step="${step}"><div class="end-kicker">התיק נסגר</div>${tvRemote(view, false)}${cards.join('')}${next}</div>`;
+  // השלט יושב בתחתית המסך (דביק), בהישג האגודל, גם כשגוללים בין הכרטיסים
+  return `<div class="ending" data-scroll data-end-step="${step}"><div class="end-kicker">התיק נסגר</div>${cards.join('')}${next}${tvRemote(view, false)}</div>`;
 }
 
 function boardTab(view, ui) {
@@ -311,7 +338,11 @@ function boardTab(view, ui) {
             )
             .join('')}</div>
           <div class="row"><button class="btn" data-act="focus" data-ev="${esc(p.id)}">📺 להציג בטלוויזיה</button>${p.owner === me ? `<button class="btn" data-act="src" data-ev="${esc(p.id)}">↩ למקור</button>` : ''}</div>
-          <button class="btn ghost" data-act="unpin" data-ev="${esc(p.id)}">להסיר מהלוח${p.owner === me ? '' : ' (של הטלפון השני)'}</button></div>`
+          ${
+            ui.unpinAsk === p.id
+              ? `<div class="unpin-ask" data-unpin-ask><p class="caution">הראיה הזו סומנה בטלפון השני, ורק שם אפשר לסמן אותה שוב.</p><div class="row"><button class="btn danger" data-act="unpin" data-ev="${esc(p.id)}">להסיר בכל זאת</button><button class="btn ghost" data-act="unpin-cancel">ביטול</button></div></div>`
+              : `<button class="btn ghost" data-act="unpin" data-ev="${esc(p.id)}">להסיר מהלוח${p.owner === me ? '' : ' (של הטלפון השני)'}</button>`
+          }</div>`
             : ''
         }
       </div>`;
@@ -370,7 +401,7 @@ function actTab(view, ui) {
       const a = ui.acc;
       pruneAcc(view, a);
       if (view.rejected && view.rejected.by !== me)
-        body += `<div class="card rejected" data-rejected><h3>⚖️ השותף רוצה לחקור עוד. דברו</h3><p class="hint-text">ההאשמה שלכם נשמרה כאן. אפשר לבדוק עוד, לתקן ולהגיש שוב.</p><button class="btn" data-act="acc-step" data-step="${ACC_STEPS - 1}">לחזור להאשמה</button></div>`;
+        body += `<div class="card rejected" data-rejected><h3>⚖️ הטלפון השני רוצה לחקור עוד. דברו</h3><p class="hint-text">ההאשמה שלכם נשמרה כאן. אפשר לבדוק עוד, לתקן ולהגיש שוב.</p><button class="btn" data-act="acc-step" data-step="${ACC_STEPS - 1}">לחזור להאשמה</button></div>`;
       const lists = {
         culprit: view.suspects.map((s) => ({ id: s.id, text: `${s.emoji} ${s.name}` })),
         motive: view.accusation.motives,
@@ -412,6 +443,7 @@ function actTab(view, ui) {
       body += `<div class="card accuse" data-acc-step="${step}">
         <h3>⚖️ האשמה סופית</h3>
         <p class="hint-text">בכל סעיף בוחרים תשובה ומצמידים לה הוכחה מהלוח. גם ההוכחות נבדקות.</p>
+        ${talkCue('מחליטים יחד. הטלפון השני רואה שאתם מנסחים, והוא זה שיאשר.', 'small')}
         ${stepper}${inner}
       </div>`;
     }
@@ -426,7 +458,7 @@ function hintsTab(view, ui) {
       const s = h.suspect && susName(h.suspect);
       return `<div class="card hint ${h.done ? 'done' : ''}"><h3>רמז ${i + 1}${s ? ` · ${esc(s.emoji)} ${esc(s.short)}` : ''}${h.done ? ' · נפתר ✓' : ''}</h3>${h.phone ? `<small class="hint-phone" data-phone="${esc(h.phone)}">${SRC_ICON[h.phone]} נוגע ל${esc(ROLE_NAME[h.phone])}</small>` : ''}${h.levels
         .map((t, j) => `<p dir="auto"><span class="lvl">${j === 0 ? 'עדין' : j === 1 ? 'ברור' : 'מפורש'}</span> ${esc(t)}</p>`)
-        .join('')}</div>`;
+        .join('')}${h.phone && h.phone !== view.role && !h.done ? talkCue('זה בטלפון השני. הקריאו את הרמז למי שמחזיק אותו.', 'small') : ''}</div>`;
     })
     .join('');
   const chip = (id, label, c) =>
@@ -437,7 +469,7 @@ function hintsTab(view, ui) {
         <p class="hint-text">הרמז יופיע בשני הטלפונים, ומספר הרמזים נספר בסיכום. הרמז הראשון עדין. בקשה נוספת באותו נושא תיתן רמז ברור יותר.</p>
         <div class="row"><button class="btn primary" data-act="hint">כן, רמז</button><button class="btn ghost" data-act="hint-cancel">לא עכשיו</button></div></div>`
     : `<button class="btn primary big" data-act="hint-ask">💡 לבקש רמז</button>`;
-  return `${list || '<div class="empty"><span class="empty-icon">💡</span>עוד לא ביקשתם רמזים. כל הכבוד.<br>אפשר לבקש רמז כללי או רמז על חשוד מסוים.</div>'}${ask}`;
+  return `${list || '<div class="empty" data-hints-empty><span class="empty-icon">💡</span>תקועים? רמז הוא דחיפה קטנה בכיוון, בלי לגלות את התשובה.<br>אפשר לבקש רמז כללי או רמז על חשוד מסוים.</div>'}${ask}`;
 }
 
 function notifsTab(view, notifier) {
@@ -503,8 +535,27 @@ export function panelAction(act, d, env) {
     case 'focus':
       if (ctx.act({ a: 'focus', ev: d.ev })) toast('מוצג בטלוויזיה 📺');
       return true;
-    case 'unpin':
-      return ctx.act({ a: 'unpin', ev: d.ev }), true;
+    case 'unpin': {
+      const p = (view?.pinned || []).find((x) => x.id === d.ev);
+      // ראיה של הטלפון השני: רק הוא יכול לסמן אותה שוב, אז קודם מאשרים
+      if (p && p.owner !== ctx.role && ui.unpinAsk !== p.id) return (ui.unpinAsk = p.id), rerender(), true;
+      ui.unpinAsk = null;
+      if (!ctx.act({ a: 'unpin', ev: d.ev })) return true;
+      sfx.soft();
+      // הסרה בהקשה אחת: אפשר להחזיר מיד (כולל הקישור לחשוד), כל עוד הטוסט על המסך
+      if (p && p.owner === ctx.role)
+        toast('הוסר מהלוח', '', {
+          label: 'לבטל',
+          run: () => {
+            if (ctx.act({ a: 'pin', ev: p.id }) && p.link) ctx.act({ a: 'link', ev: p.id, suspect: p.link });
+          },
+        });
+      else if (!p) toast('הוסר מהלוח');
+      return rerender(), true;
+    }
+    case 'unpin-cancel':
+      ui.unpinAsk = null;
+      return rerender(), true;
     case 'pin': {
       // הלוח מלא בטלפון הזה: מציעים בלחיצה אחת להסיר את הראיה הוותיקה ביותר שלי ולסמן את החדשה
       const mine = (view?.pinned || []).filter((p) => p.owner === ctx.role);
@@ -553,7 +604,11 @@ export function panelAction(act, d, env) {
       return rerender(), true;
     case 'intro-ok':
       store.set('localStorage', actKey(view), view.act);
-      return rerender(), true;
+      rerender();
+      env.onIntroClosed?.();
+      // התראות שחיכו מאחורי כרטיס הפתיחה מוצגות עכשיו (או אחרי רשימת ״חדש מאז״, אם נפתחה)
+      notifier?.update(view);
+      return true;
     case 'fontsize':
       textSize.set(d.n);
       return rerender(), true;
@@ -626,6 +681,19 @@ export function panelAction(act, d, env) {
       return rerender(), true;
     case 'notif':
       return notifier?.open(d.id), true;
+    case 'since-open': {
+      const r = ui.since?.[Number(d.i)];
+      ui.since = null;
+      if (r?.open) env.openTarget?.(r.open);
+      rerender();
+      notifier?.update(view);
+      return true;
+    }
+    case 'since-close':
+      ui.since = null;
+      rerender();
+      notifier?.update(view);
+      return true;
   }
   return false;
 }
@@ -652,9 +720,12 @@ export function lockFx(root, prev, cur) {
       const input = root.querySelector(`[data-lock="${CSS.escape(id)}"] [data-lock-input]`);
       if (input) {
         if (now.numeric) input.value = ''; // כמו במסך נעילה אמיתי: קוד שגוי מתאפס
-        input.classList.remove('shake');
-        void input.offsetWidth;
-        input.classList.add('shake');
+        const box = input.closest('.lockbox');
+        for (const el of [input, box?.querySelector('[data-lock-err]')].filter(Boolean)) {
+          el.classList.remove('shake');
+          void el.offsetWidth;
+          el.classList.add('shake');
+        }
         sfx.buzz(160);
       }
     }
@@ -672,20 +743,27 @@ export function miniPin(pin) {
 }
 
 const KEYS_ROWS = ['1', '2', '3', '4', '5', '6', '7', '8', '9'];
-/** מסך נעילה לפריט שהגיע בלי התוכן שלו. lock = { prompt, until, numeric }. קוד של ספרות מקבל מקלדת ספרות גדולה */
+/** שורת "מדברים ביניכם": אותו סימן ואותו עיצוב בכל רגע שבו צריך את הטלפון השני */
+export const talkCue = (text, cls = '') => `<p class="talk ${cls}" data-talk dir="auto"><i aria-hidden="true">🗣️</i><span>${text}</span></p>`;
+const triesLeft = (n) => `נשארו ${n} ניסיונות`;
+/** מסך נעילה לפריט שהגיע בלי התוכן שלו. lock = { prompt, until, tries, left, numeric }. קוד של ספרות מקבל מקלדת ספרות גדולה */
 export function lockHTML(id, lock, now) {
   const wait = lock.until > now;
   const num = !!lock.numeric;
+  const left = Number.isInteger(lock.left) ? lock.left : 3;
+  // ניסיון שגוי אחרון (מאז החסימה האחרונה): השגיאה נשארת בתוך מסך הנעילה, לא כטוסט
+  const wrong = !wait && (lock.tries || 0) > 0 && left < 3;
   const key = (k, label = k, cls = '', aria = '') => `<button class="key ${cls}" data-act="key" data-k="${k}" data-id="${esc(id)}" ${aria ? `aria-label="${aria}"` : ''} ${wait ? 'disabled' : ''}>${label}</button>`;
-  return `<div class="lockbox ${num ? 'num' : ''}" data-lock="${esc(id)}">
+  let msg;
+  if (wait) msg = `<p class="caution" data-lock-wait>יותר מדי ניסיונות. אפשר לנסות שוב בעוד <b data-until="${lock.until}"></b></p>`;
+  else if (wrong) msg = `<p class="lock-err" data-lock-err role="alert">זה לא הקוד · ${left === 1 ? 'נשאר ניסיון אחד לפני חסימה של דקה' : triesLeft(left)}</p>`;
+  else msg = `<p class="hint-text" data-lock-rule>${num ? 'הקוד הוא מספר.' : 'הקוד יכול להיות מספר או מילה.'} שלושה ניסיונות שגויים חוסמים לדקה.</p>`;
+  return `<div class="lockbox ${num ? 'num' : ''} ${wrong ? 'wrong' : ''}" data-lock="${esc(id)}">
     <div class="lock-icon">${IC.lock}</div>
     <p class="lock-prompt" dir="auto">${para(lock.prompt)}</p>
+    ${talkCue('הקוד מסתתר בטלפון השני. שאלו מי שמחזיק אותו.', 'lock-talk')}
     <input class="lock-input" data-keep="lock:${esc(id)}" data-lock-input type="text" inputmode="${num ? 'none' : 'text'}" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="go" dir="${num ? 'ltr' : 'auto'}" maxlength="${num ? 12 : 40}" placeholder="${num ? '• • • •' : 'הקוד'}" aria-label="קוד פתיחה" ${wait ? 'disabled' : ''}>
-    <div data-dyn="lock">${
-      wait
-        ? `<p class="caution" data-lock-wait>יותר מדי ניסיונות. אפשר לנסות שוב בעוד <b data-until="${lock.until}"></b></p>`
-        : `<p class="hint-text">${num ? 'הקוד הוא מספר.' : 'הקוד יכול להיות מספר או מילה.'} שלושה ניסיונות שגויים חוסמים לדקה.</p>`
-    }</div>
+    <div class="lock-msg" data-dyn="lock">${msg}</div>
     ${num ? `<div class="keypad" dir="ltr">${KEYS_ROWS.map((k) => key(k)).join('')}${key('clear', 'ניקוי', 'fn')}${key('0')}${key('back', IC.bksp, 'fn', 'מחיקת ספרה')}</div>` : ''}
     <button class="btn primary big" data-act="unlock" data-id="${esc(id)}" ${wait ? 'disabled' : ''}>לפתוח</button>
   </div>`;
@@ -705,7 +783,12 @@ export function lockKey(root, d) {
 export function unlockAction(root, d, ctx) {
   const input = root.querySelector(`[data-lock="${CSS.escape(d.id)}"] [data-lock-input]`);
   const code = (input?.value || '').trim();
-  if (!code) return input?.focus(), toast('הקלידו קוד');
+  if (!code) {
+    // שדה ריק: הערה בתוך מסך הנעילה, לא טוסט מעל השדה
+    const box = root.querySelector(`[data-lock="${CSS.escape(d.id)}"] [data-dyn=lock]`);
+    if (box) box.innerHTML = '<p class="lock-err" data-lock-err role="alert">קודם מקלידים קוד.</p>';
+    return input?.focus();
+  }
   if (ctx.act({ a: 'unlock', id: d.id, code }) && input) input.select?.();
 }
 

@@ -141,7 +141,8 @@ body.role-victim { background: #000; }
 .msg.pinned .bubble { box-shadow: 0 1px .5px rgba(11,20,26,.13), 0 0 0 2.5px #ffd84a; }
 .msg[data-long] .bubble { -webkit-user-select: none; user-select: none; }
 .sender { font-size: .8125rem; font-weight: 700; margin-bottom: 1px; }
-.deleted { display: inline-flex; align-items: center; gap: 5px; font-style: italic; color: #8696a0; } .deleted svg { width: 16px; height: 16px; }
+.deleted { display: inline-flex; align-items: center; gap: 5px; font-style: italic; color: #8696a0; min-height: 32px; } .deleted svg { width: 16px; height: 16px; }
+.del-tip { display: block; margin: 6px 0 18px; padding: 7px 10px; border-radius: 10px; background: #23262d; color: #fff; font-size: .8125rem; font-style: normal; line-height: 1.4; max-width: 260px; animation: toast-in .2s var(--ease) both; }
 /* הודעה ששוחזרה: סימון של המעבדה, לא של האפליקציה */
 .bubble:has(> .recovered) { background: #fff8e6; outline: 1.5px dashed #d08700; outline-offset: -1.5px; }
 .recovered { font-size: .78rem; font-weight: 700; color: #a15c00; margin-bottom: 2px; }
@@ -229,3 +230,7 @@ body.role-victim { background: #000; }
 /* צ׳אט ארוך: הודעות מחוץ למסך לא נפרסות ולא מצוירות (חוסך עשרות ms ברינדור מחדש בטלפון חלש).
    overflow-clip-margin: ההכלה חותכת ציור מחוץ לקופסה, וכך הצל והזנב של הבועה נשארים */
 .chat .msg { content-visibility: auto; contain-intrinsic-size: auto 64px; overflow-clip-margin: 12px; }
+/* מסך נעילה בתוך פתק: סגנון הפסקאות של הפתק לא חל עליו */
+.note .lockbox p { margin-top: 0; line-height: 1.4; }
+.note .lockbox .lock-err, .note .lockbox .hint-text { font-size: .875rem; }
+.note .lockbox .lock-prompt { font-size: 1.0625rem; }
