@@ -1,5 +1,5 @@
 // "מטה החקירה": החלק המשותף לשני הטלפונים. לוח, מערכות, רמזים, התראות, האשמה, השהיה, נעילות, סיום.
-import { esc, para, plural, fmtClock, toast, store, textSize, wakeSupported } from './util.js';
+import { esc, para, plural, fmtClock, toast, store, textSize, wakeSupported, sfx } from './util.js';
 
 const ROLE_NAME = { victim: 'הטלפון של הקורבן', police: 'תיק המשטרה' };
 const otherRole = (r) => (r === 'victim' ? 'police' : 'victim');
@@ -8,10 +8,16 @@ const KEYS = [
   ['motive', 'מה המניע?', 'מניע'],
   ['method', 'איך?', 'איך'],
 ];
+// שלבי ההאשמה: שלושת הסעיפים ואז סיכום
+const ACC_STEPS = KEYS.length + 1;
+// שלבי החשיפה במסך הסיום: פתיח, שלושת הסעיפים, התוצאה, מה באמת קרה, הסודות
+const END_STEPS = 7;
+const END_NEXT = ['', 'מי', 'מניע', 'איך', 'התוצאה', 'מה באמת קרה', 'שאר הסודות'];
+const PAUSE_ICON = '<i class="ico-pause" aria-hidden="true"></i>';
 const emptyAcc = () => ({ culprit: '', motive: '', method: '', proof: { culprit: [], motive: [], method: [] } });
 
 export function newPanelState() {
-  return { tab: 'board', openEv: null, filter: '', acc: emptyAcc(), hintConfirm: false, hintSus: '', pauseAsk: false, propMin: null };
+  return { tab: 'board', openEv: null, filter: '', acc: emptyAcc(), accStep: 0, proofSheet: null, endStep: 0, hintConfirm: false, hintSus: '', pauseAsk: false, propMin: null };
 }
 
 /** מצב שנשמר ב-sessionStorage יכול להיות חלקי או ישן */
@@ -21,6 +27,9 @@ export function fixPanelState(p) {
   out.acc = { ...emptyAcc(), ...(out.acc || {}) };
   out.acc.proof = { ...emptyAcc().proof, ...(out.acc.proof || {}) };
   for (const [k] of KEYS) if (!Array.isArray(out.acc.proof[k])) out.acc.proof[k] = [];
+  out.accStep = Math.min(ACC_STEPS - 1, Math.max(0, Number(out.accStep) || 0));
+  out.endStep = Math.min(END_STEPS - 1, Math.max(0, Number(out.endStep) || 0));
+  out.proofSheet = null;
   out.pauseAsk = false;
   out.hintConfirm = false;
   return out;
@@ -31,7 +40,21 @@ const actKey = (view) => `lc:act:${view.role}:${view.gameId}`;
 const ackedAct = (view) => Number(store.get('localStorage', actKey(view), 0)) || 0;
 
 /** כפתור ההשהיה שבכותרת של שני הטלפונים */
-export const pauseButton = () => `<button class="hdr-btn" data-act="pause-ask" aria-label="השהיית המשחק">⏸</button>`;
+export const pauseButton = () => `<button class="hdr-btn" data-act="pause-ask" aria-label="השהיית המשחק">${PAUSE_ICON}</button>`;
+
+/** "אחורה" של אנדרואיד: סוגר קודם מגירה או חלון אישור של המטה. מחזיר true אם נסגר משהו */
+export function panelBack(ui) {
+  if (ui.proofSheet) return (ui.proofSheet = null), true;
+  if (ui.pauseAsk) return (ui.pauseAsk = false), true;
+  return false;
+}
+
+/** שורות המשנה של ראיה ברשימה: מקור, ותקציר אם הוא מוסיף על הכותרת */
+export function evMeta(p) {
+  const head = String(p.title || '').replace(/…$/, '');
+  const more = p.short && !p.short.startsWith(head);
+  return `${p.sub ? `<small class="ev-sub" dir="auto">${esc(p.sub)}</small>` : ''}${more ? `<small dir="auto">${esc(p.short)}</small>` : ''}`;
+}
 
 /** מסך לובי, לפני תחילת המשחק */
 export function lobbyHTML(view) {
@@ -61,11 +84,7 @@ const sizeRow = () =>
 
 /** שורות ההאשמה (מי / מניע / איך) עם הראיות שהוצמדו */
 function accusationRows(view, p) {
-  const text = {
-    culprit: view.suspects.find((s) => s.id === p.culprit)?.name || '',
-    motive: view.accusation?.motives.find((m) => m.id === p.motive)?.text || '',
-    method: view.accusation?.methods.find((m) => m.id === p.method)?.text || '',
-  };
+  const text = accText(view, p);
   const title = (id) => view.pinned.find((x) => x.id === id)?.title || 'ראיה שהוסרה מהלוח';
   return KEYS.map(
     ([k, , label]) =>
@@ -78,7 +97,7 @@ function accusationRows(view, p) {
 export function overlayHTML(view, ui) {
   const me = view.role;
   if (view.paused)
-    return `<div class="overlay" data-overlay="paused"><div class="overlay-card"><div class="overlay-icon">⏸</div><h2>המשחק בהשהיה</h2><p>השעון והאירועים עצורים. בתיאבון.</p><button class="btn primary" data-act="pause" data-on="0">להמשיך</button></div></div>`;
+    return `<div class="overlay" data-overlay="paused"><div class="overlay-card"><div class="overlay-icon">${PAUSE_ICON}</div><h2>המשחק בהשהיה</h2><p>השעון והאירועים עצורים. בתיאבון.</p><button class="btn primary" data-act="pause" data-on="0">להמשיך</button></div></div>`;
   const p = view.proposal;
   if (p && p.by !== me && ui.propMin !== propSig(p))
     return `<div class="overlay" data-overlay="proposal"><div class="overlay-card wide">
@@ -100,45 +119,95 @@ export function overlayHTML(view, ui) {
     </div></div>`;
   }
   if (ui.pauseAsk)
-    return `<div class="overlay" data-overlay="pause-ask"><div class="overlay-card"><div class="overlay-icon">⏸</div><h2>להשהות את המשחק?</h2><p>השעון והאירועים ייעצרו בשני הטלפונים ובטלוויזיה.</p>
+    return `<div class="overlay" data-overlay="pause-ask"><div class="overlay-card"><div class="overlay-icon">${PAUSE_ICON}</div><h2>להשהות את המשחק?</h2><p>השעון והאירועים ייעצרו בשני הטלפונים ובטלוויזיה.</p>
       <div class="row"><button class="btn primary" data-act="pause" data-on="1">להשהות</button><button class="btn" data-act="pause-cancel">ביטול</button></div></div></div>`;
+  if (ui.proofSheet && view.phase === 'play' && view.accusation && !p) return proofSheet(view, ui);
   return '';
 }
 
-/** מסך סיום */
-export function endingHTML(view) {
+/** מגירת ההוכחות של סעיף בהאשמה: כל הלוח, ראיות שקושרו לחשוד שנבחר קודם */
+function proofSheet(view, ui) {
+  const k = ui.proofSheet;
+  const a = ui.acc;
+  const key = KEYS.find(([id]) => id === k);
+  if (!key) return '';
+  const picked = a.proof[k] || [];
+  const sus = view.suspects.find((s) => s.id === a.culprit);
+  const list = [...view.pinned].sort((x, y) => (sus ? (y.link === sus.id) - (x.link === sus.id) : 0));
+  const linked = sus ? list.filter((x) => x.link === sus.id).length : 0;
+  const answer = accText(view, a)[k];
+  const row = (x) => {
+    const on = picked.includes(x.id);
+    return `<button class="option ev ${on ? 'sel' : ''}" data-act="proof" data-key="${k}" data-ev="${esc(x.id)}" aria-pressed="${on}"><b dir="auto">${on ? '✓' : x.owner === 'victim' ? '📱' : '🗂️'} ${esc(x.title)}</b>${evMeta(x)}</button>`;
+  };
+  return `<div class="sheet-back" data-act="proof-close"></div><div class="sheet" role="dialog" aria-label="הוכחה לסעיף" data-sheet="proof">
+    <div class="sheet-head"><b>הוכחה לסעיף ״${key[2]}״</b><button class="btn small" data-act="proof-close">סיום ✓</button></div>
+    ${answer ? `<div class="sheet-claim" dir="auto">${key[2]}: ${esc(answer)}</div>` : ''}
+    <div class="sheet-body" data-keepscroll="sheet">${
+      list.length
+        ? (linked ? `<div class="ev-label">מקושר ל${esc(sus.short)}</div>` : '') + list.map((x, i) => (linked && i === linked ? '<div class="ev-label">שאר הלוח</div>' : '') + row(x)).join('')
+        : '<p class="hint-text">הלוח ריק. מסמנים ראיות ב-📌 (בכל אחד מהטלפונים), ואז מצמידים אותן כאן.</p>'
+    }</div>
+    <div class="sheet-foot"><p class="hint-text" data-proof-count="${picked.length}">הוצמדו ${picked.length} מתוך 2. ראיה אחת מספיקה, ושתיים מחזקות.</p></div>
+  </div>`;
+}
+
+const accText = (view, p) => ({
+  culprit: view.suspects.find((s) => s.id === p.culprit)?.name || '',
+  motive: view.accusation?.motives.find((m) => m.id === p.motive)?.text || '',
+  method: view.accusation?.methods.find((m) => m.id === p.method)?.text || '',
+});
+
+/** מסך סיום: קודם מפנים את המבט לטלוויזיה, ואז חושפים כרטיס אחרי כרטיס בהקשה */
+export function endingHTML(view, ui = {}) {
   const r = view.result;
+  const step = Math.min(END_STEPS - 1, Math.max(0, Number(ui.endStep) || 0));
+  if (step === 0)
+    return `<div class="ending end-intro" data-scroll data-end-step="0">
+      <div class="end-icon">📺</div>
+      <h1>התיק נסגר</h1>
+      <p class="ending-text">הסיום מוצג עכשיו בטלוויזיה. הביטו בה יחד.</p>
+      <button class="btn primary big" data-act="end-next">לחשוף גם כאן: ${END_NEXT[1]}</button>
+      <button class="linkbtn on-dark" data-act="end-all">לחשוף הכול בבת אחת</button>
+    </div>`;
   const mark = (ok) => `<span class="mark ${ok ? 'ok' : 'no'}">${ok ? '✓' : '✗'}</span>`;
-  return `<div class="ending" data-scroll>
-    <div class="ending-score">${'★'.repeat(r.score)}${'☆'.repeat(3 - r.score)}</div>
-    <h1 dir="auto">${esc(r.ending.title)}</h1>
-    <p class="ending-text" dir="auto">${para(r.ending.text)}</p>
-    <div class="card">
-      <h3>ההאשמה שלכם</h3>
-      ${KEYS.map(
-        ([k, , label]) =>
-          `<div class="verdict" data-result="${k}"><div>${mark(r.correct[k])}<b>${label}:</b> <span dir="auto">${esc(r.guess[k])}</span></div>
-          <small class="proofmark ${r.proofOk?.[k] ? 'ok' : 'no'}" data-proof="${r.proofOk?.[k] ? 'ok' : 'no'}">${r.proofOk?.[k] ? '✓ ההוכחה שהצמדתם מבססת את זה' : r.correct[k] ? '✗ נכון, אבל ההוכחה שהצמדתם לא מבססת את זה' : '✗ לא מבוסס'}</small></div>`,
-      ).join('')}
+  const pop = (i) => (i === step ? 'pop' : '');
+  const cards = [];
+  KEYS.forEach(([k, , label], i) => {
+    if (step < i + 1) return;
+    const ok = r.correct[k];
+    const proofOk = r.proofOk?.[k];
+    const proof = r.truth.proof?.[k] || [];
+    cards.push(`<div class="card reveal-card ${pop(i + 1)} ${ok ? 'ok' : 'no'}" data-result="${k}">
+      <div class="reveal-label">${label}</div>
+      <div class="reveal-guess">${mark(ok)}<span dir="auto">${esc(r.guess[k])}</span></div>
+      ${ok ? '' : `<div class="reveal-truth" data-truth="${k}"><b>מה שקרה באמת:</b> <span dir="auto">${esc(r.truth[k])}</span></div>`}
+      <small class="proofmark ${proofOk ? 'ok' : 'no'}" data-proof="${proofOk ? 'ok' : 'no'}">${proofOk ? '✓ ההוכחה שהצמדתם מבססת את זה' : ok ? '✗ נכון, אבל ההוכחה שהצמדתם לא מבססת את זה' : '✗ לא מבוסס'}</small>
+      ${proof.length ? `<div class="ev-label sub">הראיות המכריעות</div><div class="proof-list">${proof.map((t) => `<span class="proof-chip" dir="auto">📌 ${esc(t)}</span>`).join('')}</div>` : ''}
+    </div>`);
+  });
+  if (step >= 4)
+    cards.push(`<div class="reveal-verdict ${pop(4)}" data-end="verdict">
+      <div class="ending-score">${'★'.repeat(r.score)}${'☆'.repeat(3 - r.score)}</div>
+      <h1 dir="auto">${esc(r.ending.title)}</h1>
+      <p class="ending-text" dir="auto">${para(r.ending.text)}</p>
       <p class="hint-text">תשובות נכונות: ${r.score}/3 · מבוססות בראיות: ${r.proofScore ?? 0}/3</p>
-    </div>
-    <div class="card">
-      <h3>מה באמת קרה</h3>
-      ${KEYS.map(
-        ([k, , label]) =>
-          `<div class="verdict" data-truth="${k}"><div><b>${label}:</b> <span dir="auto">${esc(r.truth[k])}</span></div>
-          <div class="proof-list">${(r.truth.proof?.[k] || []).map((t) => `<span class="proof-chip" dir="auto">📌 ${esc(t)}</span>`).join('')}</div></div>`,
-      ).join('')}
-      <p dir="auto">${para(r.reveal)}</p>
-    </div>
-    <div class="card">
+    </div>`);
+  if (step >= 5) cards.push(`<div class="card reveal-card ${pop(5)}" data-end="truth"><h3>מה באמת קרה</h3><p dir="auto">${para(r.reveal)}</p></div>`);
+  if (step >= 6)
+    cards.push(`<div class="card reveal-card ${pop(6)}" data-end="secrets">
       <h3>וכל שאר הסודות</h3>
       ${r.secrets.map((s) => `<p dir="auto"><b>${esc(s.emoji || '')} ${esc(s.name)}:</b> ${esc(s.text)}</p>`).join('')}
     </div>
     <div class="card stats">
-      <span>⏱ ${fmtClock(r.stats.clock)}</span><span>💡 ${plural(r.stats.hints, 'רמז אחד', 'רמזים')}</span><span>❓ ${plural(r.stats.questions, 'שאלה אחת', 'שאלות')}</span><span>📌 ${r.stats.pinned} על הלוח</span>
+      <span>⏱ ${fmtClock(r.stats.clock)}</span><span>💡 ${plural(r.stats.hints, 'רמז אחד', 'רמזים')}</span><span>❓ ${plural(r.stats.questions, 'שאלה אחת', 'שאלות')}</span><span>📌 על הלוח: ${r.stats.pinned}</span>
     </div>
-  </div>`;
+    <p class="end-thanks">תודה ששיחקתם. משחק חדש מתחילים ממסך הניהול.</p>`);
+  const next =
+    step < END_STEPS - 1
+      ? `<div class="end-next"><button class="btn primary big" data-act="end-next">לחשוף: ${END_NEXT[step + 1]}</button><button class="linkbtn on-dark" data-act="end-all">לחשוף הכול בבת אחת</button></div>`
+      : '';
+  return `<div class="ending" data-scroll data-end-step="${step}"><div class="end-kicker">התיק נסגר</div>${cards.join('')}${next}</div>`;
 }
 
 function boardTab(view, ui) {
@@ -166,7 +235,7 @@ function boardTab(view, ui) {
         return `<div class="ev-card ${open ? 'open' : ''}" style="${sus ? `--link:${esc(sus.color)}` : ''}">
         <button class="ev-head" data-act="ev-toggle" data-id="${esc(p.id)}" aria-expanded="${open}">
           <span class="ev-src">${p.owner === 'victim' ? '📱' : '🗂️'}</span>
-          <span class="ev-title" dir="auto">${esc(p.title)}</span>
+          <span class="ev-title"><span dir="auto">${esc(p.title)}</span>${p.sub ? `<small class="ev-sub" dir="auto">${esc(p.sub)}</small>` : ''}</span>
           ${sus ? `<span class="chip" style="background:${esc(sus.color)}">${esc(sus.emoji)} ${esc(sus.short)}</span>` : ''}
         </button>
         ${
@@ -235,31 +304,47 @@ function actTab(view, ui) {
         motive: view.accusation.motives,
         method: view.accusation.methods,
       };
-      const section = ([k, q]) =>
-        `<div class="acc-sec" data-sec="${k}"><div class="ev-label">${q}</div><div class="options">${lists[k]
-          .map((o) => `<button class="option ${a[k] === o.id ? 'sel' : ''}" data-act="acc" data-key="${k}" data-val="${esc(o.id)}" dir="auto">${esc(o.text)}</button>`)
+      const ok = (k) => !!a[k] && a.proof[k].length >= 1;
+      const step = Math.min(ACC_STEPS - 1, Math.max(0, Number(ui.accStep) || 0));
+      const names = [...KEYS.map(([, , l]) => l), 'סיכום'];
+      const stepper = `<div class="acc-steps" role="tablist" aria-label="שלבי ההאשמה">${names
+        .map((l, i) => {
+          const done = i < KEYS.length ? ok(KEYS[i][0]) : false;
+          return `<button role="tab" aria-selected="${i === step}" class="${i === step ? 'sel' : ''} ${done ? 'done' : ''}" data-act="acc-step" data-step="${i}"><i>${done ? '✓' : i + 1}</i>${l}</button>`;
+        })
+        .join('')}</div>`;
+      const title = (id) => view.pinned.find((x) => x.id === id)?.title || '';
+      let inner;
+      if (step < KEYS.length) {
+        const [k, q] = KEYS[step];
+        const picked = a.proof[k];
+        inner = `<div class="acc-sec" data-sec="${k}"><h4 class="acc-q">${q}</h4><div class="options">${lists[k]
+          .map((o) => `<button class="option ${a[k] === o.id ? 'sel' : ''}" data-act="acc" data-key="${k}" data-val="${esc(o.id)}" aria-pressed="${a[k] === o.id}" dir="auto">${esc(o.text)}</button>`)
           .join('')}</div>
-          <div class="ev-label sub">ההוכחה שלכם (ראיה אחת או שתיים מהלוח):</div>
+          <div class="ev-label sub">ההוכחה שלכם לסעיף הזה (ראיה אחת או שתיים מהלוח)</div>
+          ${picked.length ? `<div class="proof-picked">${picked.map((id) => `<span class="proof-chip big" dir="auto"><span>📌 ${esc(title(id))}</span><button data-act="proof" data-key="${k}" data-ev="${esc(id)}" aria-label="להסיר את ההוכחה">✕</button></span>`).join('')}</div>` : ''}
           ${
             view.pinned.length
-              ? `<div class="chips">${view.pinned
-                  .map((p) => `<button class="chip pick proof ${a.proof[k].includes(p.id) ? 'sel' : ''}" style="--c:#8a6400" data-act="proof" data-key="${k}" data-ev="${esc(p.id)}" dir="auto">${a.proof[k].includes(p.id) ? '✓' : '📌'} ${esc(p.title)}</button>`)
-                  .join('')}</div>`
-              : '<p class="hint-text">אין כלום על הלוח. מסמנים ראיות ב-📌 ואז מצמידים אותן כאן.</p>'
-          }</div>`;
-      const done = KEYS.every(([k]) => a[k] && a.proof[k].length >= 1);
-      const missing = KEYS.filter(([k]) => !a[k] || !a.proof[k].length).map(([, , l]) => l);
-      body += `<div class="card accuse">
+              ? `<button class="btn small" data-act="proof-open" data-key="${k}">📌 ${picked.length ? 'להחליף או להוסיף הוכחה' : 'להצמיד הוכחה מהלוח'}</button>`
+              : '<p class="hint-text">הלוח ריק. מסמנים ראיות ב-📌 ואז מצמידים אותן כאן.</p>'
+          }</div>
+          <div class="row acc-nav">${step > 0 ? `<button class="btn ghost" data-act="acc-step" data-step="${step - 1}">חזרה</button>` : ''}<button class="btn primary" data-act="acc-step" data-step="${step + 1}">להמשיך: ${names[step + 1]}</button></div>`;
+      } else {
+        const done = KEYS.every(([k]) => ok(k));
+        const missing = KEYS.filter(([k]) => !ok(k)).map(([, , l]) => l);
+        inner = `<div class="recap" data-recap><div class="ev-label">סיכום לפני הגשה</div>${accusationRows(view, a)}</div>
+          ${done ? '<p class="hint-text">הטלפון השני יראה את ההאשמה ויאשר אותה בלחיצה ארוכה.</p>' : `<p class="caution" data-missing>חסר: ${missing.join(' · ')}. בכל סעיף בוחרים תשובה ומצמידים הוכחה.</p>`}
+          <button class="btn danger" data-act="propose" ${done ? '' : 'disabled'}>להגיש לאישור הטלפון השני</button>
+          <button class="btn ghost" data-act="acc-step" data-step="${step - 1}">חזרה</button>`;
+      }
+      body += `<div class="card accuse" data-acc-step="${step}">
         <h3>⚖️ האשמה סופית</h3>
         <p class="hint-text">בכל סעיף בוחרים תשובה ומצמידים לה הוכחה מהלוח. גם ההוכחות נבדקות.</p>
-        ${KEYS.map(section).join('')}
-        <div class="recap" data-recap><div class="ev-label">סיכום לפני הגשה</div>${accusationRows(view, a)}</div>
-        ${done ? '' : `<p class="hint-text">חסר: ${missing.join(', ')}</p>`}
-        <button class="btn danger" data-act="propose" ${done ? '' : 'disabled'}>להגיש לאישור הטלפון השני</button>
+        ${stepper}${inner}
       </div>`;
     }
   }
-  body += `<button class="btn ghost" data-act="pause-ask">⏸ להשהות את המשחק</button>${sizeRow()}`;
+  body += `<button class="btn ghost" data-act="pause-ask">${PAUSE_ICON} להשהות את המשחק</button>${sizeRow()}`;
   return body;
 }
 
@@ -306,7 +391,9 @@ export function panelHTML(view, ui, env = {}) {
   ];
   const tab = tabs.some(([id]) => id === ui.tab) ? ui.tab : 'board';
   const body = tab === 'board' ? boardTab(view, ui) : tab === 'act' ? actTab(view, ui) : tab === 'hints' ? hintsTab(view, ui) : notifsTab(view, env.notifier);
-  return `<div class="seg" role="tablist">${tabs
+  const act = view.acts[view.act - 1];
+  const strip = `<div class="hq-strip"><span>⏱ זמן חקירה <b data-clock>00:00</b></span>${act ? `<span dir="auto">${esc(act.title)}${act.subtitle ? ` · ${esc(act.subtitle)}` : ''}</span>` : ''}</div>`;
+  return `${strip}<div class="seg" role="tablist">${tabs
     .map(([id, label]) => `<button role="tab" aria-selected="${tab === id}" ${id === 'notifs' ? 'aria-label="התראות"' : ''} class="${tab === id ? 'sel' : ''}" data-act="ptab" data-tab="${id}">${label}</button>`)
     .join('')}</div><div class="panel-body" data-ptab="${tab}">${body}</div>`;
 }
@@ -366,6 +453,30 @@ export function panelAction(act, d, env) {
     case 'acc':
       ui.acc[d.key] = d.val;
       return rerender(), true;
+    case 'acc-step':
+      ui.accStep = Math.min(ACC_STEPS - 1, Math.max(0, Number(d.step) || 0));
+      rerender();
+      requestAnimationFrame(() => document.querySelector('.card.accuse')?.scrollIntoView({ block: 'start' }));
+      return true;
+    case 'proof-open':
+      ui.proofSheet = d.key;
+      return rerender(), true;
+    case 'proof-close':
+      ui.proofSheet = null;
+      return rerender(), true;
+    case 'end-next':
+    case 'end-all': {
+      ui.endStep = act === 'end-all' ? END_STEPS - 1 : Math.min(END_STEPS - 1, (Number(ui.endStep) || 0) + 1);
+      sfx.soft();
+      rerender();
+      const one = act === 'end-next';
+      requestAnimationFrame(() => {
+        const cards = document.querySelectorAll('.ending .pop, .ending .reveal-card, .ending .reveal-verdict');
+        const el = one ? document.querySelector('.ending .pop') : cards[0];
+        el?.scrollIntoView({ block: one ? 'center' : 'start', behavior: 'smooth' });
+      });
+      return true;
+    }
     case 'proof': {
       const list = ui.acc.proof[d.key];
       const i = list.indexOf(d.ev);
@@ -376,6 +487,7 @@ export function panelAction(act, d, env) {
     }
     case 'propose': {
       const a = ui.acc;
+      ui.proofSheet = null;
       return ctx.act({ a: 'propose', culprit: a.culprit, motive: a.motive, method: a.method, proof: a.proof }), true;
     }
     case 'approve-hold':
@@ -418,7 +530,33 @@ export function pinButton(pin) {
     : `<button class="pin" data-act="pin" data-ev="${esc(pin.id)}" aria-pressed="false">📌 לסמן ללוח</button>`;
 }
 
-/** סיכה קטנה ולא בולטת, לכל הודעה / משפט. שטח הלחיצה 44px */
+/**
+ * אפקטים של נעילות: מנעד קצר כשהקוד שגוי, ורשימת הפריטים שנפתחו זה עתה.
+ * prev / cur: מפה id -> lock (או null כשהפריט פתוח). קוראים אחרי שה-DOM עודכן.
+ */
+export function lockFx(root, prev, cur) {
+  const opened = [];
+  for (const [id, was] of Object.entries(prev || {})) {
+    if (!was || !(id in cur)) continue;
+    const now = cur[id];
+    if (!now) opened.push(id);
+    else if ((now.tries || 0) > (was.tries || 0)) {
+      const input = root.querySelector(`[data-lock="${CSS.escape(id)}"] [data-lock-input]`);
+      if (input) {
+        input.classList.remove('shake');
+        void input.offsetWidth;
+        input.classList.add('shake');
+        sfx.buzz(160);
+      }
+    }
+  }
+  return opened;
+}
+
+/** שכבת "נפתח" קצרה מעל פריט שהנעילה שלו נפתחה זה עתה */
+export const unlockBurst = () => '<div class="unlock-burst" aria-hidden="true"><span>🔓</span></div>';
+
+/** סיכה קטנה ועדינה לכל הודעה / משפט: בולטת רק כשהפריט על הלוח. שטח הלחיצה 44px */
 export function miniPin(pin) {
   if (!pin) return '';
   return `<button class="mpin ${pin.pinned ? 'on' : ''}" data-act="${pin.pinned ? 'unpin' : 'pin'}" data-ev="${esc(pin.id)}" aria-pressed="${!!pin.pinned}" aria-label="${pin.pinned ? 'הסרה מהלוח' : 'סימון ללוח'}"><i>📌</i></button>`;

@@ -10,12 +10,27 @@ const DOSSIER_HOLD_MS = 180000; // תיק חשוד נשאר עד שהסבב חו
 const TL_PAGE_MS = 12000; // דפדוף ציר הזמן
 const TL_NEW_MS = 60000; // הדגשת רשומה חדשה בציר הזמן
 const CORK_PAGE_MS = 15000; // דפדוף לוח הראיות
+const CORK_BIG = 6; // עד כמה ראיות מוצגות בכרטיסים גדולים (עם תקציר ומקור)
+const IX_NEW_MS = 45000; // הדגשת שאלה או הטחה חדשה בכרטיס החשוד
+const PULSE_MS = 6000; // תוצאת הטחה קצרה ליד כרטיס החשוד
+const BEAT_MS = 3200; // רגע המתח לפני עמודי הסיום
+const CHIP_MINI_MS = 20000; // תווית הקול מתכווצת לאייקון
+const MAP_LABEL_REM = 1.32; // גודל מינימלי לכיתוב במפה
+const MAP_LABEL_MAX = 1.6; // עד כמה מותר להגדיל כיתוב ביחס למה שנכתב בתיק
+// תוצאות הטחה, באותו נוסח שבתיק המשטרה
+const RESULT = { break: '💥 הגרסה נשברה', react: '💬 תגובה', early: '⏳ מוקדם מדי', miss: '✗ לא קשור' };
 const ORDINAL = ['ראשונה', 'שנייה', 'שלישית', 'רביעית', 'חמישית'];
 /** להקראה: "מערכה 2" -> "מערכה שנייה" (מנוע הדיבור קורא ספרות במגדר שגוי) */
 const spokenAct = (title) => String(title || '').replace(/מערכה (\d+)/, (m, d) => (ORDINAL[d - 1] ? `מערכה ${ORDINAL[d - 1]}` : m));
 const plural = (n, one, many) => (n === 1 ? one : `${n} ${many}`);
 const byGender = (s, m, f, neutral) => (s?.gender === 'm' ? m : s?.gender === 'f' ? f : neutral);
 const PHONE = { victim: '📱 הטלפון של הקורבן', police: '🗂️ תיק המשטרה' };
+const SRC = { victim: '📱', police: '🗂️' };
+/** האם התקציר רק חוזר על הכותרת (ראיה אוטומטית שהכותרת שלה היא תחילת הטקסט) */
+const sameText = (title, short) => {
+  const n = (x) => String(x || '').replace(/…$/, '').replace(/\s+/g, ' ').trim();
+  return !n(short) || n(short).startsWith(n(title));
+};
 
 const esc = (s) =>
   String(s ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]);
@@ -130,6 +145,9 @@ function makeSound() {
       else if (kind === 'act') tone([523, 659, 784, 1047], 0.16, 0.16);
       else if (kind === 'event') tone([880, 1175], 0.13, 0.15);
       else if (kind === 'pin') tone([740], 0.07, 0.09);
+      else if (kind === 'ask') tone([587, 740], 0.08, 0.08);
+      else if (kind === 'miss') tone([233, 175], 0.16, 0.14, 'triangle');
+      else if (kind === 'beat') tone([147, 147, 147, 147, 147, 147, 147, 147, 147, 147, 196, 247], 0.24, 0.13, 'triangle');
     },
     say(text) {
       if (!on || !voice || !text) return false;
@@ -168,7 +186,7 @@ export function mount(root) {
       <div class="tv-over" data-slot="paused"></div>
       <div class="tv-over" data-slot="banner"></div>
     </div>
-    <button type="button" class="tv-sound-chip">🔊 לחצו כאן או על מקש כלשהו להפעלת הקול</button>
+    <button type="button" class="tv-sound-chip" aria-label="הפעלת הקול">🔊 לחצו כאן או על מקש כלשהו להפעלת הקול</button>
   </div>`;
   const stage = root.querySelector('.tv-stage');
   const slot = (n) => root.querySelector(`[data-slot=${n}]`);
@@ -205,16 +223,37 @@ export function mount(root) {
   let endSig = '';
   let endPage = 0;
   let endNext = 0;
+  let beatDue = false; // הסיום הגיע עכשיו (ולא בטעינת דף): פותחים ברגע מתח
+  let inBeat = false;
+  let beatTimer = 0;
+  // חקירות: מה חדש בכרטיס החשוד, פעימת תוצאה והערה בשורה התחתונה
+  let ixNew = null; // { sid, kind: 'q' | 'c', until }
+  let note = null; // { text, kind } מחליף את שורת העדכון עד האירוע הבא
+  let pulseTimer = 0;
 
   // ---------- צליל ----------
   const sound = makeSound();
   const chip = root.querySelector('.tv-sound-chip');
+  const tvEl = root.querySelector('.tv');
+  // התווית המלאה תופסת מקום בשורה התחתונה: אחרי זמן קצר היא מתכווצת לאייקון, וכשהקול פועל היא נעלמת
+  const miniChip = (icon) => {
+    chip.textContent = icon;
+    chip.classList.add('tv-chip-mini');
+    tvEl.classList.remove('tv-has-chip');
+    tvEl.classList.add('tv-has-mini');
+  };
+  const chipTimer = setTimeout(() => miniChip('🔇'), CHIP_MINI_MS);
   const unlock = () => {
     window.removeEventListener('pointerdown', unlock, true);
     window.removeEventListener('keydown', unlock, true);
+    clearTimeout(chipTimer);
     sound.unlock();
-    chip.remove();
-    root.querySelector('.tv').classList.remove('tv-has-chip');
+    miniChip('🔊');
+    chip.classList.add('tv-chip-on');
+    setTimeout(() => {
+      chip.remove();
+      tvEl.classList.remove('tv-has-mini');
+    }, 2500);
   };
   window.addEventListener('pointerdown', unlock, true);
   window.addEventListener('keydown', unlock, true);
@@ -228,6 +267,11 @@ export function mount(root) {
   const qr = (role) => `/qr.svg?t=${encodeURIComponent(`${joinBase()}/?role=${role}`)}`;
   const susOf = (id) => view.suspects.find((x) => x.id === id) || null;
   const pinOf = (id) => view.pinned.find((p) => p.id === id) || null;
+  /** שעון המשחק כרגע (כולל האצה בבדיקות), להשוואה מול silentUntil */
+  const gameNow = () => (clock.run ? clock.base + (performance.now() - clock.at) * (view?.timeScale || 1) : clock.base);
+  const dayLabel = (d) => view.dayLabels[d] || '';
+  /** שני ימים רצופים עם אותה תווית מוצגים תחת כותרת אחת, בלי מפריד שני */
+  const sameDay = (a, b) => a === b || dayLabel(a) === dayLabel(b);
 
   // ---------- לובי ----------
   function buildLobby() {
@@ -269,7 +313,7 @@ export function mount(root) {
       <section class="tv-main">
         <div class="tv-col tv-tl-col"><h4><span>ציר הזמן</span><span class="tv-pager" data-r="tlpager"></span></h4><div class="tv-tl-list" id="tl"></div></div>
         <div class="tv-col tv-cork"><h4><span data-r="corkhead">לוח הראיות</span><span class="tv-pager" data-r="corkpager"></span></h4><div class="tv-cork-grid" data-r="cork"></div></div>
-        <div class="tv-col tv-side"><div class="tv-spot-slot" data-r="spot"></div><div class="tv-map" data-r="map" hidden></div></div>
+        <div class="tv-col tv-side"><div class="tv-spot-slot" data-r="spot"></div><div class="tv-map" data-r="map" hidden></div><div class="tv-pulse-slot" data-r="pulse"></div></div>
       </section>
       <footer class="tv-foot"><span class="tv-feed" data-r="feed"></span><span class="tv-status" data-r="status"></span></footer>
     </div>`;
@@ -282,6 +326,7 @@ export function mount(root) {
     const many = view.suspects.length >= 5;
     const el = $('[data-r=suspects]');
     el.classList.toggle('tv-many', many);
+    el.style.setProperty('--tv-sus-cols', String(Math.ceil(view.suspects.length / 2)));
     put(
       el,
       view.suspects
@@ -289,7 +334,7 @@ export function mount(root) {
           const pins = view.pinned.filter((p) => p.link === s.id).length;
           return `<div class="sus tv-sus ${mode === 'suspect' && dossier === s.id ? 'tv-sus-on' : ''}" data-suspect="${esc(s.id)}" style="--c:${esc(s.color)}">
             <div class="tv-face">${esc(s.emoji)}</div>
-            <div class="tv-sus-info"><b class="tv-sus-name">${esc(many ? s.short : s.name)}</b>${many ? '' : `<span class="tv-sus-role">${esc(s.role)}</span>`}
+            <div class="tv-sus-info"><b class="tv-sus-name">${esc(s.name)}</b><span class="tv-sus-role">${esc(s.role)}</span>
               <div class="tv-sus-cnt">${pins ? `<span class="tv-pins" data-n="${pins}">📌${pins}</span>` : ''}${s.breaks ? `<span class="tv-breaks" data-n="${s.breaks}">💥${many ? '' : ' '}×${s.breaks}</span>` : ''}</div>
             </div></div>`;
         })
@@ -303,7 +348,7 @@ export function mount(root) {
     const fresh = (tlNew[t.id] || 0) > now;
     return `<div class="tv-tl ${t.claim ? 'tv-claim' : ''} ${fresh ? 'tv-new' : ''}" data-id="${esc(t.id)}" style="${s ? `--c:${esc(s.color)}` : ''}"><time>${esc(t.time)}</time><span class="tv-tl-text">${fresh ? '<em class="tv-new-mark">חדש</em> ' : ''}${esc(t.text)}${t.place ? ` <span class="tv-place">📍 ${esc(t.place)}</span>` : ''}${t.claim ? ` <span class="tv-claim-mark">${s ? `לפי דברי ${esc(s.short)}` : 'לפי הגרסה'}</span>` : ''}</span></div>`;
   };
-  const tlDay = (d, cont) => `<div class="tv-tl-day">${esc(view.dayLabels[d] || '')}${cont ? ' · המשך' : ''}</div>`;
+  const tlDay = (d, cont) => `<div class="tv-tl-day">${esc(dayLabel(d))}${cont ? ' · המשך' : ''}</div>`;
 
   function layoutTimeline() {
     const list = $('#tl');
@@ -326,7 +371,7 @@ export function mount(root) {
     let cur = null;
     let used = 0;
     T.forEach((t, i) => {
-      const needLabel = !cur || T[last(cur)].day !== t.day;
+      const needLabel = !cur || !sameDay(T[last(cur)].day, t.day);
       const add = hs[i] + (needLabel ? hLabel : 0);
       if (!cur || used + add - gap > H) {
         cur = [];
@@ -347,10 +392,9 @@ export function mount(root) {
     let day = null;
     tlPages[p].forEach((i, k) => {
       const t = T[i];
-      if (t.day !== day) {
-        day = t.day;
-        html += tlDay(day, k === 0 && i > 0 && T[i - 1].day === day);
-      }
+      // כותרת יום בראש כל עמוד, ואחריה רק כשהתווית עצמה מתחלפת
+      if (day === null || !sameDay(day, t.day)) html += tlDay(t.day, k === 0 && i > 0 && sameDay(T[i - 1].day, t.day));
+      day = t.day;
       html += tlRow(t, now);
     });
     list.innerHTML = html;
@@ -391,11 +435,12 @@ export function mount(root) {
     map.querySelectorAll('[data-place]').forEach((el) => el.classList.toggle('tv-place-on', hot.has(el.getAttribute('data-place'))));
   }
 
-  // ----- לוח הראיות: החדשות קודם, גודל טקסט קבוע, "+N" ודפדוף כשאין מקום -----
+  // ----- לוח הראיות: החדשות קודם, גודל טקסט קבוע, "+N" ודפדוף כשאין מקום.
+  // עד CORK_BIG ראיות: כרטיסים גדולים עם מקור ושתי שורות תקציר. מעבר לזה: פריסה צפופה -----
   function fillCork(force) {
     const grid = $('[data-r=cork]');
     const n = view.pinned.length;
-    const big = n <= 6;
+    const big = n <= CORK_BIG;
     grid.classList.toggle('tv-big', big);
     put($('[data-r=corkhead]'), `לוח הראיות${n ? ` · ${n}` : ''}`);
     if (!n) {
@@ -409,7 +454,7 @@ export function mount(root) {
     const rowH = parseFloat(cs.gridAutoRows);
     const gap = parseFloat(cs.rowGap) || 0;
     const rows = Math.max(1, Math.floor((grid.clientHeight + gap) / (rowH + gap)));
-    const cap = rows * cols;
+    const cap = big ? CORK_BIG : rows * cols;
     const per = n <= cap ? cap : cap - 1; // תא אחד שמור ל-"+N"
     if (per !== corkPer) force = true;
     corkPer = per;
@@ -425,11 +470,22 @@ export function mount(root) {
       slice
         .map((p) => {
           const s = susOf(p.link);
-          return `<div class="pin-card tv-card ${p.id === spot && mode === 'evidence' ? 'spot' : ''}" data-ev="${esc(p.id)}" data-owner="${esc(p.owner)}" ${s ? `data-link="${esc(s.id)}"` : ''} style="--r:${tilt(p.id)}deg;${s ? `--c:${esc(s.color)}` : ''}">
-            <i class="tv-pushpin"></i><b class="tv-card-title">${esc(p.title)}</b>${s ? `<span class="tv-card-who" title="${esc(s.name)}">${esc(s.emoji)}</span>` : ''}</div>`;
+          const who = s ? `<span class="tv-card-who" title="${esc(s.name)}">${esc(s.emoji)}</span>` : '';
+          const sub = p.sub ? `<span class="tv-card-sub">${esc(p.sub)}</span>` : '';
+          return `<div class="pin-card tv-card ${p.sub ? 'tv-has-sub' : ''} ${p.id === spot && mode === 'evidence' ? 'spot' : ''}" data-ev="${esc(p.id)}" data-owner="${esc(p.owner)}" ${s ? `data-link="${esc(s.id)}"` : ''} style="--r:${tilt(p.id)}deg;${s ? `--c:${esc(s.color)}` : ''}">
+            <i class="tv-pushpin"></i><div class="tv-card-top">${big ? `<span class="tv-card-src">${SRC[p.owner] || ''}</span>` : ''}<b class="tv-card-title">${esc(p.title)}</b>${who}</div>${sub}${big && !sameText(p.title, p.short) ? `<p class="tv-card-short">${esc(p.short)}</p>` : ''}</div>`;
         })
         .join('') + (more > 0 ? `<div class="tv-more" data-n="${more}">+${more}<small>נוספות</small></div>` : '');
-    put(grid, html);
+    if (put(grid, html) && big) {
+      // כרטיס שלא נכנס: מקצרים את התקציר לשורה, ואז מוותרים עליו
+      grid.querySelectorAll('.tv-card').forEach((card) => {
+        const sh = card.querySelector('.tv-card-short');
+        const over = () => card.scrollHeight > card.clientHeight + 1;
+        if (!sh || !over()) return;
+        sh.classList.add('tv-one');
+        if (over()) sh.remove();
+      });
+    }
     put($('[data-r=corkpager]'), corkPages > 1 ? `${corkPage + 1}/${corkPages}` : '');
   }
 
@@ -442,17 +498,38 @@ export function mount(root) {
       const s = susOf(dossier);
       const claims = (view.statements && view.statements[s.id]) || [];
       const ev = view.pinned.filter((p) => p.link === s.id);
+      // מה קרה עכשיו בחדר החקירות: השאלה האחרונה וההטחה האחרונה, החדשה מביניהן קודם
+      const ix = (view.interro && view.interro[s.id]) || {};
+      const fresh = (k) => (ixNew && ixNew.sid === s.id && ixNew.kind === k && ixNew.until > Date.now() ? 'tv-ix-new' : '');
+      const blocks = [];
+      if (ix.q)
+        blocks.push([
+          ix.q.at,
+          `<div class="tv-ix ${fresh('q')}" data-ix="q"><div class="tv-dossier-sub"><span>❓ השאלה האחרונה</span></div>
+            <p class="tv-ix-ask">${esc(ix.q.text)}</p><p class="tv-ix-say">«${esc(ix.q.answer)}»</p></div>`,
+        ]);
+      if (ix.c)
+        blocks.push([
+          ix.c.at,
+          `<div class="tv-ix ${fresh('c')}" data-ix="c" data-r="${esc(ix.c.r)}"><div class="tv-dossier-sub"><span>ההטחה האחרונה</span><span class="tv-res" data-r="${esc(ix.c.r)}">${RESULT[ix.c.r] || ''}</span></div>
+            <p class="tv-ix-ask">📌 ${esc(ix.c.ev)}</p><p class="tv-ix-claim">במשפט «${esc(ix.c.claim)}»</p><p class="tv-ix-say">«${esc(ix.c.text)}»</p></div>`,
+        ]);
+      blocks.sort((a, b) => b[0] - a[0]);
+      const hit = ix.c && ix.c.r !== 'break' ? ix.c.claim : null;
+      const silent = (ix.silentUntil || 0) > gameNow();
       html = `<div class="tv-spot tv-dossier" data-mode="suspect" data-suspect="${esc(s.id)}" style="--c:${esc(s.color)}">
         <div class="tv-dossier-head"><div class="tv-face">${esc(s.emoji)}</div><div class="tv-dossier-id"><div class="tv-kicker">כרטיס חשוד</div><h3>${esc(s.name)}</h3><span class="tv-dossier-role">${esc(s.role)}</span></div></div>
-        <div class="tv-dossier-sub"><span>הגרסה הנוכחית</span>${s.breaks ? `<span class="tv-breaks" data-n="${s.breaks}">גרסה נשברה ×${s.breaks}</span>` : ''}</div>
-        <ul class="tv-claims">${claims.map((t) => `<li>${esc(t)}</li>`).join('') || `<li class="tv-muted">${byGender(s, 'עוד לא נחקר.', 'עוד לא נחקרה.', 'אין עדיין גרסה.')}</li>`}</ul>
-        ${ev.length ? `<div class="tv-dossier-sub"><span>ראיות שקישרתם · ${ev.length}</span></div><ul class="tv-dossier-ev">${ev.map((p) => `<li data-ev="${esc(p.id)}">📌 ${esc(p.title)}</li>`).join('')}</ul>` : ''}
+        ${s.desc ? `<p class="tv-dossier-desc">${esc(s.desc)}</p>` : ''}
+        <div class="tv-dossier-sub"><span>הגרסה הנוכחית</span>${silent ? `<span class="tv-silent">🤐 ${byGender(s, 'שותק כרגע', 'שותקת כרגע', 'לא עונה כרגע')}</span>` : ''}${s.breaks ? `<span class="tv-breaks" data-n="${s.breaks}">גרסה נשברה ×${s.breaks}</span>` : ''}</div>
+        <ul class="tv-claims">${claims.map((t) => `<li class="${t === hit ? 'tv-claim-hit' : ''}">${esc(t)}</li>`).join('') || `<li class="tv-muted">${byGender(s, 'עוד לא נחקר.', 'עוד לא נחקרה.', 'אין עדיין גרסה.')}</li>`}</ul>
+        ${blocks.map((b) => b[1]).join('') || (claims.length ? `<div class="tv-ix tv-ix-none"><div class="tv-dossier-sub"><span>בחדר החקירות</span></div><p class="tv-ix-claim">עוד לא נשאלה שאלה. שואלים ומטיחים ראיות מתיק המשטרה, והכול יופיע כאן.</p></div>` : '')}
+        ${ev.length ? `<div class="tv-dossier-sub tv-dossier-evh"><span>ראיות שקישרתם · ${ev.length}</span></div><ul class="tv-dossier-ev">${ev.map((p) => `<li data-ev="${esc(p.id)}">📌 ${esc(p.title)}</li>`).join('')}</ul>` : ''}
       </div>`;
     } else {
       const sp = pinOf(spot);
       const s = sp && susOf(sp.link);
       html = sp
-        ? `<div class="tv-spot spot-card" data-mode="evidence" data-ev="${esc(sp.id)}"><div class="tv-kicker">${sp.owner === 'victim' ? '📱 מהטלפון של הקורבן' : '🗂️ מתיק המשטרה'}</div><h3>${esc(sp.title)}</h3><p class="tv-spot-body">${para(sp.detail || sp.short)}</p>${s ? `<span class="tv-linked" style="--c:${esc(s.color)}">מקושר: ${esc(s.emoji)} ${esc(s.name)}</span>` : ''}</div>`
+        ? `<div class="tv-spot spot-card" data-mode="evidence" data-ev="${esc(sp.id)}"><div class="tv-kicker">${sp.owner === 'victim' ? '📱 מהטלפון של הקורבן' : '🗂️ מתיק המשטרה'}</div><h3>${esc(sp.title)}</h3>${sp.sub ? `<div class="tv-spot-sub">${esc(sp.sub)}</div>` : ''}<p class="tv-spot-body">${para(sp.detail || sp.short)}</p>${s ? `<span class="tv-linked" style="--c:${esc(s.color)}">מקושר: ${esc(s.emoji)} ${esc(s.name)}</span>` : ''}</div>`
         : `<div class="tv-spot tv-spot-empty" data-mode="empty"><div class="tv-kicker">בזרקור</div><p>מה שתסמנו בטלפונים יופיע כאן.</p></div>`;
     }
     const mapOk = !!view.map && !(mode === 'suspect' && susOf(dossier));
@@ -465,8 +542,25 @@ export function mount(root) {
     if (view.map) put(mapEl, `<h4>${esc(view.map.title || 'מפה')}</h4>${view.map.svg}`); // ה-SVG מגיע מקובץ התיק
     mapEl.hidden = !mapOk;
     side.classList.remove('tv-nomap');
+    fitMap();
     fitSpot();
     markPlaces();
+  }
+  /** כיתוב במפה שיוצא קטן מדי על המסך מוגדל עד לרצפת הקריאוּת (בגבול, כדי לא לשבור את השרטוט) */
+  function fitMap() {
+    const svg = $('[data-r=map] svg');
+    const vb = svg?.viewBox?.baseVal;
+    if (!svg || svg.closest('[hidden]') || !vb || !vb.width || !vb.height) return;
+    const r = svg.getBoundingClientRect();
+    const scale = Math.min(r.width / vb.width, r.height / vb.height); // פיקסלים ליחידת שרטוט
+    if (!scale) return;
+    const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
+    const want = (MAP_LABEL_REM * rem) / scale;
+    svg.querySelectorAll('text').forEach((tx) => {
+      tx.style.fontSize = '';
+      const fs = parseFloat(getComputedStyle(tx).fontSize);
+      if (fs && fs < want) tx.style.fontSize = `${Math.min(want, fs * MAP_LABEL_MAX).toFixed(2)}px`;
+    });
   }
   function fitSpot() {
     const card = $('.tv-spot');
@@ -490,8 +584,9 @@ export function mount(root) {
     }
     if (card.dataset.mode !== 'suspect') return;
     const over = () => card.scrollHeight > card.clientHeight + 1;
+    if (over()) card.querySelector('.tv-dossier-desc')?.remove();
     if (over()) card.classList.add('tv-tight');
-    // קודם מקצרים את רשימת הראיות, ורק אז את המשפטים
+    // סדר הוויתור: רשימת הראיות, הרגע הישן יותר מהחקירה, המשפטים, ורק בסוף הרגע האחרון
     const trim = (ul, min, label) => {
       let n = 0;
       while (over() && ul) {
@@ -509,7 +604,26 @@ export function mount(root) {
       }
     };
     trim(card.querySelector('.tv-dossier-ev'), 1, (n) => `ועוד ${n}…`);
+    const ixs = [...card.querySelectorAll('.tv-ix')];
+    if (over() && ixs[1]) ixs[1].classList.add('tv-ix-short');
+    if (over() && ixs[0]) ixs[0].classList.add('tv-ix-mid');
     trim(card.querySelector('.tv-claims'), 2, (n) => (n === 1 ? 'ועוד משפט אחד, בטלפון…' : `ועוד ${n} משפטים, בטלפון…`));
+    if (over() && ixs[1]) ixs[1].classList.add('tv-ix-min');
+    if (over() && ixs[1]) ixs[1].remove();
+    if (over()) {
+      card.querySelector('.tv-dossier-ev')?.remove();
+      card.querySelector('.tv-dossier-evh')?.remove();
+    }
+    if (over() && ixs[0]) ixs[0].classList.add('tv-ix-short');
+    trim(card.querySelector('.tv-claims'), 1, (n) => (n === 1 ? 'ועוד משפט אחד, בטלפון…' : `ועוד ${n} משפטים, בטלפון…`));
+  }
+  /** תוצאת הטחה קצרה ליד כרטיס החשוד (שבירת גרסה מקבלת באנר מלא) */
+  function showPulse(r, sub) {
+    const el = $('[data-r=pulse]');
+    if (!el) return;
+    clearTimeout(pulseTimer);
+    el.innerHTML = `<div class="tv-pulse" data-r="${esc(r)}"><b>${RESULT[r] || ''}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</div>`;
+    pulseTimer = setTimeout(() => (el.innerHTML = ''), PULSE_MS);
   }
 
   function fillBoard() {
@@ -523,8 +637,9 @@ export function mount(root) {
     fillCork(true);
     const f = last(view.feed);
     const feedEl = $('[data-r=feed]');
-    feedEl.className = `tv-feed ${f ? `tv-k-${f.kind}` : ''}`;
-    put(feedEl, f ? esc(f.text) : '');
+    const shown = note || f;
+    feedEl.className = `tv-feed ${shown ? `tv-k-${shown.kind}` : ''}`;
+    put(feedEl, shown ? esc(shown.text) : '');
     const votes = (view.votes.victim ? 1 : 0) + (view.votes.police ? 1 : 0);
     put(
       $('[data-r=status]'),
@@ -660,7 +775,28 @@ export function mount(root) {
     if (sig === endSig) return;
     endSig = sig;
     endList = buildEndPages(view.result);
+    if (beatDue) showBeat();
+    else showEnd(0);
+  }
+  /** רגע מתח קצר לפני הכוכבים. ההקראה מתחילה רק כשהוא נגמר, יחד עם העמוד הראשון */
+  function showBeat() {
+    beatDue = false;
+    inBeat = true;
+    $('.tv-end-slot').innerHTML = `<div class="tv-end-page tv-end-beat" data-kind="beat" data-ms="${BEAT_MS}"><div class="tv-beat-icon">✉️</div><div class="tv-kicker">התיק נסגר</div><h1>פותחים את המעטפה…</h1></div>`;
+    $('.tv-dots').innerHTML = '';
+    const bar = $('.tv-end-bar i');
+    bar.style.animation = `tv-bar ${BEAT_MS}ms linear forwards`;
+    sound.fx('beat');
+    clearTimeout(beatTimer);
+    beatTimer = setTimeout(endBeat, BEAT_MS);
+  }
+  function endBeat() {
+    clearTimeout(beatTimer);
+    if (!inBeat) return;
+    inBeat = false;
+    if (phase !== 'ended' || !view?.result || !endList.length) return;
     showEnd(0);
+    sound.say(`${view.result.ending.title}. ${view.result.ending.text}`);
   }
   function showEnd(p) {
     const n = endList.length;
@@ -719,10 +855,12 @@ export function mount(root) {
     if (!view) return;
     const now = Date.now();
     if (phase === 'ended') {
-      if (endList.length > 1 && now >= endNext) showEnd(endPage + 1);
+      if (!inBeat && endList.length > 1 && now >= endNext) showEnd(endPage + 1);
       return;
     }
     if (phase !== 'play' || view.paused || view.proposal) return;
+    if (ixNew && ixNew.until <= now) ixNew = null;
+    if (mode === 'suspect') fillSpot(); // שתיקה שנגמרה או הדגשה שפגה (לא נוגע ב-DOM כשאין שינוי)
     // פוקוס: חזרה מתיק חשוד, וסבב על הפריטים האחרונים
     if (now >= holdUntil && now >= nextRotate) {
       const recent = view.pinned.slice(-ROTATE_LAST);
@@ -761,6 +899,8 @@ export function mount(root) {
   const relayout = () => {
     if (!view || phase !== 'play') return;
     layoutTimeline();
+    const g = $('[data-r=cork]');
+    if (g) g.__h = null;
     fillCork(true);
     const s = $('[data-r=spot]');
     if (s) s.__k = '';
@@ -772,7 +912,7 @@ export function mount(root) {
   });
   const refit = () => {
     if (!view) return;
-    if (phase === 'ended') showEnd(endPage);
+    if (phase === 'ended') inBeat || showEnd(endPage);
     else if (phase === 'lobby') shrinkToFit($('.tv-lobby-text'), $('[data-r=intro]'), 1.5);
     else relayout();
     const acc = slot('accuse').querySelector('.tv-accuse-card');
@@ -786,6 +926,7 @@ export function mount(root) {
   // מקלדת (מחשב ב-HDMI): חצים מדפדפים בעמודי הסיום
   window.addEventListener('keydown', (e) => {
     if (phase !== 'ended' || !endList.length) return;
+    if (inBeat) return void (['ArrowLeft', 'ArrowRight', ' ', 'Enter'].includes(e.key) && endBeat());
     if (e.key === 'ArrowLeft' || e.key === ' ' || e.key === 'Enter') showEnd(endPage + 1);
     else if (e.key === 'ArrowRight') showEnd(endPage - 1);
   });
@@ -807,6 +948,9 @@ export function mount(root) {
         tlSig = '';
         banner = null;
         slot('banner').innerHTML = '';
+        ixNew = note = null;
+        beatDue = inBeat = false;
+        clearTimeout(beatTimer);
         phase = null;
         // טעינה באמצע משחק: מציגים את מה שהיה בפוקוס
         if (v.focusSuspect) {
@@ -837,6 +981,34 @@ export function mount(root) {
         nextRotate = holdUntil;
         corkNext = now + CORK_PAGE_MS;
       }
+      // חקירה: שאלה או הטחה חדשה מחזירה את כרטיס החשוד לפוקוס, כדי שגם מי שלא מחזיק את תיק המשטרה יעקוב
+      let ixEvent = null;
+      if (prev && prev.interro && v.interro && v.phase === 'play') {
+        for (const s of v.suspects) {
+          const a = prev.interro[s.id];
+          const b = v.interro[s.id];
+          if (!a || !b || b.n <= a.n) continue;
+          const c = b.c && b.c.at >= a.n ? b.c : null;
+          const q = b.q && b.q.at >= a.n ? b.q : null;
+          if (c || q) ixEvent = { s, c, q: c ? null : q, silent: b.silentUntil > (a.silentUntil || 0) };
+        }
+      }
+      if (ixEvent) {
+        const { s, c, q } = ixEvent;
+        mode = 'suspect';
+        dossier = s.id;
+        holdUntil = nextRotate = now + DOSSIER_HOLD_MS;
+        ixNew = { sid: s.id, kind: c ? 'c' : 'q', until: now + IX_NEW_MS };
+        if (q) {
+          note = { kind: 'ask', text: `❓ שאלה בחקירה של ${s.name}: «${q.text}»` };
+          sound.fx('ask');
+        } else if (c.r !== 'break') {
+          const cost = c.r !== 'miss' ? 'לא ירדה שאלה' : ixEvent.silent ? 'נגמרו השאלות, אז אין תשובה כרגע' : 'ירדה שאלה';
+          note = { kind: c.r, text: `${RESULT[c.r]} · ${cost} · הטחה בחקירה של ${s.name}` };
+          setTimeout(() => showPulse(c.r, cost), 0); // אחרי הרינדור, כשהלוח כבר בנוי
+          sound.fx(c.r === 'miss' ? 'miss' : 'ask');
+        }
+      }
       if (mode === 'suspect' && !v.suspects.some((s) => s.id === dossier)) mode = 'evidence';
       if (!v.pinned.some((p) => p.id === spot)) spot = v.pinned.length ? last(v.pinned).id : null;
 
@@ -844,22 +1016,34 @@ export function mount(root) {
       const fresh = v.feed.filter((f) => f.id > lastFeed);
       if (fresh.length) {
         lastFeed = last(fresh).id;
+        if (!ixEvent || ixEvent.c?.r === 'break') note = null;
         if (prev) {
           const big = [...fresh].reverse().find((f) => f.kind === 'break') || [...fresh].reverse().find((f) => f.kind === 'act' || f.kind === 'event');
           const f = big || last(fresh);
           sound.fx(f.kind);
-          if (big && v.phase === 'play') {
+          if (big && v.phase === 'play' && !v.proposal) {
             const newAct = big.kind === 'act' && v.act !== prev.act;
             showBanner(big, newAct ? v.actIntro : '');
             if (newAct && v.actIntro) setTimeout(() => sound.say(`${spokenAct(v.acts[v.act - 1]?.title)}. ${v.actIntro}`), 900);
           }
         }
       }
-      if (v.phase !== 'play') {
+      // הצעת האשמה תופסת את מרכז המסך: מפנים באנר ופעימה שעוד מוצגים
+      if (v.phase !== 'play' || v.proposal) {
         banner = null;
+        clearTimeout(bannerTimer);
         slot('banner').innerHTML = '';
+        clearTimeout(pulseTimer);
+        const pu = stage.querySelector('[data-r=pulse]');
+        if (pu) pu.innerHTML = '';
       }
-      if (prev && prev.phase !== 'ended' && v.phase === 'ended' && v.result) setTimeout(() => sound.say(`${v.result.ending.title}. ${v.result.ending.text}`), 1200);
+      if (v.phase !== 'play') note = null;
+      // הסיום הגיע עכשיו: רגע מתח, ורק אחריו העמוד הראשון וההקראה (endBeat)
+      if (prev && prev.phase !== 'ended' && v.phase === 'ended' && v.result) beatDue = true;
+      if (v.phase !== 'ended' && inBeat) {
+        inBeat = false;
+        clearTimeout(beatTimer);
+      }
       if (v.paused && !(prev && prev.paused)) sound.hush();
 
       render();

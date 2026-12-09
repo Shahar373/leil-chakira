@@ -2,13 +2,23 @@
 body.role-victim { background: #000; }
 .victim { background: #efeae2; }
 .statusbar { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: calc(2px + env(safe-area-inset-top)) 14px 2px; min-height: 26px; font-size: 13px; font-weight: 600; background: #0b141a; color: #fff; flex: none; }
-.sb-clock { font-variant-numeric: tabular-nums; opacity: .85; } .sb-act { opacity: .75; }
+/* שורת מצב של טלפון: שעה קפואה, קליטה, סוללה */
+.sb-time { font-variant-numeric: tabular-nums; }
+.sb-icons { display: flex; align-items: center; gap: 6px; direction: ltr; }
+.sb-pct { font-size: 12px; opacity: .85; }
+.sb-sig { display: flex; align-items: flex-end; gap: 2px; height: 11px; }
+.sb-sig b { width: 3px; border-radius: 1px; background: #fff; } .sb-sig b:nth-child(1) { height: 4px; } .sb-sig b:nth-child(2) { height: 6px; } .sb-sig b:nth-child(3) { height: 9px; } .sb-sig b:nth-child(4) { height: 11px; opacity: .35; }
+.sb-bat { position: relative; width: 22px; height: 11px; border: 1.5px solid rgba(255,255,255,.75); border-radius: 3px; padding: 1px; display: flex; }
+.sb-bat::after { content: ""; position: absolute; right: -4px; top: 2.5px; width: 2px; height: 4px; border-radius: 0 1px 1px 0; background: rgba(255,255,255,.75); }
+.sb-bat b { width: 23%; min-width: 4px; border-radius: 1px; background: #ff5a4d; }
+.victim > .statusbar:has(+ .home) { background: #1d2b64; }
 
 .home { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; align-items: center; padding: 6vh 20px calc(24px + env(safe-area-inset-bottom)); color: #fff;
   background: radial-gradient(120% 80% at 80% 0%, #6d4aff 0%, transparent 60%), linear-gradient(160deg, #1d2b64, #b24592 90%); }
+.home-top { align-self: stretch; display: flex; justify-content: flex-end; margin: -4vh -8px 2vh; }
 .home-clock { font-size: 64px; font-weight: 200; line-height: 1; font-variant-numeric: tabular-nums; }
-.home-owner { margin-top: 6px; opacity: .85; font-size: 14px; }
-.home-act { margin-top: 10px; padding: 4px 14px; border-radius: 999px; background: rgba(255,255,255,.18); font-size: 14px; }
+.home-day { margin-top: 6px; font-size: 15px; opacity: .9; }
+.home-owner { margin-top: 10px; padding: 4px 14px; border-radius: 999px; background: rgba(255,255,255,.18); font-size: 14px; }
 .home-search { margin-top: 18px; min-height: 46px; width: 100%; max-width: 340px; padding: 0 18px; border-radius: 999px; background: rgba(255,255,255,.2); color: #fff; text-align: center; }
 .apps { margin-top: auto; display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; width: 100%; padding: 16px 10px; border-radius: 28px; background: rgba(255,255,255,.18); backdrop-filter: blur(10px); }
 .home .statusbar .hdr-btn { height: 36px; }
@@ -31,6 +41,7 @@ body.role-victim { background: #000; }
 .chat-row-main small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .chat-row-side { display: flex; flex-direction: column; align-items: center; gap: 4px; }
 .chat-row-side .badge { position: static; background: #25d366; }
+.chat-row-side .dot { background: #25d366; }
 
 .chat { padding: 10px 6px 16px; display: flex; flex-direction: column; gap: 2px;
   background: #efeae2 radial-gradient(#d9d2c5 1px, transparent 1px) 0 0 / 18px 18px; }
@@ -47,7 +58,20 @@ body.role-victim { background: #000; }
 .bubble { position: relative; padding: 7px 10px 18px; border-radius: 10px; background: #fff; box-shadow: 0 1px 1px rgba(0,0,0,.12); min-width: 84px; display: flex; flex-direction: column; gap: 4px; font-size: 1rem; }
 .msg.me .bubble { background: #d9fdd3; }
 .msg.new .bubble { box-shadow: 0 1px 1px rgba(0,0,0,.12), inset 4px 0 0 #25a35a, inset -4px 0 0 #25a35a; }
-.bubble time { position: absolute; bottom: 3px; inset-inline-end: 8px; font-size: 11px; opacity: .6; }
+.bubble time { position: absolute; bottom: 3px; inset-inline-end: 8px; font-size: 11px; opacity: .6; display: flex; gap: 3px; align-items: center; }
+.ticks { font-style: normal; color: #1d9bf0; letter-spacing: -3px; padding-inline-end: 3px; font-size: 12px; }
+/* זנב לבועה הראשונה ברצף */
+.msg.first { margin-top: 6px; }
+.msg.first .bubble::before { content: ""; position: absolute; top: 0; width: 10px; height: 12px; background: inherit; }
+.msg.them.first .bubble { border-start-start-radius: 0; } .msg.them.first .bubble::before { inset-inline-start: -7px; clip-path: polygon(0 0, 100% 0, 100% 100%); }
+.msg.me.first .bubble { border-start-end-radius: 0; } .msg.me.first .bubble::before { inset-inline-end: -7px; clip-path: polygon(0 0, 100% 0, 0 100%); }
+[dir=rtl] .msg.them.first .bubble::before { clip-path: polygon(0 0, 100% 0, 0 100%); } [dir=rtl] .msg.me.first .bubble::before { clip-path: polygon(0 0, 100% 0, 100% 100%); }
+.msg.pinned .bubble { box-shadow: 0 1px 1px rgba(0,0,0,.12), 0 0 0 2px #ffd84a; }
+.msg[data-long] .bubble { -webkit-user-select: none; user-select: none; }
+.coach { flex: none; padding: 8px 14px; background: #fff7d6; color: #5c4a00; font-size: .875rem; text-align: center; border-top: 1px solid #eadfae; }
+.composer { flex: none; display: flex; align-items: center; gap: 8px; padding: 6px 8px; background: #f0f2f5; width: 100%; }
+.composer span { flex: 1; min-height: 40px; display: flex; align-items: center; padding: 0 16px; border-radius: 999px; background: #fff; color: #8696a0; font-size: .9375rem; text-align: start; }
+.composer i { flex: none; width: 40px; height: 40px; border-radius: 50%; background: #b6bfc5; display: flex; align-items: center; justify-content: center; font-style: normal; filter: grayscale(1); }
 .sender { font-size: .8125rem; }
 .deleted { font-style: italic; opacity: .6; }
 .recovered { font-size: .78rem; font-weight: 700; color: #b45309; }

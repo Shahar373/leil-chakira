@@ -92,6 +92,8 @@ export function buildIndex(c) {
     ev[id] = {
       id,
       title: a?.title || clip(auto.title, 60),
+      // שורת מקור קצרה (מי · איפה · מתי), לתצוגה מתחת לכותרת
+      sub: clip(auto.sub || '', 80),
       short: a?.short || clip(auto.short),
       detail: a?.detail || '',
       owner: it.owner,
@@ -119,7 +121,11 @@ export function buildIndex(c) {
         visible: (s) => chatVis(s) && (m.deleted && !m.recover ? met(m.requires, s) : contentVisible(m, s)),
       };
       if (m.kind === 'system' || (m.deleted && !m.recover)) add(it);
-      else add(it, { title: `${who} · ${chat.name} · ${m.time}`, short: text });
+      else {
+        // הכותרת היא ההודעה עצמה: "מי · צ׳אט · שעה" זהה לכל ההודעות באותו צ׳אט ולא אומר כלום על הלוח
+        const where = [...new Set([who, chat.name])].join(' · ') + (m.time ? ` · ${m.time}` : '');
+        add(it, { title: text || where, sub: where, short: text });
+      }
     }
   }
   const simple = (list, owner, kind, mk) => {
@@ -149,7 +155,7 @@ export function buildIndex(c) {
       questions[q.id] = { suspect: sid, version: vid, q };
       add(
         { id: q.id, owner: 'police', kind: 'answer', evidence: q.evidence, text: `${q.text} ${q.answer}`, visible: (s) => !!s.asked[q.id] },
-        { title: `${susName(sid)} עונה`, short: q.answer },
+        { title: q.answer, sub: `${susName(sid)} · תשובה בחקירה`, short: q.answer },
       );
     };
     for (const q of sus.questions || []) addQ(q, null);
@@ -161,7 +167,7 @@ export function buildIndex(c) {
         claims[cl.id] = { suspect: sid, version: v.id, claim: cl };
         add(
           { id: cl.id, owner: 'police', kind: 'claim', evidence: cl.evidence, text: cl.text, visible: reached },
-          { title: susClaims(sid), short: cl.text },
+          { title: cl.text, sub: susClaims(sid), short: cl.text },
         );
       }
       for (const q of v.questions || []) addQ(q, v.id);

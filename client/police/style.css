@@ -4,7 +4,9 @@ body.role-police { background: #0a1220; }
 .topbar { display: flex; align-items: center; gap: 8px; padding: calc(4px + env(safe-area-inset-top)) 8px 4px 12px; min-height: 56px; background: #0a1220; border-bottom: 2px solid #c9a227; flex: none; }
 .topbar b { flex: 1; font-size: 1.125rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .shield { font-size: 24px; } .top-clock { font-variant-numeric: tabular-nums; opacity: .8; font-size: 14px; }
+/* הילדים לא מתכווצים: רשימה ארוכה נגללת, ולא נדחסת לגובה המסך */
 .body { padding: 12px; display: flex; flex-direction: column; gap: 10px; }
+.body > * { flex: none; }
 .body.panel { padding: 0; }
 .tabs { flex: none; display: flex; background: #0a1220; border-top: 1px solid #22324d; padding-bottom: env(safe-area-inset-bottom); }
 .tabs button { flex: 1; min-height: 54px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; padding: 6px 4px; font-size: 12px; opacity: .65; text-align: center; }
@@ -24,6 +26,7 @@ body.role-police { background: #0a1220; }
 .sus-meta { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 2px; }
 .tag { font-size: 12px; padding: 2px 8px; border-radius: 999px; background: #22324d; }
 .tag.new { background: #2563eb; color: #fff; font-weight: 700; } .tag.mute { background: #3a2222; color: #ffc9c0; }
+.tag.idle { background: transparent; border: 1px dashed #5b6b85; opacity: .85; }
 .tag b { font-variant-numeric: tabular-nums; }
 .broke { font-size: 12px; font-weight: 700; color: #ff8a7a; border: 1.5px solid #ff8a7a; padding: 2px 8px; border-radius: 6px; transform: rotate(-4deg); flex: none; }
 .sus-head { display: flex; gap: 12px; align-items: center; padding: 4px 2px 10px; }
@@ -39,14 +42,30 @@ body.role-police { background: #0a1220; }
 .line.me .say { background: #2563eb; color: #fff; }
 .line.me .say.confront { background: #8a6400; }
 .against { font-size: .875rem; opacity: .9; }
-/* גרסה קודמת נשארת קריאה: רקע עמום ותווית, בלי קו חוצה */
+/* גרסה קודמת נשארת קריאה: רקע עמום ותווית. רק המשפט שעליו היא נשברה מקבל קו חוצה וחותמת */
 .line.ver.old .say { background: #c9d0db; color: #2b3340; border: 1px dashed #7a8596; }
 .line.ver.cur .say { background: #f4f6fa; border: 2px solid #c9a227; }
 .claim-row { display: flex; align-items: center; gap: 2px; }
 .claim { flex: 1; min-height: 44px; padding: 8px 10px; border-radius: 10px; font-size: 1.0625rem; }
 button.claim { background: #fff; border: 2px solid #d5dbe5; }
 button.claim.sel { border-color: #c0392b; background: #ffe9e5; font-weight: 600; }
-.claim.static { padding-inline: 2px; }
+.claim.static { padding-inline: 2px; display: flex; align-items: center; gap: 8px; }
+.claim.static > span { flex: 1; min-width: 0; }
+.claim.broken > span { text-decoration: line-through; text-decoration-color: #c0392b; text-decoration-thickness: 2px; color: #6b2a22; }
+.stamp { flex: none; font-style: normal; font-size: 15px; width: 34px; height: 34px; border-radius: 50%; border: 2px solid #c0392b; background: #ffe1dc; display: flex; align-items: center; justify-content: center; transform: rotate(-10deg); }
+.claim.fresh .stamp { animation: stamp .5s cubic-bezier(.2,1.5,.4,1) both; }
+.claim.fresh > span { animation: strike .5s both; }
+@keyframes stamp { from { transform: scale(3) rotate(20deg); opacity: 0; } to { transform: rotate(-10deg); opacity: 1; } }
+@keyframes strike { from { text-decoration-color: transparent; color: inherit; } }
+/* שתיקה לפני תגובה */
+.say.typing { flex-direction: row; gap: 5px; padding: 14px 16px; }
+.say.typing i { width: 8px; height: 8px; border-radius: 50%; background: #7a8596; animation: dots 1s infinite; }
+.say.typing i:nth-child(2) { animation-delay: .15s; } .say.typing i:nth-child(3) { animation-delay: .3s; }
+@keyframes dots { 0%, 60%, 100% { transform: none; opacity: .4; } 30% { transform: translateY(-5px); opacity: 1; } }
+.line.res.break .say small { font-size: .9375rem; color: #b3261a; opacity: 1; }
+.line.res.boom { animation: boom .6s cubic-bezier(.2,1.4,.4,1) both; }
+@keyframes boom { 0% { transform: scale(.6); opacity: 0; } 55% { transform: scale(1.06) rotate(-1deg); opacity: 1; } 100% { transform: none; } }
+.line.ver.pop { animation: pop .5s .5s both; }
 .line.res.break .say { background: #ffe1dc; border: 2px solid #c0392b; }
 .line.res.miss .say { background: #d5d9e0; }
 .line.res.early .say { background: #fff3c4; }
@@ -66,4 +85,7 @@ button.claim.sel { border-color: #c0392b; background: #ffe9e5; font-weight: 600;
 .police .res-row { border-color: #22324d; }
 @media (max-height: 430px) {
   .topbar { min-height: 46px; } .tabs button { min-height: 44px; font-size: 0; } .picked.none { display: none; } .sus-head { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .claim.fresh .stamp, .claim.fresh > span, .say.typing i, .line.res.boom, .line.ver.pop { animation: none; }
 }

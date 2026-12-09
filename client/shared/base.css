@@ -47,18 +47,25 @@ mark.hit { background: #ffe066; color: #1c1f26; border-radius: 3px; padding: 0 1
 .mark.ok { background: #16a34a; } .mark.no { background: #c0392b; }
 .linkbtn { color: #027eb5; font-size: .875rem; align-self: flex-start; min-height: 44px; padding: 0 4px; text-decoration: underline; }
 .linkbtn.on-light { align-self: center; }
+.linkbtn.on-dark { align-self: center; color: #9cc7ff; }
 
 /* כפתור סימון ראיה: גדול (מסמך / תמונה / פתק) וקטן (הודעה / משפט) */
 .pin { display: inline-flex; align-items: center; gap: 4px; min-height: 44px; padding: 8px 16px; border-radius: 999px; background: #fff3c4; color: #7a5b00; border: 1px solid #e6c65a; font-size: .875rem; font-weight: 600; }
 .pin.done { background: #e7f6ea; color: #1f7a36; border-color: #a9dcb5; }
 .mpin { flex: none; width: 44px; height: 44px; display: inline-flex; align-items: center; justify-content: center; align-self: center; }
-.mpin i { font-style: normal; font-size: 15px; width: 28px; height: 28px; border-radius: 50%; display: flex; align-items: center; justify-content: center; filter: grayscale(1); opacity: .36; transition: opacity .15s, background .15s; }
-.mpin:active i { opacity: .8; }
-.mpin.on i { filter: none; opacity: 1; background: #ffd84a; box-shadow: 0 0 0 2px #b88a00; }
+.mpin i { font-style: normal; font-size: 13px; width: 26px; height: 26px; border-radius: 50%; display: flex; align-items: center; justify-content: center; filter: grayscale(1); opacity: .2; transition: opacity .15s, background .15s, transform .15s; }
+.mpin:active i { opacity: .8; transform: scale(1.15); }
+.mpin.on i { filter: none; opacity: 1; font-size: 15px; background: #ffd84a; box-shadow: 0 0 0 2px #b88a00; animation: pin-in .3s cubic-bezier(.2,1.6,.4,1); }
+@keyframes pin-in { from { transform: scale(.4) rotate(-30deg); } to { transform: none; } }
+/* הודעה / משפט שנלחצים לחיצה ארוכה: בלי בחירת טקסט ובלי תפריט של הדפדפן */
+[data-long] { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
 
 /* כפתורי כותרת (השהיה, סגירה) */
 .hdr-btn { flex: none; width: 44px; height: 44px; border-radius: 50%; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; font-size: 18px; opacity: .8; }
 .hdr-btn:active { background: rgba(127,127,127,.3); }
+/* סמל השהיה מצויר: לא תלוי בגופן האימוג׳י של המכשיר */
+.ico-pause { display: inline-block; width: .75em; height: .85em; border-inline: .26em solid currentColor; box-sizing: border-box; vertical-align: -.08em; font-style: normal; }
+.overlay-icon .ico-pause { width: .7em; height: .8em; }
 
 /* מסך כניסה */
 .entry { min-height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; padding: 24px; color: #e8eaf0; text-align: center; }
@@ -81,6 +88,19 @@ mark.hit { background: #ffe066; color: #1c1f26; border-radius: 3px; padding: 0 1
 .ready-row { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
 .ready { padding: 5px 12px; border-radius: 999px; background: rgba(127,127,127,.18); font-size: .875rem; }
 .ready.on { background: #16a34a; color: #fff; }
+.ending > * { flex: none; }
+.ending.end-intro { align-items: center; justify-content: center; text-align: center; }
+.end-icon { font-size: 64px; line-height: 1; }
+.end-kicker { font-size: .8125rem; font-weight: 700; letter-spacing: .08em; color: #f2cf52; }
+.reveal-label { font-size: .8125rem; font-weight: 700; color: #7a5b00; }
+.reveal-guess { display: flex; align-items: center; font-size: 1.1875rem; font-weight: 700; }
+.reveal-card.ok { border-inline-start: 6px solid #16a34a; } .reveal-card.no { border-inline-start: 6px solid #c0392b; }
+.reveal-truth { padding: 8px 12px; border-radius: 10px; background: #f4f6fa; }
+.reveal-verdict { display: flex; flex-direction: column; gap: 10px; align-items: center; text-align: center; padding: 10px 0; }
+.end-next { display: flex; flex-direction: column; gap: 4px; align-items: stretch; padding-bottom: 12px; }
+.end-thanks { text-align: center; font-size: .875rem; opacity: .7; padding-bottom: 12px; }
+.pop { animation: pop .45s cubic-bezier(.2,1.3,.4,1); }
+@keyframes pop { from { transform: translateY(18px) scale(.94); opacity: 0; } to { transform: none; opacity: 1; } }
 .ending h1 { font-size: 1.75rem; } .ending-score { font-size: 40px; color: #f5c518; letter-spacing: 6px; }
 .ending-text { font-size: 1.125rem; }
 .ending .card { color: #1c1f26; } .ending .stats { flex-direction: row; flex-wrap: wrap; justify-content: space-between; }
@@ -89,6 +109,10 @@ mark.hit { background: #ffe066; color: #1c1f26; border-radius: 3px; padding: 0 1
 .proof-list { display: flex; flex-wrap: wrap; gap: 6px; }
 .proof-chip { font-size: .8125rem; padding: 3px 10px; border-radius: 10px; background: #fff3c4; color: #5c4400; }
 .proof-chip.none { background: rgba(127,127,127,.18); color: inherit; opacity: .75; }
+.proof-chip.big { display: flex; align-items: center; gap: 4px; font-size: .9375rem; padding: 2px 4px 2px 12px; padding-inline: 12px 2px; }
+.proof-chip.big span { flex: 1; min-width: 0; }
+.proof-chip.big button { flex: none; width: 40px; height: 40px; border-radius: 50%; text-align: center; opacity: .7; }
+.proof-picked { display: flex; flex-direction: column; gap: 6px; }
 .proofmark { font-weight: 600; opacity: 1; }
 .proofmark.ok { color: #15803d; } .proofmark.no { color: #b03a2e; }
 .recap { display: flex; flex-direction: column; padding: 8px 12px; border-radius: 12px; background: #f4f6fa; color: #1c1f26; text-align: start; align-self: stretch; }
@@ -102,12 +126,16 @@ mark.hit { background: #ffe066; color: #1c1f26; border-radius: 3px; padding: 0 1
 .seg button { flex: 1 1 auto; text-align: center; min-height: 44px; padding: 9px 4px; border-radius: 9px; font-weight: 600; font-size: 14px; white-space: nowrap; }
 .seg button.sel { background: #fff; color: #1c1f26; box-shadow: 0 1px 3px rgba(0,0,0,.2); }
 .panel-body { padding: 0 12px 24px; display: flex; flex-direction: column; gap: 10px; }
+.panel-body > * { flex: none; }
+.hq-strip { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin: 10px 12px 0; padding: 6px 12px; border-radius: 10px; background: rgba(127,127,127,.14); font-size: .8125rem; }
+.hq-strip b { font-variant-numeric: tabular-nums; font-size: .9375rem; }
 .slots { font-size: .875rem; padding: 8px 12px; border-radius: 10px; background: rgba(127,127,127,.18); }
 .slots.full { background: #5c4400; color: #ffe9a6; }
 .filters { padding-bottom: 2px; }
 .ev-card { background: #fff; border-radius: 12px; border-inline-start: 6px solid var(--link, #d7dbe3); overflow: hidden; color: #1c1f26; }
 .ev-head { display: flex; align-items: center; gap: 10px; padding: 12px; width: 100%; min-height: 48px; }
-.ev-title { flex: 1; font-weight: 600; }
+.ev-title { flex: 1; min-width: 0; font-weight: 600; display: flex; flex-direction: column; overflow-wrap: anywhere; }
+.ev-sub { font-weight: 400; }
 .ev-body { padding: 0 12px 12px; display: flex; flex-direction: column; gap: 10px; }
 .ev-label { font-size: .8125rem; font-weight: 700; opacity: .7; margin-top: 4px; }
 .ev-label.sub { font-weight: 600; }
@@ -118,7 +146,14 @@ mark.hit { background: #ffe066; color: #1c1f26; border-radius: 3px; padding: 0 1
 .option { min-height: 48px; padding: 12px 14px; border-radius: 10px; background: #f0f2f6; color: #1c1f26; border: 2px solid transparent; width: 100%; }
 .option.sel { border-color: #2563eb; background: #e3ecff; font-weight: 600; }
 .option.ev { display: flex; flex-direction: column; gap: 2px; }
-.acc-sec { display: flex; flex-direction: column; gap: 8px; padding-bottom: 12px; border-bottom: 1px dashed #cfd5df; }
+.acc-sec { display: flex; flex-direction: column; gap: 8px; }
+.acc-q { font-size: 1.125rem; }
+.acc-steps { display: flex; gap: 4px; padding: 4px; border-radius: 12px; background: #eef1f6; }
+.acc-steps button { flex: 1; min-height: 44px; padding: 4px 2px; border-radius: 9px; font-size: .8125rem; font-weight: 600; text-align: center; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; opacity: .7; }
+.acc-steps button i { font-style: normal; width: 20px; height: 20px; border-radius: 50%; background: #cfd5df; font-size: 12px; display: flex; align-items: center; justify-content: center; }
+.acc-steps button.done i { background: #16a34a; color: #fff; }
+.acc-steps button.sel { background: #fff; opacity: 1; box-shadow: 0 1px 3px rgba(0,0,0,.2); }
+.acc-nav { flex-wrap: nowrap; } .acc-nav .btn.ghost { flex: 0 0 auto; }
 .card.hint.done { opacity: .7; }
 .lvl { display: inline-block; font-size: 12px; font-weight: 700; padding: 1px 7px; border-radius: 6px; background: #fff3c4; color: #7a5b00; margin-inline-end: 4px; }
 .panel .card { color: #1c1f26; }
@@ -138,6 +173,15 @@ mark.hit { background: #ffe066; color: #1c1f26; border-radius: 3px; padding: 0 1
 .lock-prompt { font-size: 1.0625rem; max-width: 340px; }
 .lock-input { width: 100%; max-width: 260px; min-height: 52px; border-radius: 12px; border: 2px solid #9aa3b2; background: #fff; color: #1c1f26; font: inherit; font-size: 1.25rem; text-align: center; letter-spacing: 2px; padding: 8px 12px; }
 .lock-input:disabled { opacity: .5; }
+.lock-input.shake { animation: shake .4s; border-color: #c0392b; }
+@keyframes shake { 20% { transform: translateX(9px); } 40% { transform: translateX(-9px); } 60% { transform: translateX(6px); } 80% { transform: translateX(-6px); } }
+/* נעילה שנפתחה זה עתה: המנעול קופץ ונעלם, והתוכן נחשף */
+.just-open { position: relative; }
+.just-open > :not(.unlock-burst) { animation: reveal .7s .35s both; }
+.unlock-burst { position: absolute; inset: 0; display: flex; align-items: flex-start; justify-content: center; padding-top: 18vh; pointer-events: none; z-index: 2; animation: burst 1.1s ease-out both; }
+.unlock-burst span { font-size: 84px; line-height: 1; filter: drop-shadow(0 6px 14px rgba(0,0,0,.3)); }
+@keyframes burst { 0% { transform: scale(.5); opacity: 0; } 25% { transform: scale(1.15); opacity: 1; } 60% { transform: scale(1); opacity: 1; } 100% { transform: scale(1.5); opacity: 0; } }
+@keyframes reveal { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
 .lockbox .btn { min-width: 160px; }
 
 /* חיפוש */
@@ -168,11 +212,12 @@ mark.hit { background: #ffe066; color: #1c1f26; border-radius: 3px; padding: 0 1
 @keyframes rise { from { transform: translateY(30%); opacity: .5; } to { transform: none; opacity: 1; } }
 
 /* טוסטים והתראות */
-#toasts { position: fixed; bottom: calc(168px + env(safe-area-inset-bottom)); inset-inline: 0; display: flex; flex-direction: column; align-items: center; gap: 8px; z-index: 80; pointer-events: none; }
+/* --notice-top: מתחת לכותרת של המסך הנוכחי (כל לקוח קובע). במטה החקירה: מתחת ללשוניות */
+#toasts { position: fixed; top: calc(var(--notice-top, 64px) + var(--banners-h, 0px)); inset-inline: 0; display: flex; flex-direction: column; align-items: center; gap: 8px; z-index: 80; pointer-events: none; transition: top .2s; }
 .toast { background: #1c1f26; color: #fff; padding: 10px 18px; border-radius: 18px; box-shadow: 0 6px 20px rgba(0,0,0,.35); border: 1px solid rgba(255,255,255,.18); transition: opacity .4s, transform .4s; max-width: 88vw; text-align: center; }
-.toast.err { background: #a32b20; } .toast.out { opacity: 0; transform: translateY(10px); }
+.toast.err { background: #a32b20; } .toast.out { opacity: 0; transform: translateY(-10px); }
 /* הבאנרים יושבים מתחת לכותרת, כדי לא לכסות את כפתור החזרה ואת ההשהיה */
-#banners { position: fixed; top: calc(64px + env(safe-area-inset-top)); inset-inline: 8px; display: flex; flex-direction: column; gap: 8px; z-index: 55; pointer-events: none; }
+#banners { position: fixed; top: var(--notice-top, 64px); inset-inline: 8px; display: flex; flex-direction: column; gap: 8px; z-index: 55; pointer-events: none; }
 .banner { pointer-events: auto; display: flex; align-items: stretch; width: 100%; max-width: 464px; margin: 0 auto; border-radius: 18px; background: rgba(250,250,252,.98); color: #1c1f26;
   box-shadow: 0 10px 30px rgba(0,0,0,.45); animation: drop .35s cubic-bezier(.2,1.2,.4,1); transition: opacity .3s, transform .3s; overflow: hidden; }
 .banner-main { flex: 1; min-width: 0; padding: 12px 14px; min-height: 56px; }
@@ -181,8 +226,13 @@ mark.hit { background: #ffe066; color: #1c1f26; border-radius: 3px; padding: 0 1
 .banner-icon { font-size: 28px; flex: none; } .banner-text { flex: 1; display: flex; flex-direction: column; min-width: 0; }
 .banner-text span { opacity: .8; font-size: .9rem; }
 .banner .banner-text span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* רגע גדול מהטלפון השני: גרסה שנשברה */
+.banner.moment { cursor: pointer; }
+.banner.moment.break { background: #b3261a; color: #fff; animation: drop .35s cubic-bezier(.2,1.2,.4,1), thud .5s .35s; }
+.banner.moment.break b { font-size: 1.0625rem; }
+@keyframes thud { 20% { transform: rotate(-1.5deg) scale(1.03); } 50% { transform: rotate(1deg); } 100% { transform: none; } }
 /* פעמון צף: התראות שהבאנר שלהן כבר התכווץ ועוד לא נפתחו */
-#bell { position: fixed; z-index: 50; inset-inline-start: 10px; bottom: calc(150px + env(safe-area-inset-bottom)); width: 52px; height: 52px; border-radius: 50%; background: #f2cf52; color: #1c1f26; font-size: 24px; text-align: center; box-shadow: 0 6px 18px rgba(0,0,0,.45); }
+#bell { position: fixed; z-index: 50; inset-inline-end: 8px; top: calc(96px + env(safe-area-inset-top)); width: 42px; height: 42px; line-height: 42px; padding: 0; opacity: .94; border-radius: 50%; background: #f2cf52; color: #1c1f26; font-size: 20px; text-align: center; box-shadow: 0 6px 18px rgba(0,0,0,.45); }
 #bell .badge { top: -2px; inset-inline-end: -2px; }
 @keyframes drop { from { transform: translateY(-120%); } to { transform: none; } }
 
@@ -200,10 +250,14 @@ body.offline::after { content: "אין חיבור. מתחברים מחדש…"; 
 .hl .bubble, .say.hl, .claim.hl { animation: flash 2.4s ease-out 1; }
 
 @media (prefers-reduced-motion: reduce) {
-  .banner, .sheet, .hl .bubble, .say.hl, .claim.hl { animation: none; }
-  .toast, .banner { transition: none; }
+  .banner, .banner.moment.break, .sheet, .hl .bubble, .say.hl, .claim.hl, .pop, .mpin.on i, .lock-input.shake, .unlock-burst, .just-open > :not(.unlock-burst) { animation: none; }
+  .unlock-burst { display: none; }
+  .toast, .banner, #toasts { transition: none; }
 }
 /* מסך נמוך (טלפון שוכב): מצמצמים ריפודים כדי להשאיר מקום לתוכן */
 @media (max-height: 430px) {
   .seg { margin: 6px 12px; } .overlay-card { padding: 14px; gap: 8px; } .overlay-icon { display: none; }
 }
+
+/* הפעמון לא מכסה גיליון פתוח */
+body:has(.sheet) #bell { display: none; }

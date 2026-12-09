@@ -213,11 +213,25 @@ test('האשמה סופית: ראיות מוצמדות, הצעה בטלפון א
   await voteNext(3);
   await vic.click('[data-act=go][data-screen=panel]');
   await vic.click('[data-act=ptab][data-tab=act]');
-  await vic.click('[data-act=acc][data-key=culprit][data-val=s3]');
-  await vic.click('[data-act=acc][data-val=m2]');
-  await vic.click('[data-act=acc][data-val=h2]');
-  assert.ok(await vic.locator('[data-act=propose]').isDisabled(), 'אי אפשר להגיש בלי ראיות');
-  for (const k of ['culprit', 'motive', 'method']) await vic.click(`[data-act=proof][data-key=${k}][data-ev=ev_car]`);
+  // שלב אחר שלב: בוחרים תשובה, מצמידים הוכחה מתוך הגיליון, וממשיכים
+  const steps = [['culprit', 's3'], ['motive', 'm2'], ['method', 'h2']];
+  for (const [i, [k, val]] of steps.entries()) {
+    await see(vic, `.accuse[data-acc-step="${i}"]`);
+    await vic.click(`[data-act=acc][data-key=${k}][data-val=${val}]`);
+    if (i === 0) {
+      // בלי הוכחות אי אפשר להגיש
+      await vic.click('.acc-steps [data-act=acc-step][data-step="3"]');
+      assert.ok(await vic.locator('[data-act=propose]').isDisabled(), 'אי אפשר להגיש בלי ראיות');
+      await see(vic, '[data-missing]');
+      await vic.click('.acc-steps [data-act=acc-step][data-step="0"]');
+    }
+    await vic.click(`[data-act=proof-open][data-key=${k}]`);
+    await vic.click(`.sheet [data-act=proof][data-key=${k}][data-ev=ev_car]`);
+    await vic.click('.sheet [data-act=proof-close]');
+    await see(vic, '.sheet', { state: 'detached' });
+    await vic.click(`.acc-nav [data-act=acc-step][data-step="${i + 1}"]`);
+  }
+  await see(vic, '.accuse[data-acc-step="3"]');
   await vic.click('[data-act=propose]');
   await see(tv, '.tv-accuse');
   await see(pol, '[data-overlay=proposal]');
@@ -226,8 +240,12 @@ test('האשמה סופית: ראיות מוצמדות, הצעה בטלפון א
   await hold(pol, '[data-hold=approve]');
   await see(tv, '.tv-end');
   await see(vic, '.ending');
-  await see(pol, '.ending');
+  await see(pol, '.ending.end-intro'); // קודם מסתכלים יחד בטלוויזיה
+  await pol.click('[data-act=end-next]');
+  await see(pol, '.reveal-card[data-result]');
+  await pol.click('[data-act=end-all]');
   await seeText(pol, 'מה באמת קרה');
+  await see(pol, '[data-end=secrets]');
 });
 
 test('משחק חדש מעמוד הניהול מחזיר את כולם ללובי', async () => {

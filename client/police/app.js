@@ -1,6 +1,6 @@
 // תיק המשטרה: מסמכים, חקירות (שאלות והטחת ראיות במשפטים), חיפוש ומטה החקירה.
-import { esc, plural, byGender, markText, snippet, sfx, toast, store, makeClock, makeNotifier, makeFeedWatch, makeRouter, makeSeenTracker, renderKeepScroll, tickTimers, bindHold, forgetScroll } from '../shared/util.js';
-import { newPanelState, fixPanelState, panelHTML, panelAction, panelBadge, lobbyHTML, overlayHTML, endingHTML, pinButton, miniPin, pauseButton, lockHTML, unlockAction } from '../shared/panel.js';
+import { esc, plural, cap99, byGender, markText, snippet, sfx, toast, store, makeClock, makeNotifier, makeFeedWatch, makeRouter, makeSeenTracker, renderKeepScroll, tickTimers, bindHold, bindLongPress, placeNotices, forgetScroll } from '../shared/util.js';
+import { newPanelState, fixPanelState, panelHTML, panelAction, panelBadge, panelBack, evMeta, lockFx, unlockBurst, lobbyHTML, overlayHTML, endingHTML, pinButton, miniPin, pauseButton, lockHTML, unlockAction } from '../shared/panel.js';
 
 const KIND = { report: 'דוח', testimony: 'עדות', document: 'מסמך', lab: 'מעבדה', photo: 'צילום' };
 const TABS = ['docs', 'doc', 'suspects', 'suspect', 'search', 'panel'];
@@ -21,14 +21,31 @@ export function mount(root, ctx) {
   let room = { claim: null, sheet: null, ev: null, q: null };
   let t = { enter: true, hl: null, mark: '', toBottom: false };
   let restored = false;
+  // הרגע שבו גרסה נשברת מול העיניים: קודם שתיקה קצרה ("…"), ואז התגובה, החותמת והגרסה החדשה
+  let beat = null; // { sid, phase: 'typing' | 'show' }
+  let beatTimer = 0;
+  const calm = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
   const seen = makeSeenTracker((ids) => ctx.act({ a: 'seen', ids }, { quiet: true }));
   const feedWatch = makeFeedWatch('police');
-  const notifier = makeNotifier('police', (open) => {
-    if (open.app === 'doc') go(open.id ? 'doc' : 'docs', open.id);
-    else if (open.app === 'suspect') go(open.id ? 'suspect' : 'suspects', open.id);
-    else if (open.app === 'panel') openPanel(open.tab);
-  });
+  const notifier = makeNotifier(
+    'police',
+    (open) => {
+      if (open.app === 'doc') go(open.id ? 'doc' : 'docs', open.id);
+      else if (open.app === 'suspect') go(open.id ? 'suspect' : 'suspects', open.id);
+      else if (open.app === 'panel') openPanel(open.tab);
+    },
+    {
+      // המטה כבר פתוח: מחליפים לשונית במקום באנר שמכסה אותה
+      intercept(n) {
+        if (n.open?.app !== 'panel' || ui.tab !== 'panel' || view?.phase !== 'play' || ui.panel.proofSheet) return false;
+        if (n.open.tab) ui.panel.tab = n.open.tab;
+        toast(`${n.icon || '🔔'} ${n.title}`);
+        render();
+        return true;
+      },
+    },
+  );
   const route = () => ({ tab: ui.tab, id: ui.id });
   const closeSheet = () => ((room.sheet = null), (room.ev = null), (room.q = null));
   const router = makeRouter(
@@ -36,7 +53,7 @@ export function mount(root, ctx) {
     () => {
       // "אחורה" של אנדרואיד סוגר קודם מגירה או חלון אישור
       if (room.sheet) return closeSheet(), render(), true;
-      if (ui.panel.pauseAsk) return (ui.panel.pauseAsk = false), render(), true;
+      if (panelBack(ui.panel)) return render(), true;
       return false;
     },
   );
@@ -80,13 +97,16 @@ export function mount(root, ctx) {
     `<div class="topbar">${back ? `<button class="back" data-act="up" aria-label="חזרה">›</button>` : '<span class="shield">🛡️</span>'}<b dir="auto">${esc(title)}</b><span class="top-clock" id="clock" data-clock></span>${pauseButton()}</div>`;
 
   function nav() {
-    const unread = view.file.documents.filter((d) => d.isNew).length;
-    const fresh = view.file.suspects.filter((s) => s.isNew).length;
+    // התגים סופרים רק מה שהגיע במהלך המשחק: מסמך חדש, גרסה חדשה. מה שהיה שם מההתחלה מסומן בנקודה ברשימה
+    const unread = view.file.documents.filter((d) => d.isNew && d.late).length;
+    const fresh = view.file.suspects.filter((s) => s.isNew && versionsOf(s) > 1).length;
     const cur = PARENT[ui.tab] || ui.tab;
     const b = (id, icon, label, badge) =>
-      `<button class="${cur === id ? 'sel' : ''}" data-act="tab" data-tab="${id}" ${cur === id ? 'aria-current="page"' : ''}><span>${icon}${badge ? `<i class="badge">${badge}</i>` : ''}</span>${label}</button>`;
+      `<button class="${cur === id ? 'sel' : ''}" data-act="tab" data-tab="${id}" ${cur === id ? 'aria-current="page"' : ''}><span>${icon}${badge ? `<i class="badge">${typeof badge === 'number' ? cap99(badge) : badge}</i>` : ''}</span>${label}</button>`;
     return `<nav class="tabs" aria-label="ניווט">${b('docs', '📄', 'מסמכים', unread)}${b('suspects', '🎙️', 'חקירות', fresh)}${b('search', '🔎', 'חיפוש', 0)}${b('panel', '🕵️', 'המטה', panelBadge(view, notifier))}</nav>`;
   }
+
+  const versionsOf = (it) => it.transcript.filter((l) => l.k === 's').length;
 
   function docs() {
     return `${top('תיק חקירה: ' + view.title)}<div class="body" data-scroll>${view.file.documents
@@ -106,7 +126,8 @@ export function mount(root, ctx) {
     if (d.lock)
       return `${top(KIND[d.kind] || 'מסמך', 'docs')}<div class="body" data-scroll><article class="paper"><div class="paper-stamp">משטרת ישראל · חסוי</div><h2 dir="auto">${esc(d.title)}</h2>${lockHTML(d.id, d.lock, clock.now())}</article></div>`;
     if (d.isNew) seen.add([d.key]);
-    return `${top(KIND[d.kind] || 'מסמך', 'docs')}<div class="body" data-scroll><article class="paper">
+    const opened = t.opened === d.id;
+    return `${top(KIND[d.kind] || 'מסמך', 'docs')}<div class="body" data-scroll><article class="paper ${opened ? 'just-open' : ''}">${opened ? unlockBurst() : ''}
       <div class="paper-stamp">משטרת ישראל · סודי</div>
       <h2 dir="auto">${esc(d.title)}</h2><small dir="auto">${esc(d.meta)}</small>
       ${d.svg ? `<div class="paper-svg">${d.svg}</div>` : ''}
@@ -125,10 +146,13 @@ export function mount(root, ctx) {
           const it = view.file.suspects.find((x) => x.id === s.id);
           if (!it) return '';
           const n = it.questions.length;
+          // "גרסה חדשה" רק כשהגרסה באמת התחלפה. חשוד שעוד לא דיברו איתו מסומן אחרת
+          const changed = it.isNew && versionsOf(it) > 1;
+          const untouched = it.isNew && !changed && it.transcript.every((l) => l.k === 's');
           return `<button class="sus-row" data-act="go" data-tab="suspect" data-id="${esc(s.id)}">
           <span class="avatar" style="background:${esc(s.color)}">${esc(s.emoji)}</span>
-          <span class="doc-main"><b dir="auto">${esc(s.name)}${it.isNew ? ' <i class="dot" data-new aria-label="גרסה חדשה"></i>' : ''}</b><small dir="auto">${esc(s.role)}</small>
-            <span class="sus-meta">${cooling(it) ? `<span class="tag mute">🤐 ${byGender(s, 'שותק עוד', 'שותקת עוד', 'שתיקה · עוד')} <b data-until="${it.cooldownUntil}"></b></span>` : ''}<span class="tag" data-qcount="${n}">❓ ${n ? plural(n, 'שאלה פתוחה אחת', 'שאלות פתוחות') : 'אין שאלות חדשות'}</span>${it.isNew ? '<span class="tag new">גרסה חדשה</span>' : ''}</span></span>
+          <span class="doc-main"><b dir="auto">${esc(s.name)}${changed ? ' <i class="dot" data-new aria-label="גרסה חדשה"></i>' : ''}</b><small dir="auto">${esc(s.role)}</small>
+            <span class="sus-meta">${cooling(it) ? `<span class="tag mute">🤐 ${byGender(s, 'שותק עוד', 'שותקת עוד', 'שתיקה · עוד')} <b data-until="${it.cooldownUntil}"></b></span>` : ''}<span class="tag" data-qcount="${n}">❓ ${n ? plural(n, 'שאלה פתוחה אחת', 'שאלות פתוחות') : 'אין שאלות חדשות'}</span>${changed ? '<span class="tag new">גרסה חדשה</span>' : untouched ? `<span class="tag idle" data-untouched>${byGender(s, 'עוד לא נחקר', 'עוד לא נחקרה', 'עוד לא בחקירה')}</span>` : ''}</span></span>
           ${s.breaks ? `<span class="broke">💥 ×${s.breaks}</span>` : ''}
         </button>`;
         })
@@ -136,25 +160,56 @@ export function mount(root, ctx) {
   }
 
   function transcript(it) {
+    const isBreak = (l) => l.k === 'c' && l.r === 'break';
+    const lastBreak = it.transcript.findLastIndex(isBreak);
+    const live = beat && beat.sid === it.id && lastBreak >= 0 ? beat.phase : null;
+    // המשפטים שהגרסה נשברה עליהם. בזמן השתיקה שלפני התגובה, האחרון עוד לא מסומן
+    const broken = new Set(it.transcript.filter((l, i) => isBreak(l) && !(live === 'typing' && i === lastBreak)).map((l) => l.cl));
+    const freshCl = live === 'show' ? it.transcript[lastBreak].cl : null;
     return it.transcript
       .map((l, i) => {
+        if (live === 'typing' && i > lastBreak) return '';
         if (l.k === 's') {
           const rows = l.claims
             .map((c) =>
               l.current
-                ? `<div class="claim-row"><button class="claim ${room.claim === c.id ? 'sel' : ''} ${t.hl === c.id ? 'hl' : ''}" data-act="claim" data-claim="${esc(c.id)}" data-k="${esc(c.id)}" aria-pressed="${room.claim === c.id}" dir="auto">${tx(c.text)}</button>${miniPin(c.pin)}</div>`
-                : `<div class="claim-row"><span class="claim static ${t.hl === c.id ? 'hl' : ''}" data-k="${esc(c.id)}" dir="auto">${tx(c.text)}</span>${miniPin(c.pin)}</div>`,
+                ? `<div class="claim-row" data-long><button class="claim ${room.claim === c.id ? 'sel' : ''} ${t.hl === c.id ? 'hl' : ''}" data-act="claim" data-claim="${esc(c.id)}" data-k="${esc(c.id)}" aria-pressed="${room.claim === c.id}" dir="auto">${tx(c.text)}</button>${miniPin(c.pin)}</div>`
+                : `<div class="claim-row" data-long><span class="claim static ${t.hl === c.id ? 'hl' : ''} ${broken.has(c.id) ? 'broken' : ''} ${freshCl === c.id ? 'fresh' : ''}" data-k="${esc(c.id)}" ${broken.has(c.id) ? 'data-broken' : ''}><span dir="auto">${tx(c.text)}</span>${broken.has(c.id) ? '<i class="stamp" aria-label="כאן נשברה הגרסה">💥</i>' : ''}</span>${miniPin(c.pin)}</div>`,
             )
             .join('');
-          return `<div class="line them ver ${l.current ? 'cur' : 'old'}"><div class="say"><small>${l.current ? 'הגרסה הנוכחית · הקישו על משפט כדי להטיח בו ראיה' : 'גרסה קודמת (נשברה)'}</small>${rows}</div></div>`;
+          // בזמן השתיקה הגרסה שנשברה עוד נראית כמו שהייתה, בלי כפתורים
+          const old = !l.current;
+          return `<div class="line them ver ${old ? 'old' : 'cur'} ${live === 'show' && l.current ? 'pop' : ''}"><div class="say"><small>${l.current ? 'הגרסה הנוכחית · הקישו על משפט כדי להטיח בו ראיה' : 'גרסה קודמת (נשברה)'}</small>${rows}</div></div>`;
         }
         if (l.k === 'q')
-          return `<div class="line me"><div class="say" dir="auto">${tx(l.text)}</div></div><div class="line them ans"><div class="say-row"><div class="say ${t.hl === 'q' + i ? 'hl' : ''}" data-k="q${i}" dir="auto">${tx(l.answer)}</div>${miniPin(l.pin)}</div></div>`;
+          return `<div class="line me"><div class="say" dir="auto">${tx(l.text)}</div></div><div class="line them ans"><div class="say-row" data-long><div class="say ${t.hl === 'q' + i ? 'hl' : ''}" data-k="q${i}" dir="auto">${tx(l.answer)}</div>${miniPin(l.pin)}</div></div>`;
         const [label, cost] = RESULT[l.r] || RESULT.miss;
-        return `<div class="line me"><div class="say confront" data-k="c${i}"><b dir="auto">📌 הטחתם: ${esc(l.ev)}</b><span class="against" dir="auto">במשפט: «${esc(l.claim)}»</span></div></div>
-          <div class="line them res ${esc(l.r)}" data-result="${esc(l.r)}"><div class="say"><small>${label}${cost ? ` · ${cost}` : ''}</small><span dir="auto">${tx(l.text)}</span></div></div>`;
+        const me = `<div class="line me"><div class="say confront" data-k="c${i}"><b dir="auto">📌 הטחתם: ${esc(l.ev)}</b><span class="against" dir="auto">במשפט: «${esc(l.claim)}»</span></div></div>`;
+        if (live === 'typing' && i === lastBreak) return `${me}<div class="line them" data-typing><div class="say typing" role="status" aria-label="שתיקה"><i></i><i></i><i></i></div></div>`;
+        const boom = live === 'show' && i === lastBreak;
+        return `${me}
+          <div class="line them res ${esc(l.r)} ${boom ? 'boom' : ''}" data-result="${esc(l.r)}"><div class="say"><small>${label}${cost ? ` · ${cost}` : ''}</small><span dir="auto">${tx(l.text)}</span></div></div>`;
       })
       .join('');
+  }
+
+  /** גרסה נשברה מול העיניים: שתיקה קצרה, ואז התגובה עם צליל ורטט */
+  function startBeat(sid) {
+    clearTimeout(beatTimer);
+    beat = { sid, phase: 'typing' };
+    beatTimer = setTimeout(
+      () => {
+        beat = { sid, phase: 'show' };
+        sfx.crack();
+        t.toBottom = true;
+        render();
+        beatTimer = setTimeout(() => {
+          beat = null;
+          render();
+        }, 2400);
+      },
+      calm() ? 300 : 1100,
+    );
   }
 
   function sheet(s, it) {
@@ -180,7 +235,7 @@ export function mount(root, ctx) {
     const ev = view.pinned.find((p) => p.id === room.ev);
     const cost = view.budgetLeft > 0 ? `הטחה שגויה עולה שאלה אחת (נשארו ${view.budgetLeft}).` : `נגמרו השאלות: הטחה שגויה תשתיק את החשוד לזמן מה.`;
     const row = (p) =>
-      `<button class="option ev ${room.ev === p.id ? 'sel' : ''}" data-act="confront-pick" data-ev="${esc(p.id)}"><b dir="auto">${p.owner === 'victim' ? '📱' : '🗂️'} ${esc(p.title)}</b><small dir="auto">${esc(p.short)}</small></button>`;
+      `<button class="option ev ${room.ev === p.id ? 'sel' : ''}" data-act="confront-pick" data-ev="${esc(p.id)}"><b dir="auto">${p.owner === 'victim' ? '📱' : '🗂️'} ${esc(p.title)}</b>${evMeta(p)}</button>`;
     return `<div class="sheet-back" data-act="sheet-close"></div><div class="sheet" role="dialog" aria-label="הטחת ראיה" data-sheet="confront">
       <div class="sheet-head"><b>מה מטיחים ב${esc(s.short)}?</b><button class="btn small" data-act="sheet-close">ביטול ✕</button></div>
       <div class="sheet-claim" dir="auto">במשפט: «${esc(claim?.text || '')}»</div>
@@ -261,7 +316,7 @@ export function mount(root, ctx) {
     let key;
     const opts = {};
     if (view.phase === 'lobby') (html = lobbyHTML(view)), (key = 'lobby');
-    else if (view.phase === 'ended') (html = endingHTML(view)), (key = 'ended');
+    else if (view.phase === 'ended') (html = endingHTML(view, ui.panel)), (key = 'ended');
     else {
       if (ui.tab === 'docs') html = docs();
       else if (ui.tab === 'doc') html = doc();
@@ -282,6 +337,7 @@ export function mount(root, ctx) {
     const replaced = renderKeepScroll(root, `<div class="phone police">${html}</div>`, key, firstPaint ? { bottom: opts.bottom } : opts);
     t.enter = false;
     t.toBottom = false;
+    placeNotices(root);
     if (replaced) tick();
     store.set('sessionStorage', UI_KEY, { gameId: view.gameId, ui });
   }
@@ -291,6 +347,15 @@ export function mount(root, ctx) {
 
   const env = { ctx, ui: ui.panel, rerender: render, view: () => view, notifier, openPanel };
   bindHold(root, (name) => panelAction(name, {}, env));
+  // לחיצה ארוכה על משפט או תשובה: דרך נוספת לסמן ללוח
+  bindLongPress(root, '[data-long]', (el) => {
+    const pin = el.querySelector('.mpin');
+    if (!pin) return;
+    sfx.buzz(30);
+    if (pin.dataset.act === 'pin') sfx.soft();
+    panelAction(pin.dataset.act, pin.dataset, env);
+  });
+  const locksOf = (v) => Object.fromEntries((v?.file?.documents || []).map((d) => [d.id, d.lock || null]));
 
   function openSource(ev) {
     const d = view.file.documents.find((d) => d.pin?.id === ev);
@@ -405,10 +470,25 @@ export function mount(root, ctx) {
       }
       if (v.phase === 'ended' && prev?.phase === 'play') sfx.drama();
       const b = (x) => x?.suspects.reduce((n, s) => n + s.breaks, 0) || 0;
-      if (prev && b(v) > b(prev)) sfx.drama();
+      const bs = (x, sid) => x?.suspects.find((s) => s.id === sid)?.breaks || 0;
+      if (prev && v.phase === 'play' && b(v) > b(prev)) {
+        if (ui.tab === 'suspect' && bs(v, ui.id) > bs(prev, ui.id)) startBeat(ui.id);
+        else sfx.crack();
+      } else if (prev && b(v) < b(prev)) {
+        // ביטול פעולה: אין מה לחגוג
+        clearTimeout(beatTimer);
+        beat = null;
+      }
       // תשובה חדשה בתמליל (גם אחרי undo): נגללים אליה
       if (prev && ui.tab === 'suspect' && logLen(v) > logLen(prev)) t.toBottom = true;
       render();
+      // נעילה: קוד שגוי מנער את השדה, קוד נכון חושף את המסמך
+      if (prev && lockFx(root, locksOf(prev), locksOf(v)).includes(ui.id) && ui.tab === 'doc') {
+        t.opened = ui.id;
+        sfx.win();
+        render();
+        setTimeout(() => ((t.opened = null), render()), 1600);
+      }
       notifier.update(v);
       feedWatch.update(v);
       render(); // תגי ההתראות מתעדכנים אחרי notifier (בלי שינוי: לא נוגעים ב-DOM)

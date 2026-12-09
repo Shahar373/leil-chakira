@@ -9,6 +9,9 @@ export const para = (s) => esc(s).replace(/\n/g, '<br>');
 /** "רמז אחד" / "3 רמזים" */
 export const plural = (n, one, many) => (n === 1 ? one : `${n} ${many}`);
 
+/** תג מספרי: מעל 99 מציגים "99+" */
+export const cap99 = (n) => (n > 99 ? '99+' : n);
+
 /** ניסוח לפי מגדר החשוד (gender: 'm' | 'f'). בלי מגדר: הנוסח הניטרלי */
 export const byGender = (s, m, f, neutral) => (s?.gender === 'm' ? m : s?.gender === 'f' ? f : neutral);
 
@@ -197,6 +200,16 @@ export const sfx = {
   soft() {
     this.tone([660], 0.08, 0.08);
   },
+  /** רגע שמח קצר: נעילה שנפתחה */
+  win() {
+    this.tone([523, 784, 1047], 0.1, 0.13);
+    this.buzz([40, 60, 120]);
+  },
+  /** גרסה שנשברה */
+  crack() {
+    this.tone([392, 311, 262], 0.22, 0.18);
+    this.buzz([60, 40, 220]);
+  },
 };
 
 // ---------- Wake Lock: רק ב-secure context ורק אם הדפדפן תומך ----------
@@ -292,8 +305,45 @@ export function toast(text, kind = '') {
 // ---------- התראות נכנסות ----------
 // באנר מלא לכמה שניות, ואז הוא מתכווץ לפעמון צף שנשאר עד שנוגעים בו (כדי לא לכסות את המסך לאורך זמן).
 // כל ההתראות נשארות ברשימה שבמטה החקירה.
-const BANNER_MS = 9000;
-export function makeNotifier(role, onOpen) {
+const BANNER_MS = 5000;
+/** הטוסטים יושבים מתחת לבאנרים: מעדכנים את גובה אזור הבאנרים כמשתנה CSS */
+function syncBannerHeight() {
+  const box = document.getElementById('banners');
+  const set = () => document.documentElement.style.setProperty('--banners-h', `${box ? box.offsetHeight + (box.children.length ? 8 : 0) : 0}px`);
+  set();
+  setTimeout(set, 350);
+}
+function bannerBox() {
+  let box = document.getElementById('banners');
+  if (!box) {
+    box = document.createElement('div');
+    box.id = 'banners';
+    box.setAttribute('role', 'region');
+    box.setAttribute('aria-live', 'polite');
+    box.setAttribute('aria-label', 'התראות');
+    document.body.appendChild(box);
+  }
+  return box;
+}
+/** באנר חד־פעמי לרגע גדול (למשל גרסה שנשברה בטלפון השני). לא נשמר ברשימת ההתראות */
+export function moment({ icon = '', title, body = '', cls = '', ms = 4500 }) {
+  const el = document.createElement('div');
+  el.className = `banner moment ${cls}`;
+  el.innerHTML = `<div class="banner-main"><span class="banner-icon">${esc(icon)}</span><span class="banner-text"><b dir="auto">${esc(title)}</b><span dir="auto">${esc(body)}</span></span></div>`;
+  const close = () => {
+    el.classList.add('out');
+    setTimeout(() => (el.remove(), syncBannerHeight()), 300);
+  };
+  el.onclick = close;
+  bannerBox().appendChild(el);
+  syncBannerHeight();
+  setTimeout(close, ms);
+}
+/**
+ * opts.intercept(n): מחזיר true אם ההתראה טופלה במקום (למשל המטה כבר פתוח והלשונית הוחלפה),
+ * ואז היא לא מוצגת כבאנר.
+ */
+export function makeNotifier(role, onOpen, opts = {}) {
   let gameId = null;
   let last = 0; // המזהה האחרון שהוצג כבאנר
   let acked = new Set(); // התראות שנפתחו / נסגרו
@@ -325,7 +375,7 @@ export function makeNotifier(role, onOpen) {
     if (!el) return;
     els.delete(id);
     el.classList.add('out');
-    setTimeout(() => el.remove(), 300);
+    setTimeout(() => (el.remove(), syncBannerHeight()), 300);
     syncBell();
   };
   const ack = (id) => {
@@ -345,24 +395,33 @@ export function makeNotifier(role, onOpen) {
         reload = true;
       }
       notifs = view.notifs || [];
+      // המשחק נגמר: מסך הסיום נקי מבאנרים ומהפעמון
+      if (view.phase === 'ended') {
+        last = notifs.reduce((m, n) => Math.max(m, n.id), last);
+        store.set('localStorage', kLast(), last);
+        api.ackAll();
+        return false;
+      }
       // התראה שבוטלה (undo) נעלמת גם מהמסך
       for (const id of [...els.keys()]) if (!notifs.some((n) => n.id === id)) drop(id);
       // אחרי טעינה מחדש: באנרים שעוד לא טופלו חוזרים למסך, בלי צליל
       const back = reload ? notifs.filter((n) => n.id <= last && !acked.has(n.id)).slice(-3) : [];
       const news = notifs.filter((n) => n.id > last);
-      const fresh = [...back, ...news];
+      let fresh = [...back, ...news];
       if (!fresh.length) return syncBell(), false;
-      if (news.length) bellOff = false;
       last = Math.max(last, ...fresh.map((n) => n.id));
       store.set('localStorage', kLast(), last);
-      if (!box) {
-        box = document.createElement('div');
-        box.id = 'banners';
-        box.setAttribute('role', 'region');
-        box.setAttribute('aria-live', 'polite');
-        box.setAttribute('aria-label', 'התראות');
-        document.body.appendChild(box);
+      // התראה שהיעד שלה כבר על המסך: בלי באנר
+      const handled = fresh.filter((n) => opts.intercept?.(n));
+      if (handled.length) {
+        for (const n of handled) acked.add(n.id);
+        saveAck();
+        fresh = fresh.filter((n) => !handled.includes(n));
+        if (news.some((n) => handled.includes(n))) sfx.soft();
+        if (!fresh.length) return syncBell(), true;
       }
+      if (news.some((n) => !handled.includes(n))) bellOff = false;
+      box = bannerBox();
       for (const n of fresh) {
         const el = document.createElement('div');
         el.className = 'banner';
@@ -376,7 +435,8 @@ export function makeNotifier(role, onOpen) {
       }
       // לא יותר משלושה באנרים על המסך. הישנים נשארים ברשימה שבמטה
       while (els.size > 3) drop(els.keys().next().value);
-      if (news.length) sfx.ping();
+      if (news.some((n) => !handled.includes(n))) sfx.ping();
+      syncBannerHeight();
       syncBell();
       return true;
     },
@@ -411,7 +471,14 @@ export function makeFeedWatch(role) {
         const saved = store.get('localStorage', `lc:feed:${role}:${gameId}`, null);
         last = saved === null ? max : Number(saved) || 0;
       }
-      for (const f of feed) if (f.id > last && f.by && f.by !== role) toast(`${f.by === 'victim' ? '📱' : '🗂️'} ${f.text}`);
+      for (const f of feed) {
+        if (f.id <= last || !f.by || f.by === role || view.phase !== 'play') continue;
+        if (f.kind === 'break') {
+          // הרגע הגדול של החקירה מגיע גם לטלפון השני, לא כטוסט רגיל
+          moment({ icon: '💥', title: f.text, body: 'הגרסה החדשה מוצגת בטלוויזיה', cls: 'break' });
+          sfx.crack();
+        } else toast(`${f.by === 'victim' ? '📱' : '🗂️'} ${f.text}`);
+      }
       if (max !== last) {
         last = max;
         store.set('localStorage', `lc:feed:${role}:${gameId}`, last);
@@ -626,6 +693,49 @@ export function makeSeenTracker(send) {
   };
 }
 
+/**
+ * לחיצה ארוכה על פריט (selector) כדרך נוספת לפעולה, למשל סימון ללוח. onLong(el) נקרא אחרי ms בלי תזוזה.
+ * ההקשה שמסיימת את הלחיצה הארוכה נבלעת, כדי שלא תפעיל גם את הכפתור שמתחת.
+ */
+export function bindLongPress(root, selector, onLong, ms = 520) {
+  let timer = null;
+  let start = null;
+  let swallowUntil = 0;
+  const cancel = () => {
+    clearTimeout(timer);
+    timer = null;
+    start = null;
+  };
+  root.addEventListener('pointerdown', (e) => {
+    const el = e.target.closest?.(selector);
+    if (!el || e.target.closest('input, [data-nolong]') || (e.button !== undefined && e.button > 0)) return;
+    cancel();
+    start = { x: e.clientX, y: e.clientY };
+    timer = setTimeout(() => {
+      timer = null;
+      if (!el.isConnected) return;
+      swallowUntil = Date.now() + 700;
+      onLong(el);
+    }, ms);
+  });
+  root.addEventListener('pointermove', (e) => {
+    if (start && Math.hypot(e.clientX - start.x, e.clientY - start.y) > 10) cancel();
+  });
+  for (const ev of ['pointerup', 'pointercancel', 'scroll']) root.addEventListener(ev, cancel, true);
+  root.addEventListener(
+    'click',
+    (e) => {
+      if (Date.now() < swallowUntil) {
+        swallowUntil = 0;
+        e.stopPropagation();
+        e.preventDefault();
+      }
+    },
+    true,
+  );
+  root.addEventListener('contextmenu', (e) => e.target.closest?.(selector) && e.preventDefault());
+}
+
 /** לחיצה ארוכה לאישור: [data-hold="name"]. onDone(name) נקרא אחרי ms רצופים */
 export function bindHold(root, onDone, ms = 1500) {
   let cancel = null;
@@ -666,4 +776,14 @@ export function bindHold(root, onDone, ms = 1500) {
     armed = Date.now();
     toast('לחצו שוב לאישור');
   });
+}
+
+/** באנרים וטוסטים יושבים מתחת לכותרת של המסך, ובמטה החקירה מתחת ללשוניות (כדי לא לכסות אותן) */
+export function placeNotices(root) {
+  let y = 6;
+  for (const el of root.querySelectorAll('.statusbar, .appbar, .topbar, .seg')) {
+    const r = el.getBoundingClientRect();
+    if (r.height && r.bottom > y && r.bottom < window.innerHeight * 0.5) y = r.bottom;
+  }
+  document.documentElement.style.setProperty('--notice-top', `${Math.round(y + 6)}px`);
 }
