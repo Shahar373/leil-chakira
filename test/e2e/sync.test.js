@@ -137,10 +137,19 @@ test('הטחה: בוחרים משפט וראיה. נכונה שוברת גרסה
 });
 
 test('אירוע מתוזמן קופץ רק בטלפון הנכון', async () => {
-  await see(vic, '.banner'); // אחרי 40 שניות משחק (מואץ פי 20)
-  assert.equal(await pol.locator('.banner').count(), 0);
-  await vic.click('.banner [data-banner=open]');
+  // אחרי 40 שניות משחק (מואץ פי 20). הבאנר נעלם אחרי כמה שניות, אז אם הוא כבר ירד פותחים מרשימת ההתראות במטה
+  await vic.waitForFunction(() => document.querySelector('.banner[data-notif]') || document.querySelector('.sysbar [data-act=bell] .badge, .badge'), null, { timeout: 8000 }).catch(() => {});
+  assert.equal(await pol.locator('.banner[data-notif]').count(), 0, 'לא קפץ בתיק המשטרה');
+  const banner = vic.locator('.banner[data-notif] [data-banner=open]');
+  const viaBanner = (await banner.count()) && (await banner.first().click({ timeout: 1500 }).then(() => true, () => false));
+  if (!viaBanner) {
+    await vic.click('.sysbar [data-act=home]');
+    await vic.click('[data-act=go][data-screen=panel]');
+    await vic.click('[data-act=ptab][data-tab=notifs]');
+    await vic.click('[data-act=notif]');
+  }
   await seeText(vic, 'תא מטען');
+  assert.equal(await pol.locator('[data-act=ptab][data-tab=notifs] .badge').count(), 0, 'אין התראה בתיק המשטרה');
 });
 
 test('נעילה בטלפון הקורבן נפתחת בקוד שנמצא בתיק המשטרה', async () => {

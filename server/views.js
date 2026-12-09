@@ -170,7 +170,7 @@ function victimView(c, idx, s) {
       const base = { id: g.id, key: g.id, deleted: g.deleted || undefined, day: g.day || 0, time: g.time };
       if (!unlocked(g, s)) return { ...base, lock: lockInfo(g, s) };
       if (!contentVisible(g, s)) return { ...base, gone: true };
-      return { ...base, title: g.title, ...art(g), pin: pinInfo(idx, s, g.id), isNew: !seen[g.id] || undefined, late: late(g) };
+      return { ...base, title: g.title, ...art(g), pin: pinInfo(idx, s, g.id), isNew: !seen[g.id] || undefined, late: late(g, g.deleted && g.recover) };
     });
   const notes = (P.notes || [])
     .filter((n) => met(n.requires, s))

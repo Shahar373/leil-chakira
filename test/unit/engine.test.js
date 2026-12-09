@@ -358,3 +358,20 @@ test('ראיה מוגדרת ופריט רגיל נראים אותו דבר: מז
   assert.ok(pa.sub && pb.sub, 'לשתיהן שורת מקור');
   assert.equal(pa.detail, undefined);
 });
+
+test('אזהרת מעבר מערכה סופרת פריטים חדשים שלא נפתחו בכל טלפון', () => {
+  const s = started();
+  const u0 = buildView('tv', c, idx, s, PRESENT).unreadNew;
+  assert.deepEqual(u0, { victim: 0, police: 0 }, 'מה שהיה בפתיחה לא נספר');
+  nextAct(s);
+  const u1 = buildView('victim', c, idx, s, PRESENT).unreadNew;
+  assert.ok(u1.victim + u1.police > 0, 'פריטי המערכה החדשה נספרים');
+  for (const role of ['victim', 'police']) {
+    const v = buildView(role, c, idx, s, PRESENT);
+    const keys = role === 'victim'
+      ? [...v.phone.chats.flatMap((ch) => ch.messages.map((m) => m.key)), ...v.phone.gallery.map((g) => g.key), ...v.phone.notes.map((n) => n.key)]
+      : v.file.documents.map((d) => d.key);
+    act(s, role, { a: 'seen', ids: keys });
+  }
+  assert.deepEqual(buildView('police', c, idx, s, PRESENT).unreadNew, { victim: 0, police: 0 }, 'אחרי פתיחה האזהרה נעלמת');
+});
