@@ -50,7 +50,7 @@ test('כל טלפון רואה רק את התוכן שלו, והפתרון לא 
     assert.ok(!json.includes('"lie"'));
     assert.ok(!json.includes(c.interrogations.suspects.s3.versions[2].claims[0].text), 'גרסה שעוד לא נחשפה לא נשלחת');
   }
-  assert.ok(!JSON.stringify(v).includes(c.victim.chats[0].messages[6].recover.text), 'הודעה מחוקה לא נשלחת לפני שחזור');
+  assert.ok(!JSON.stringify(v).includes(c.victim.chats[0].messages.find((m) => m.recover).recover.text), 'הודעה מחוקה לא נשלחת לפני שחזור');
   assert.ok(!p.file.documents.some((d) => d.id === 'doc_flyer'), 'מסמך של מערכה 2 נעול במערכה 1');
   const locked = v.phone.notes.find((n) => n.id === 'n_secret');
   assert.ok(locked.lock && locked.body === undefined, 'פתק נעול נשלח בלי התוכן');
