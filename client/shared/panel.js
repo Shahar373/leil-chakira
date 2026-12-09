@@ -4,6 +4,13 @@ import { IC } from './icons.js';
 
 const ROLE_NAME = { victim: 'הטלפון של הקורבן', police: 'תיק המשטרה' };
 const otherRole = (r) => (r === 'victim' ? 'police' : 'victim');
+/** אזהרה רכה: פריטים חדשים שהגיעו במשחק ועוד לא נפתחו, בכל אחד מהטלפונים */
+function unreadWarn(u) {
+  const WHERE = { victim: 'בטלפון של הקורבן', police: 'בתיק המשטרה' };
+  const parts = ['victim', 'police'].filter((r) => u?.[r] > 0).map((r) => `${u[r] === 1 ? 'פריט חדש אחד' : `${u[r]} פריטים חדשים`} ${WHERE[r]}`);
+  if (!parts.length) return '';
+  return `<p class="caution" data-warn="unread">📬 עוד לא נפתחו: ${esc(parts.join(', ועוד '))}. כדאי לעבור עליהם לפני שממשיכים.</p>`;
+}
 const KEYS = [
   ['culprit', 'מי?', 'מי'],
   ['motive', 'מה המניע?', 'מניע'],
@@ -286,6 +293,7 @@ function actTab(view, ui) {
       <h3>מעבר למערכה הבאה</h3>
       <p class="hint-text">עוברים רק כששני הטלפונים מאשרים. מה שכבר נפתח נשאר זמין.</p>
       ${view.actReady || view.votes[me] ? '' : '<p class="caution" data-warn="act">🧵 נראה שנשארו קצוות פתוחים במערכה הזו. אפשר לעבור בכל זאת, אבל אולי שווה עוד סיבוב.</p>'}
+      ${view.votes[me] ? '' : unreadWarn(view.unreadNew)}
       <div class="ready-row"><span class="ready ${view.votes[me] ? 'on' : ''}">אני ${view.votes[me] ? '✓' : '…'}</span><span class="ready ${view.votes[them] ? 'on' : ''}">${esc(ROLE_NAME[them])} ${view.votes[them] ? '✓' : '…'}</span></div>
       <button class="btn primary big" data-act="vote" data-on="${view.votes[me] ? '0' : '1'}">${view.votes[me] ? 'רגע, עוד לא' : 'מוכנים למערכה הבאה'}</button>
     </div>`;

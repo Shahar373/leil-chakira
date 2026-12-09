@@ -65,7 +65,7 @@ test('סימון ראיה: רק מהטלפון שמחזיק אותה, ומופי
   assert.ok(act(s, 'victim', { a: 'pin', ev: 'x_f2' }).ok, 'כל הודעה ניתנת לסימון, לא רק ראיות מוגדרות');
   act(s, 'victim', { a: 'unpin', ev: 'x_f2' });
   for (const role of ['tv', 'victim', 'police']) {
-    assert.deepEqual(buildView(role, c, idx, s, PRESENT).pinned.map((p) => p.id), ['ev_car']);
+    assert.deepEqual(buildView(role, c, idx, s, PRESENT).pinned.map((p) => p.id), [idx.ev.ev_car.pub], 'מזהה ציבורי, לא המזהה הפנימי');
   }
   assert.ok(act(s, 'police', { a: 'link', ev: 'ev_car', suspect: 's1' }).ok);
   assert.equal(buildView('tv', c, idx, s, PRESENT).pinned[0].link, 's1');
@@ -331,4 +331,30 @@ test('אירוע עם טריגרים חלופיים יורה לפי המוקדם
 test('גודל הלוח לפי התיק: boardSlots נשלח לכל הטלפונים', () => {
   const s = started();
   assert.equal(buildView('police', c, idx, s, PRESENT).boardSlots, c.meta.boardSlots ?? 10);
+});
+
+test('ראיה מוגדרת ופריט רגיל נראים אותו דבר: מזהה ציבורי אחיד וכותרת באותה שיטה', () => {
+  const s = started();
+  const vic = () => buildView('victim', c, idx, s, PRESENT);
+  const msg = (id) => vic().phone.chats.flatMap((ch) => ch.messages).find((m) => m.id === id);
+  const a = msg('f5').pin.id; // הודעה שיש לה ראיה מוגדרת
+  const b = msg('f2').pin.id; // הודעה רגילה
+  assert.match(a, /^p[0-9a-f]{10}$/);
+  assert.match(b, /^p[0-9a-f]{10}$/);
+  assert.ok(act(s, 'victim', { a: 'pin', ev: a }).ok, 'הלקוח שולח את המזהה הציבורי');
+  assert.ok(act(s, 'victim', { a: 'pin', ev: b }).ok);
+  act(s, 'police', { a: 'pin', ev: idx.ev.ev_crumbs.pub });
+  for (const role of ['victim', 'police', 'tv']) {
+    const json = JSON.stringify(buildView(role, c, idx, s, PRESENT));
+    assert.ok(!/"(ev_|x_)[A-Za-z0-9_]+"/.test(json) && !/\b(ev|x)_[a-z0-9]+\b/.test(json), `אין מזהה פנימי של ראיה בתצוגה של ${role}`);
+    const rest = JSON.stringify({ ...c, evidence: [] });
+    for (const e of c.evidence) {
+      if (rest.includes(e.title)) continue; // טקסט שמופיע גם בתוכן עצמו (למשל בציר הזמן)
+      assert.ok(!json.includes(`"${e.title}"`), 'כותרת הכתיבה של ראיה מוגדרת לא מוצגת');
+    }
+  }
+  const [pa, pb] = buildView('tv', c, idx, s, PRESENT).pinned;
+  assert.equal(pa.title, msg('f5').text.replace(/\s+/g, ' ').trim().slice(0, 60).replace(/.$/, (ch) => (msg('f5').text.length > 60 ? '…' : ch)), 'כותרת = טקסט ההודעה, כמו לכל הודעה');
+  assert.ok(pa.sub && pb.sub, 'לשתיהן שורת מקור');
+  assert.equal(pa.detail, undefined);
 });

@@ -22,10 +22,12 @@ WebSocket יחיד. הלקוח שולח `{t:'hello', role}` ואז `{t:'act', a:
 
 ## התצוגה
 
-משותף לכולם: `gameId, title, subtitle, intro, dayLabels, joinUrl, lanUrl, phase (lobby|play|ended), act, acts[], actIntro, actReady, isLastAct, paused, clock, present, votes, budgetLeft, boardSlots, suspects[{id,name,short,gender,role,desc,emoji,color,breaks}], pinned[{id,title,short,owner,src,link}], focus, focusSuspect, focusSeq, proposal{by,culprit,motive,method,proof}, accusation{motives,methods}, hints[{id,suspect,levels,done}], hintCount, feed[{id,text,kind,by}], result`.
+משותף לכולם: `gameId, title, subtitle, intro, dayLabels, joinUrl, lanUrl, phase (lobby|play|ended), act, acts[], actIntro, actReady, unreadNew{victim,police} (פריטים שהגיעו באמצע המשחק ועוד לא נפתחו, לאזהרה לפני מעבר מערכה), isLastAct, paused, clock, present, votes, budgetLeft, boardSlots, suspects[{id,name,short,gender,role,desc,emoji,color,breaks}], pinned[{id,title,short,owner,src,link}], focus, focusSuspect, focusSeq, proposal{by,culprit,motive,method,proof}, accusation{motives,methods}, hints[{id,suspect,levels,done}], hintCount, feed[{id,text,kind,by}], result`.
 
 `suspects[].gender` הוא `"m"`, `"f"` או `null`. מקורו בשדה רשות `gender` ב-`suspects.json`. כשהוא קיים, הממשק מנסח לפי מגדר ("עוד לא נחקרה", "דנה מסרבת לדבר כרגע"); כשהוא חסר, הנוסח ניטרלי. טקסטי האפשרויות בהאשמה (`accusation.motives/methods`) חייבים להישאר ניטרליים כדי לא להסגיר את האשם.
 מונחים וסגנון כתיבה: [`GLOSSARY.md`](GLOSSARY.md), [`STYLE.md`](STYLE.md).
+
+מזהי ראיות בתצוגות הם ציבוריים ואטומים (`p` ועוד 10 תווי hex, נגזרים מ-hash של מזהה התיק ומזהה הפריט). זה המזהה ב-`pin.id`, ב-`pinned[].id`, ב-`focus` וב-`proposal.proof`, וזה מה שהלקוח שולח ב-`ev` וב-`proof`. השרת ממפה אותו בחזרה למזהה הפנימי. אין בתצוגה שום הבדל בין פריט שהוגדר ב-`evidence.json` לבין פריט רגיל: הכותרת והשורה הקצרה נבנות באותה שיטה מהפריט המקורי (טקסט ההודעה, כיתוב התמונה, כותרת הפתק או המסמך). `title`/`short`/`detail` שב-`evidence.json` הם לכתיבה בלבד ולא מוצגים לשחקנים. `truth.proof` בסיום מציג רק ראיות שהופיעו במשחק בפועל.
 
 `result` (אחרי הסיום): `correct{}, proofOk{}, score, proofScore, ending{title,text}, guess{}, truth{culprit,motive,method,proof{k:[titles]}}, reveal, secrets[], stats{}`.
 
@@ -35,7 +37,7 @@ WebSocket יחיד. הלקוח שולח `{t:'hello', role}` ואז `{t:'act', a:
 רשומות התמליל: `{k:'s', current, claims[{id,text,pin}]}`, `{k:'q', text, answer, pin}`, `{k:'c', ev, claim, r, text}`.
 `suspects[].isNew` נכבה כששולחים `seen` עם `versionKey`.
 
-טלוויזיה: `pinned[].detail`, `pinned[].sub` (שורת מקור קטנה, כשיש), `pinned[].kind` (סוג הפריט המקורי: `message|gallery|note|doc|answer|claim`), `pinned[].art` (`{svg,emoji,bg}` לפריט מצולם, כשיש), `timeline[{id,day,time,text,suspect,place,claim?,disproved?}]`, `map{title,svg}`, `statements{suspectId: [text]}` (הגרסה הנוכחית של כל חשוד),
+טלוויזיה: `pinned[].sub` (שורת מקור קטנה, כשיש), `pinned[].kind` (סוג הפריט המקורי: `message|gallery|note|doc|answer|claim`), `pinned[].art` (`{svg,emoji,bg}` לפריט מצולם, כשיש), `timeline[{id,day,time,text,suspect,place,claim?,disproved?}]`, `map{title,svg}`, `statements{suspectId: [text]}` (הגרסה הנוכחית של כל חשוד),
 `interro{suspectId: {n, silentUntil, q, c}}`: הרגע האחרון בחקירה של כל חשוד, כדי שגם מי שמחזיק את הטלפון של הקורבן יעקוב מהטלוויזיה.
 `n` = מספר הרשומות בתמליל (גדל בכל שאלה או הטחה), `silentUntil` = `cooldownUntil` של החשוד, `q` = `{at, text, answer}` (השאלה האחרונה) או `null`,
 `c` = `{at, r, ev, evId, claim, claimId, text}` (ההטחה האחרונה: כותרת הראיה, המשפט, התוצאה `break|react|early|close|miss` והתגובה) או `null`. `at` = המיקום בתמליל, לסדר בין השניים.

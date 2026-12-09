@@ -165,12 +165,24 @@ export function askable(c, state, sid) {
   );
 }
 
+/** הלקוחות שולחים מזהי ראיה ציבוריים (ראו pubId). ממירים אותם למזהים הפנימיים; מזהה פנימי עובר כמו שהוא */
+function withEvIds(idx, a) {
+  if (!a || typeof a !== 'object') return a;
+  const map = (x) => (typeof x === 'string' && !(x in idx.ev) && idx.byPub?.[x]) || x;
+  const out = { ...a };
+  if ('ev' in out) out.ev = map(out.ev);
+  if (out.proof && typeof out.proof === 'object')
+    out.proof = Object.fromEntries(Object.entries(out.proof).map(([k, v]) => [k, Array.isArray(v) ? v.map(map) : v]));
+  return out;
+}
+
 /**
  * מפעיל פעולת שחקן. משנה את state במקום.
  * מחזיר { ok: true, undoable?, silent? } או { error }.
  */
 export function applyAction(c, idx, state, role, a) {
   if (!PHONES.includes(role)) return { error: 'תצוגה בלבד' };
+  a = withEvIds(idx, a);
   const playing = state.phase === 'play';
   const isPinned = (ev) => state.pinned.some((p) => p.ev === ev);
 

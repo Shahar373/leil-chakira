@@ -7,6 +7,10 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
+import { pubId } from '../../server/caseLoader.js';
+
+// מזהים ציבוריים (אטומים) של פריטי ה-demo, כמו שהלקוח רואה אותם
+const P = { f2: pubId('demo', 'x_f2'), car: pubId('demo', 'ev_car'), story: pubId('demo', 'ev_story') };
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const PORT = 18000 + Math.floor(Math.random() * 1000);
@@ -101,20 +105,20 @@ test('כל טלפון רואה רק את החלק שלו', async () => {
 test('כל הודעה ניתנת לסימון, והסימון מופיע בטלוויזיה ובטלפון השני', async () => {
   await victimApp('chats');
   await vic.click('[data-id=c_family]');
-  await vic.click('[data-act=pin][data-ev=x_f2]'); // הודעה רגילה, לא ראיה מוגדרת
-  await see(tv, '.tv-card[data-ev=x_f2]');
-  await vic.click('[data-act=unpin][data-ev=x_f2]');
-  await see(tv, '.tv-card[data-ev=x_f2]', { state: 'detached' });
-  await vic.click('[data-act=pin][data-ev=ev_car]');
-  await see(tv, '.tv-card[data-ev=ev_car]');
-  await see(tv, '.tv-spot[data-mode="evidence"][data-ev=ev_car]');
+  await vic.click(`[data-act=pin][data-ev=${P.f2}]`); // הודעה רגילה, לא ראיה מוגדרת
+  await see(tv, `.tv-card[data-ev=${P.f2}]`);
+  await vic.click(`[data-act=unpin][data-ev=${P.f2}]`);
+  await see(tv, `.tv-card[data-ev=${P.f2}]`, { state: 'detached' });
+  await vic.click(`[data-act=pin][data-ev=${P.car}]`);
+  await see(tv, `.tv-card[data-ev=${P.car}]`);
+  await see(tv, `.tv-spot[data-mode="evidence"][data-ev=${P.car}]`);
   await policeTab('panel');
-  await see(pol, '[data-act=ev-toggle][data-id=ev_car]');
+  await see(pol, `[data-act=ev-toggle][data-id=${P.car}]`);
 });
 
 test('קישור ראיה לחשוד מתעדכן בטלוויזיה', async () => {
-  await pol.click('[data-act=ev-toggle][data-id=ev_car]');
-  await pol.click('[data-act=link][data-ev=ev_car][data-suspect=s1]');
+  await pol.click(`[data-act=ev-toggle][data-id=${P.car}]`);
+  await pol.click(`[data-act=link][data-ev=${P.car}][data-suspect=s1]`);
   await see(tv, '.tv-sus[data-suspect=s1] .tv-pins[data-n="1"]');
 });
 
@@ -123,7 +127,7 @@ test('הטחה: בוחרים משפט וראיה. נכונה שוברת גרסה
   await pol.click('.sus-row[data-id=s1]');
   await see(tv, '.tv-spot[data-mode="suspect"][data-suspect=s1]');
   await pol.click('[data-act=claim][data-claim=s1v1b]'); // הקשה על משפט פותחת את מגירת ההטחה
-  await pol.click('[data-act=confront-pick][data-ev=ev_car]');
+  await pol.click(`[data-act=confront-pick][data-ev=${P.car}]`);
   await see(pol, '[data-cost]');
   await pol.click('[data-act=confront]');
   await see(pol, '[data-result=break]');
@@ -169,11 +173,11 @@ test('השהיה משותפת: נראית בכל המסכים ועוצרת את 
 test('ביטול פעולה אחרונה מעמוד הניהול', async () => {
   await victimApp('chats');
   await vic.click('[data-id=c_dana]');
-  await vic.click('[data-act=pin][data-ev=ev_story]');
-  await see(tv, '.tv-card[data-ev=ev_story]');
+  await vic.click(`[data-act=pin][data-ev=${P.story}]`);
+  await see(tv, `.tv-card[data-ev=${P.story}]`);
   await admin.click('[data-a=undo]');
-  await see(tv, '.tv-card[data-ev=ev_story]', { state: 'detached' });
-  await see(vic, '[data-act=pin][data-ev=ev_story]');
+  await see(tv, `.tv-card[data-ev=${P.story}]`, { state: 'detached' });
+  await see(vic, `[data-act=pin][data-ev=${P.story}]`);
 });
 
 test('המצב שורד ריסטרט של השרת, והלקוחות מתחברים מחדש', async () => {
@@ -182,7 +186,7 @@ test('המצב שורד ריסטרט של השרת, והלקוחות מתחבר�
   assert.ok(fs.existsSync(path.join(DATA, 'state.json')));
   await startServer();
   await see(tv, 'body:not(.offline)');
-  await see(tv, '.tv-card[data-ev=ev_car]');
+  await see(tv, `.tv-card[data-ev=${P.car}]`);
   await see(tv, '.tv-sus[data-suspect=s1] .tv-breaks[data-n="1"]');
   await see(vic, 'body:not(.offline)');
   await see(pol, 'body:not(.offline)');
@@ -190,7 +194,7 @@ test('המצב שורד ריסטרט של השרת, והלקוחות מתחבר�
 
 test('רענון הדף מחזיר לאותו מסך בלי לעבור שוב במסך הכניסה', async () => {
   await vic.reload();
-  await see(vic, '[data-act=pin][data-ev=ev_story]');
+  await see(vic, `[data-act=pin][data-ev=${P.story}]`);
   assert.equal(await vic.locator('#go').count(), 0);
 });
 
@@ -230,7 +234,7 @@ test('האשמה סופית: ראיות מוצמדות, הצעה בטלפון א
       await vic.click('.acc-steps [data-act=acc-step][data-step="0"]');
     }
     await vic.click(`[data-act=proof-open][data-key=${k}]`);
-    await vic.click(`.sheet [data-act=proof][data-key=${k}][data-ev=ev_car]`);
+    await vic.click(`.sheet [data-act=proof][data-key=${k}][data-ev=${P.car}]`);
     await vic.click('.sheet [data-act=proof-close]');
     await see(vic, '.sheet', { state: 'detached' });
     await vic.click(`.acc-nav [data-act=acc-step][data-step="${i + 1}"]`);

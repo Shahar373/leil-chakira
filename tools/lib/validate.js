@@ -1,7 +1,7 @@
 // ולידטור סכמה לקובצי תיק. הודעות השגיאה מכילות נתיבים ומזהים בלבד, אף פעם לא תוכן.
 import fs from 'node:fs';
 import path from 'node:path';
-import { CASE_FILES } from '../../server/caseLoader.js';
+import { CASE_FILES, buildIndex } from '../../server/caseLoader.js';
 
 const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
 const FLAG = /^(pin|asked|ver|event|open|act|react|broke|unlock):.+$/;
@@ -360,6 +360,18 @@ export function validateCase(c) {
       : kind === 'react' ? suspectIds.has(rest[0]) && evIds.has(rest[1])
       : ids.has(arg); // asked / open
     if (!ok) err(where, `דגל מפנה למזהה לא קיים "${f}"`);
+  }
+
+  if (!errors.length) {
+    // מזהים ציבוריים של ראיות חייבים להיות ייחודיים (הלקוח רואה רק אותם)
+    try {
+      const { ev } = buildIndex(c);
+      const seen = new Map();
+      for (const e of Object.values(ev)) {
+        if (seen.has(e.pub)) err('evidence', `התנגשות מזהה ציבורי בין "${seen.get(e.pub)}" ל-"${e.id}"`);
+        seen.set(e.pub, e.id);
+      }
+    } catch { /* שגיאות מבנה מדווחות למעלה */ }
   }
 
   stats.suspects = suspectIds.size;

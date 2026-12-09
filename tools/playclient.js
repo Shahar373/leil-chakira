@@ -4,7 +4,7 @@
 //
 //   node tools/playclient.js <port> <role> index              תקציר: מערכה, התראות, רשימות, לוח, רמזים
 //   node tools/playclient.js <port> <role> read <id>          פותח פריט (צ'אט, תמונה, פתק, מסמך, חשוד) ומסמן כנקרא
-//   node tools/playclient.js <port> <role> act '<json>'       שולח פעולה, למשל '{"a":"pin","ev":"x_m1"}'
+//   node tools/playclient.js <port> <role> act '<json>'       שולח פעולה, למשל '{"a":"pin","ev":"p0123abcd45"}' (מזהה ציבורי מתוך התצוגה)
 //   node tools/playclient.js <port> <role> raw <path>         שדה גולמי מהתצוגה, למשל accusation או result
 //
 // כל הרצה מוסיפה לקובץ PLAYLOG (אם הוגדר) שורה עם מספר המילים שהוצגו, לצורך הערכת זמן קריאה.

@@ -1,6 +1,7 @@
 // טעינת תיק מהדיסק ובניית אינדקס. אין כאן שום לוגיקה ספציפית לתיק.
 import fs from 'node:fs';
 import path from 'node:path';
+import crypto from 'node:crypto';
 
 export const CASE_FILES = {
   meta: 'case.json',
@@ -58,6 +59,12 @@ export function contentVisible(item, state) {
   return true;
 }
 
+/**
+ * מזהה ציבורי של ראיה: גיבוב קצר ויציב, זהה בצורתו לכל פריט. הלקוחות רואים רק אותו,
+ * כך שאי אפשר להבחין בין ראיה שהוגדרה בתיק לבין פריט רגיל לפי המזהה.
+ */
+export const pubId = (caseId, evId) => 'p' + crypto.createHash('sha1').update(`${caseId}|${evId}`).digest('hex').slice(0, 10);
+
 export const normCode = (s) => String(s ?? '').toLowerCase().replace(/[\s\-_.:/]/g, '');
 const clip = (s, n = 160) => {
   s = String(s ?? '').replace(/\s+/g, ' ').trim();
@@ -75,6 +82,7 @@ export function buildIndex(c) {
   const versions = {}; // versionId -> { suspect, index }
   const claims = {}; // claimId -> { suspect, version, claim }
   const questions = {}; // questionId -> { suspect, version|null, q }
+  const byPub = {}; // מזהה ציבורי -> מזהה ראיה
   const authored = Object.fromEntries((c.evidence || []).map((e) => [e.id, e]));
   const susClaims = (sid) => {
     const s = c.suspects.find((x) => x.id === sid);
@@ -89,17 +97,20 @@ export function buildIndex(c) {
     const a = it.evidence && authored[it.evidence];
     const id = a ? a.id : `x_${it.id}`;
     it.ev = id;
+    // התצוגה זהה לכל הפריטים מאותו סוג, בין אם הוגדרה להם ראיה ובין אם לא: אחרת הכותרת מסגירה מה חשוב.
+    // title/short ב-evidence.json הם הערות כתיבה בלבד ולא מוצגים.
     ev[id] = {
       id,
-      title: a?.title || clip(auto.title, 60),
+      pub: pubId(c.meta?.id || '', id),
+      title: clip(auto.title, 60),
       // שורת מקור קצרה (מי · איפה · מתי), לתצוגה מתחת לכותרת
       sub: clip(auto.sub || '', 80),
-      short: a?.short || clip(auto.short),
-      detail: a?.detail || '',
+      short: clip(auto.short),
       owner: it.owner,
       container: it.id,
       authored: !!a,
     };
+    byPub[ev[id].pub] = id;
   };
 
   for (const chat of c.victim.chats || []) {
@@ -173,5 +184,5 @@ export function buildIndex(c) {
       for (const q of v.questions || []) addQ(q, v.id);
     });
   }
-  return { items, ev, versions, claims, questions };
+  return { items, ev, versions, claims, questions, byPub };
 }

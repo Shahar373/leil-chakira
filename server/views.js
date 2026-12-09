@@ -2,6 +2,9 @@
 import { met, contentVisible, unlocked } from './caseLoader.js';
 import { askable, boardSlots, levelText } from './engine.js';
 
+/** מזהה ציבורי של ראיה (או null) */
+const pubOf = (idx, ev) => (ev && idx.ev[ev]?.pub) || null;
+
 const EARLY = 'לא ברור לי מה זה קשור למה שאמרתי עכשיו.';
 const CLOSE = 'רגע. מה בדיוק אתם רוצים להגיד בזה?';
 const DEFLECT = 'אין לי מה להגיד על זה.';
@@ -20,6 +23,8 @@ function common(c, idx, s, present, env) {
   const act = s.act > 0 ? c.meta.acts[s.act - 1] : null;
   const breaks = (sid) => s.log[sid]?.filter((l) => l.k === 'c' && l.r === 'break').length || 0;
   const evTitle = (id) => idx.ev[id]?.title || '';
+  const appeared = (id) => !!idx.ev[id] && !!idx.items[idx.ev[id].container]?.visible(s);
+  const shown = (list) => (list.some(appeared) ? list.filter(appeared) : list);
   const view = {
     gameId: s.gameId,
     title: c.meta.title,
@@ -55,12 +60,13 @@ function common(c, idx, s, present, env) {
     })),
     pinned: s.pinned.map((p) => {
       const e = idx.ev[p.ev];
-      return { id: p.ev, title: e.title, sub: e.sub || '', short: e.short || '', owner: e.owner, src: e.container, link: s.links[p.ev] || null };
+      return { id: e.pub, title: e.title, sub: e.sub || '', short: e.short || '', owner: e.owner, src: e.container, link: s.links[p.ev] || null };
     }),
-    focus: s.focus,
+    // מזהי ראיה יוצאים תמיד כמזהים ציבוריים אחידים (pubId)
+    focus: pubOf(idx, s.focus),
     focusSuspect: s.focusSuspect,
     focusSeq: s.focusSeq || 0,
-    proposal: s.proposal,
+    proposal: s.proposal && { ...s.proposal, proof: Object.fromEntries(Object.entries(s.proposal.proof).map(([k, v]) => [k, v.map((x) => pubOf(idx, x))])) },
     accusation: s.phase !== 'lobby' && s.act >= last ? c.meta.accusation : null,
     hints: s.hintOrder.map((id) => {
       const h = c.hints.find((h) => h.id === id);
@@ -91,7 +97,8 @@ function common(c, idx, s, present, env) {
         culprit: nameOf(sol.culprit),
         motive: acc.motives.find((m) => m.id === sol.motive)?.text || '',
         method: acc.methods.find((m) => m.id === sol.method)?.text || '',
-        proof: Object.fromEntries(['culprit', 'motive', 'method'].map((k) => [k, sol.proof[k].map(evTitle)])),
+        // רק ראיות שהופיעו במשחק הזה (כשאף אחת לא הופיעה: כל הרשימה), כדי לא להציג פריט שהשחקנים לא יכלו לראות
+        proof: Object.fromEntries(['culprit', 'motive', 'method'].map((k) => [k, shown(sol.proof[k]).map(evTitle)])),
       },
       reveal: c.epilogue.reveal || '',
       secrets: (c.epilogue.secrets || []).map((x) => ({ name: nameOf(x.suspect), emoji: c.suspects.find((y) => y.id === x.suspect)?.emoji, text: x.text })),
@@ -104,7 +111,7 @@ function common(c, idx, s, present, env) {
 /** מידע הסימון של פריט: כל פריט תוכן ניתן לסימון */
 const pinInfo = (idx, s, itemId) => {
   const ev = idx.items[itemId]?.ev;
-  return ev ? { id: ev, pinned: s.pinned.some((p) => p.ev === ev) } : undefined;
+  return ev ? { id: idx.ev[ev].pub, pinned: s.pinned.some((p) => p.ev === ev) } : undefined;
 };
 const art = (x) => (x ? { svg: x.svg, emoji: x.emoji, bg: x.bg, caption: x.caption } : undefined);
 /** numeric: כל הקודים האפשריים הם ספרות בלבד, ואז הטלפונים מציגים מקלדת ספרות. הקוד עצמו לא נשלח */
@@ -235,7 +242,7 @@ function tvInterro(c, idx, s, sid, sus) {
       if (q) out.q = { at: i, text: q.text, answer: q.answer };
     } else if (l.k === 'c' && !out.c) {
       const claim = idx.claims[l.cl]?.claim;
-      out.c = { at: i, r: l.r, ev: idx.ev[l.ev]?.title || '', evId: l.ev, claim: claim?.text || '', claimId: l.cl, text: confrontText(idx, sus, l) };
+      out.c = { at: i, r: l.r, ev: idx.ev[l.ev]?.title || '', evId: pubOf(idx, l.ev), claim: claim?.text || '', claimId: l.cl, text: confrontText(idx, sus, l) };
     }
   }
   return out;
@@ -255,9 +262,9 @@ function tvArt(c, it) {
 function tvView(c, idx, s, view) {
   // kind = סוג הפריט המקורי (message | gallery | note | doc | answer | claim), כדי שהלוח יציג כל ראיה כחפץ מהסוג שלה
   view.pinned = view.pinned.map((p) => {
-    const e = idx.ev[p.id];
+    const e = idx.ev[idx.byPub[p.id]];
     const it = idx.items[e.container];
-    return { ...p, sub: p.sub || e.sub || '', detail: e.detail || '', kind: it?.kind || '', art: tvArt(c, it) };
+    return { ...p, sub: p.sub || e.sub || '', kind: it?.kind || '', art: tvArt(c, it) };
   });
   view.timeline = (c.timeline || [])
     .filter((t) => met(t.requires, s))
@@ -283,6 +290,19 @@ function tvView(c, idx, s, view) {
   view.interro = Object.fromEntries(Object.entries(c.interrogations.suspects || {}).map(([sid, sus]) => [sid, tvInterro(c, idx, s, sid, sus)]));
 }
 
+/** כמה פריטים שהגיעו באמצע המשחק (לא היו בפתיחה) עוד לא נפתחו, בכל טלפון. לאזהרה לפני מעבר מערכה */
+function unreadNew(c, idx, s, view) {
+  const phone = view.phone || victimView(c, idx, s);
+  const file = view.file || policeView(c, idx, s);
+  const fresh = (x) => (x.isNew && x.late ? 1 : 0);
+  const victim =
+    phone.chats.reduce((n, ch) => n + ch.messages.filter((m) => m.kind !== 'deleted' && m.kind !== 'system').reduce((k, m) => k + fresh(m), 0), 0) +
+    phone.gallery.reduce((n, g) => n + fresh(g), 0) +
+    phone.notes.reduce((n, x) => n + fresh(x), 0);
+  const police = file.documents.reduce((n, d) => n + fresh(d), 0);
+  return { victim, police };
+}
+
 export function buildView(role, c, idx, s, present, env) {
   const view = common(c, idx, s, present, env);
   view.role = role;
@@ -296,5 +316,6 @@ export function buildView(role, c, idx, s, present, env) {
   } else if (role === 'tv') {
     tvView(c, idx, s, view);
   }
+  if (s.phase === 'play') view.unreadNew = unreadNew(c, idx, s, view);
   return view;
 }
