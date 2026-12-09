@@ -1,20 +1,38 @@
-// הטלפון של הקורבן: מסך בית, הודעות, גלריה, פתקים, חיפוש ומטה החקירה.
+// הטלפון של הקורבן: מסך בית של אנדרואיד, אפליקציות (הודעות, גלריה, פתקים), ומעליהן כלי החקירה (חיפוש ומטה החקירה).
 import { esc, plural, cap99, markText, snippet, tts, sfx, toast, store, makeClock, makeNotifier, makeFeedWatch, makeRouter, makeSeenTracker, renderKeepScroll, tickTimers, bindHold, bindLongPress, placeNotices, forgetScroll } from '../shared/util.js';
-import { newPanelState, fixPanelState, panelHTML, panelAction, panelBadge, panelBack, lockFx, unlockBurst, lobbyHTML, overlayHTML, endingHTML, pinButton, miniPin, pauseButton, lockHTML, unlockAction } from '../shared/panel.js';
+import { newPanelState, fixPanelState, panelHTML, panelAction, panelBadge, panelBack, lockFx, unlockBurst, lobbyHTML, overlayHTML, endingHTML, pinButton, miniPin, lockHTML, lockKey, unlockAction } from '../shared/panel.js';
+import { IC, APPS } from '../shared/icons.js';
 
 const PARENT = { chat: 'chats', photo: 'gallery', note: 'notes' };
 const SCREENS = ['home', 'chats', 'chat', 'gallery', 'photo', 'notes', 'note', 'search', 'panel'];
+// חיפוש ומטה החקירה הם כלי חקירה, לא חלק מהטלפון של הקורבן: נראים אחרת, ו"חזרה" מהם מחזירה למסך הקודם
+const TOOLS = ['search', 'panel'];
 const UI_KEY = 'lc:ui:victim';
+const NOTE_COLORS = 5;
+const AV_COLORS = ['#5b8def', '#e0795f', '#52a67a', '#a56cc1', '#d19a2e', '#3aa6b9', '#c9647d'];
+
+/** מספר יציב ממחרוזת: לצבעים ולגלי קול שנראים אותו דבר בכל רינדור */
+function hash(s) {
+  let h = 7;
+  for (const ch of String(s)) h = (h * 31 + ch.codePointAt(0)) >>> 0;
+  return h;
+}
+const avColor = (key, color) => color || AV_COLORS[hash(key) % AV_COLORS.length];
+/** אות ראשונה לעיגול של שולח בקבוצה */
+const initial = (name) => [...String(name || '?').trim()][0] || '?';
 
 export function mount(root, ctx) {
   let view = null;
   const clock = makeClock();
-  const ui = { screen: 'home', id: null, q: '', panel: newPanelState() };
+  const ui = { screen: 'home', id: null, q: '', filter: 'all', panel: newPanelState() };
   // מצב זמני של המסך הנוכחי: מה היה חדש כשנכנסנו, לאן לגלול, מה להדגיש
   let t = { enter: true, fresh: new Set(), hl: null, mark: '', toBottom: false, opened: null };
   const transcripts = {};
   let playing = null;
   let restored = false;
+  let recents = false; // מסך "אפליקציות פתוחות"
+  let navDir = 'push'; // כיוון המעבר בין מסכים, לאנימציה
+  let lastKey = null;
 
   const seen = makeSeenTracker((ids) => ctx.act({ a: 'seen', ids }, { quiet: true }));
   const feedWatch = makeFeedWatch('victim');
@@ -39,8 +57,9 @@ export function mount(root, ctx) {
   );
   const route = () => ({ screen: ui.screen, id: ui.id });
   const router = makeRouter(
-    (r) => show(r.screen, r.id),
+    (r) => ((navDir = 'pop'), show(r.screen, r.id)),
     () => {
+      if (recents) return (recents = false), render(), true;
       if (panelBack(ui.panel)) return render(), true;
       return false;
     },
@@ -49,16 +68,24 @@ export function mount(root, ctx) {
   function show(screen, id = null, extra = {}) {
     tts.stop();
     playing = null;
+    recents = false;
     ui.screen = SCREENS.includes(screen) ? screen : 'home';
     ui.id = id;
     t = { enter: true, fresh: new Set(), hl: null, mark: '', toBottom: false, opened: null, ...extra };
     render();
   }
   function go(screen, id = null, extra = {}) {
+    navDir = 'push';
     router.go({ screen, id });
     show(screen, id, extra);
   }
+  /** "חזרה": קודם סוגרים מה שפתוח מעל המסך, אחר כך עולים רמה (או חוזרים למסך הקודם, מכלי החקירה) */
   function up() {
+    if (recents) return (recents = false), render();
+    if (panelBack(ui.panel)) return render();
+    if (ui.screen === 'home') return;
+    navDir = 'pop';
+    if (TOOLS.includes(ui.screen) && router.back()) return;
     const r = { screen: PARENT[ui.screen] || 'home', id: null };
     if (!router.up(r)) show(r.screen, null);
   }
@@ -77,9 +104,14 @@ export function mount(root, ctx) {
     return best;
   }
   const statusBar = () =>
-    `<div class="statusbar" aria-hidden="true"><span class="sb-time">${esc(frozen()?.time || '')}</span><span class="sb-icons"><i class="sb-sig"><b></b><b></b><b></b><b></b></i><span class="sb-pct">23%</span><i class="sb-bat"><b></b></i></span></div>`;
-  const header = (title, sub, extra = '') =>
-    `<div class="appbar"><button class="back" data-act="up" aria-label="חזרה">›</button>${extra}<div class="appbar-title"><b dir="auto">${esc(title)}</b>${sub ? `<small dir="auto">${esc(sub)}</small>` : ''}</div>${pauseButton()}</div>`;
+    `<div class="statusbar" aria-hidden="true"><span class="sb-time">${esc(frozen()?.time || '')}</span><span class="sb-icons">${IC.wifi}${IC.signal}<span class="sb-pct">23%</span><i class="sb-bat"><b></b></i></span></div>`;
+  const backBtn = () => `<button class="back" data-act="up" aria-label="חזרה">${IC.back}</button>`;
+  /** כותרת של אפליקציה בטלפון. big: כותרת ראשית של האפליקציה (בלי חץ חזרה, כמו באפליקציה אמיתית) */
+  const appbar = (title, sub, { big = false, lead = '', actions = '' } = {}) =>
+    `<header class="appbar ${big ? 'big' : ''}">${big ? '' : backBtn()}${lead}<div class="appbar-title"><b dir="auto">${esc(title)}</b>${sub ? `<small dir="auto">${esc(sub)}</small>` : ''}</div>${actions}</header>`;
+  /** כותרת של כלי חקירה (חיפוש, המטה) */
+  const toolbar = (icon, title) => `<header class="appbar tool">${backBtn()}<div class="appbar-title"><b>${icon} ${esc(title)}</b><small>כלי חקירה</small></div></header>`;
+  const inert = (icon, label) => `<button class="bar-btn" data-act="inert" aria-label="${label}">${icon}</button>`;
 
   // תגים סופרים רק מה שהגיע במהלך המשחק. מה שהיה בטלפון מההתחלה ועוד לא נקרא מסומן בנקודה ברשימות
   const arrived = (c) => c.messages.filter((m) => m.isNew && m.late).length;
@@ -89,74 +121,139 @@ export function mount(root, ctx) {
     notes: p.notes.filter((n) => n.isNew && n.late).length,
     panel: panelBadge(view, notifier),
   });
-  const badge = (n) => (n ? `<i class="badge">${typeof n === 'number' ? cap99(n) : n}</i>` : '');
+  // נקודת התראה (כמו באנדרואיד) כשיש חומר שעוד לא נפתח, גם אם לא הגיע עכשיו
+  const dots = (p) => ({
+    chats: p.chats.some((c) => c.unread),
+    gallery: p.gallery.some((g) => g.isNew),
+    notes: p.notes.some((n) => n.isNew),
+  });
+  const badge = (n, dot = false) => (n ? `<i class="badge">${typeof n === 'number' ? cap99(n) : n}</i>` : dot ? '<i class="ndot" aria-label="יש חומר שלא נפתח"></i>' : '');
 
-  function nav(p) {
+  /** הסרגל התחתון: מקשי המערכת של הטלפון (חזרה, בית, אפליקציות), ולצידם תווית כלי החקירה */
+  function sysbar(p) {
     const c = counts(p);
-    const cur = PARENT[ui.screen] || ui.screen;
-    const b = (screen, icon, label, n) =>
-      `<button class="${cur === screen ? 'sel' : ''}" data-act="go" data-screen="${screen}" ${cur === screen ? 'aria-current="page"' : ''}><span>${icon}${badge(n)}</span>${label}</button>`;
-    return `<nav class="vnav" aria-label="ניווט">${b('chats', '💬', 'הודעות', c.chats)}${b('gallery', '🖼️', 'גלריה', c.gallery)}${b('notes', '📝', 'פתקים', c.notes)}${b('search', '🔎', 'חיפוש', 0)}${b('panel', '🕵️', 'המטה', c.panel)}</nav>`;
+    const kit = (screen, icon, label, n) =>
+      `<button class="${ui.screen === screen ? 'sel' : ''}" data-act="go" data-screen="${screen}" ${ui.screen === screen ? 'aria-current="page"' : ''}><span class="kit-icon">${icon}${badge(n)}</span><span>${label}</span></button>`;
+    return `<nav class="sysbar" aria-label="ניווט">
+      <div class="sys-keys">
+        <button class="sys" data-act="up" aria-label="חזרה" ${ui.screen === 'home' && !recents ? 'data-dim' : ''}>${IC.sysBack}</button>
+        <button class="sys" data-act="home" aria-label="מסך הבית">${IC.sysHome}</button>
+        <button class="sys" data-act="recents" aria-label="אפליקציות פתוחות" aria-pressed="${recents}">${IC.sysRecents}</button>
+      </div>
+      <div class="kit" role="group" aria-label="כלי חקירה">${kit('search', IC.search, 'חיפוש', 0)}${kit('panel', IC.detective, 'המטה', c.panel)}</div>
+    </nav>`;
   }
+
+  const APP_LIST = [
+    ['chats', 'messages', 'הודעות'],
+    ['gallery', 'gallery', 'גלריה'],
+    ['notes', 'notes', 'פתקים'],
+  ];
 
   function home(p) {
     const c = counts(p);
-    const app = (screen, icon, label, n, cls = '') =>
-      `<button class="app ${cls}" data-act="go" data-screen="${screen}"><span class="app-icon">${icon}${badge(n)}</span><span>${label}</span></button>`;
+    const d = dots(p);
+    const app = (screen, icon, label) =>
+      `<button class="app" data-act="go" data-screen="${screen}"><span class="app-icon">${APPS[icon]()}${badge(c[screen], d[screen])}</span><span class="app-name">${label}</span></button>`;
+    const deco = (icon, label) => `<button class="app deco" data-act="inert-app"><span class="app-icon">${APPS[icon]()}</span><span class="app-name">${label}</span></button>`;
     const f = frozen();
-    return `${statusBar()}<div class="home" style="${p.wallpaper ? `background:${esc(p.wallpaper)}` : ''}">
-      <div class="home-top">${pauseButton()}</div>
-      <div class="home-clock">${esc(f?.time || '')}</div>
-      <div class="home-day" dir="auto">${esc(f ? view.dayLabels[f.day] || '' : '')}</div>
-      <div class="home-owner" dir="auto">הטלפון של ${esc(p.owner)}</div>
-      <button class="home-search" data-act="go" data-screen="search">🔎 חיפוש בטלפון</button>
-      <div class="apps">
-        ${app('chats', '💬', 'הודעות', c.chats, 'wa')}
-        ${app('gallery', '🖼️', 'גלריה', c.gallery, 'gal')}
-        ${app('notes', '📝', 'פתקים', c.notes, 'nt')}
-        ${app('panel', '🕵️', 'מטה החקירה', c.panel, 'hq')}
-      </div>
-    </div>`;
+    return `<div class="vscreen app-home" style="${p.wallpaper ? `--wall:${esc(p.wallpaper)}` : ''}">${statusBar()}<div class="home">
+      <div class="ev-tag" dir="auto"><i aria-hidden="true"></i>הטלפון של ${esc(p.owner)}</div>
+      <div class="glance"><div class="home-clock">${esc(f?.time || '')}</div><div class="home-day" dir="auto">${esc(f ? view.dayLabels[f.day] || '' : '')}</div></div>
+      <div class="home-grid">${deco('phone', 'טלפון')}${deco('camera', 'מצלמה')}${deco('clock', 'שעון')}${deco('settings', 'הגדרות')}</div>
+      <button class="home-search" data-act="go" data-screen="search">${IC.search}<span>חיפוש בטלפון</span></button>
+      <div class="dock">${APP_LIST.map(([s, i, l]) => app(s, i, l)).join('')}</div>
+    </div></div>`;
   }
 
+  /** "אפליקציות פתוחות": מעבר מהיר בין שלוש האפליקציות, כמו כפתור הריבוע באנדרואיד */
+  function recentsHTML(p) {
+    const c = counts(p);
+    const d = dots(p);
+    const cur = PARENT[ui.screen] || ui.screen;
+    const info = {
+      chats: plural(p.chats.length, 'שיחה אחת', 'שיחות'),
+      gallery: plural(p.gallery.filter((g) => !g.gone).length, 'פריט אחד', 'פריטים'),
+      notes: plural(p.notes.length, 'פתק אחד', 'פתקים'),
+    };
+    return `<div class="recents" data-act="recents-close"><div class="recents-title">אפליקציות פתוחות</div><div class="rc-cards">${APP_LIST.map(
+      ([s, i, l]) =>
+        `<button class="rc-card ${cur === s ? 'cur' : ''}" data-act="go" data-screen="${s}"><span class="app-icon">${APPS[i]()}${badge(c[s], d[s])}</span><b>${l}</b><small>${info[s]}</small></button>`,
+    ).join('')}</div></div>`;
+  }
+
+  const avatar = (c, cls = '') => `<span class="avatar ${cls}" style="--av:${esc(avColor(c.id, c.color))}">${esc(c.emoji)}</span>`;
+
   function chats(p) {
-    const list = [...p.chats].sort((a, b) => (arrived(b) > 0) - (arrived(a) > 0));
-    return `${statusBar()}${header('הודעות', '')}<div class="list" data-scroll>${list
+    const f = ui.filter;
+    const all = [...p.chats].sort((a, b) => (arrived(b) > 0) - (arrived(a) > 0));
+    const list = all.filter((c) => (f === 'unread' ? c.unread || arrived(c) : f === 'groups' ? c.type === 'group' : true));
+    const nUnread = all.filter((c) => c.unread || arrived(c)).length;
+    const chip = (id, label) => `<button class="fchip ${f === id ? 'sel' : ''}" data-act="chat-filter" data-f="${id}" aria-pressed="${f === id}">${label}</button>`;
+    const rows = list
       .map((c) => {
         const last = c.messages.at(-1);
         let prev = '';
-        if (c.lock) prev = '🔒 שיחה נעולה';
+        let pre = '';
+        if (c.lock) pre = `<i class="pv-ic">${IC.lock}</i>`, (prev = 'שיחה נעולה');
         else if (last) {
-          prev = last.kind === 'deleted' ? '🚫 הודעה זו נמחקה' : last.kind === 'voice' ? '🎤 הודעה קולית' : last.image ? '📷 תמונה' : last.text || '';
-          if (c.type === 'group' && !last.me && last.name && last.kind !== 'system') prev = `${last.name}: ${prev}`;
+          if (last.kind === 'deleted') pre = `<i class="pv-ic">${IC.ban}</i>`, (prev = 'הודעה זו נמחקה');
+          else if (last.kind === 'voice') pre = `<i class="pv-ic">${IC.mic}</i>`, (prev = `הודעה קולית${last.duration ? ` (${last.duration})` : ''}`);
+          else if (last.image) pre = `<i class="pv-ic">${IC.camera}</i>`, (prev = last.text || 'תמונה');
+          else prev = last.text || '';
+          if (last.me && last.kind !== 'deleted' && last.kind !== 'system') pre = `<i class="pv-ic ticks">${IC.ticks}</i>` + pre;
+          else if (c.type === 'group' && !last.me && last.name && last.kind !== 'system') prev = `${last.name}: ${prev}`;
         }
-        return `<button class="chat-row" data-act="go" data-screen="chat" data-id="${esc(c.id)}">
-          <span class="avatar">${esc(c.emoji)}</span>
-          <span class="chat-row-main"><b dir="auto">${esc(c.name)}</b><small dir="auto">${esc(prev)}</small></span>
-          <span class="chat-row-side"><small>${esc(last?.time || '')}</small>${arrived(c) ? `<i class="badge" data-arrived>${cap99(arrived(c))}</i>` : c.unread ? '<i class="dot" data-unread aria-label="עוד לא נקרא"></i>' : ''}</span>
+        const n = arrived(c);
+        const un = n || c.unread;
+        return `<button class="chat-row ${un ? 'unread' : ''}" data-act="go" data-screen="chat" data-id="${esc(c.id)}">
+          ${avatar(c)}
+          <span class="chat-row-main"><span class="cr-top"><b dir="auto">${esc(c.name)}</b><small class="cr-time">${esc(last?.time || '')}</small></span>
+          <span class="cr-bot"><small class="cr-prev">${pre}<span dir="auto">${esc(prev)}</span></small>${n ? `<i class="badge" data-arrived>${cap99(n)}</i>` : c.unread ? '<i class="dot" data-unread aria-label="עוד לא נקרא"></i>' : ''}</span></span>
         </button>`;
       })
-      .join('')}</div>`;
+      .join('');
+    return `<div class="vscreen app-chats">${statusBar()}${appbar('הודעות', '', { big: true, actions: `<button class="bar-btn" data-act="go" data-screen="search" aria-label="חיפוש">${IC.search}</button>${inert(IC.more, 'עוד')}` })}
+      <div class="fchips">${chip('all', 'הכול')}${chip('unread', `לא נקראו${nUnread ? ` ${nUnread}` : ''}`)}${chip('groups', 'קבוצות')}</div>
+      <div class="list" data-scroll>${rows || '<div class="empty">אין שיחות בסינון הזה.</div>'}</div></div>`;
+  }
+
+  /** גל קול: עמודות בגבהים קבועים לכל הודעה */
+  function wave(id) {
+    let h = hash(id);
+    let out = '';
+    for (let i = 0; i < 30; i++) {
+      h = (h * 1103515245 + 12345) >>> 0;
+      out += `<i style="height:${18 + ((h >>> 16) % 80)}%"></i>`;
+    }
+    return `<span class="wave" aria-hidden="true">${out}</span>`;
   }
 
   function bubble(m, group, quiet, first) {
     if (m.kind === 'system') return `<div class="daysep sys" data-k="${esc(m.key)}"><span dir="auto">${tx(m.text)}</span></div>`;
     let inner = '';
-    if (m.kind === 'deleted') inner = `<span class="deleted">🚫 הודעה זו נמחקה</span>`;
+    let cls = '';
+    if (m.kind === 'deleted') inner = `<span class="deleted">${IC.ban}<span>הודעה זו נמחקה</span></span><i class="tsp"></i>`;
     else {
       if (m.recovered) inner += `<span class="recovered">♻️ הודעה מחוקה ששוחזרה</span>`;
-      if (m.image)
-        inner += `<div class="msg-img" style="background:${esc(m.image.bg || '#ddd')}">${m.image.svg || `<span>${esc(m.image.emoji || '🖼️')}</span>`}${m.image.caption ? `<small dir="auto">${tx(m.image.caption)}</small>` : ''}</div>`;
+      if (m.image) {
+        cls += ' has-img';
+        inner += `<div class="msg-img" style="background:${esc(m.image.bg || '#ddd')}">${m.image.svg || `<span>${esc(m.image.emoji || '🖼️')}</span>`}</div>${m.image.caption ? `<small class="img-cap" dir="auto">${tx(m.image.caption)}</small>` : ''}`;
+      }
       if (m.kind === 'voice') {
         const open = transcripts[m.id] || (t.mark && m.transcript);
-        inner += `<div class="voice ${playing === m.id ? 'playing' : ''}"><button class="voice-play" data-act="voice" data-id="${esc(m.id)}" aria-label="${playing === m.id ? 'עצירה' : 'השמעת ההודעה הקולית'}">${playing === m.id ? '⏸' : '▶'}</button><span class="wave"></span><small>${esc(m.duration || '')}</small></div>
-          ${open ? `<div class="transcript" dir="auto">${tx(m.transcript)}</div>` : `<button class="linkbtn" data-act="transcript" data-id="${esc(m.id)}">לקרוא תמלול</button>`}`;
+        const on = playing === m.id;
+        cls += ' has-voice';
+        inner += `<div class="voice ${on ? 'playing' : ''}"><span class="v-av" style="--av:${esc(avColor(m.name || 'me', m.color))}">${esc(initial(m.me ? view.phone.owner : m.name))}<i>${IC.mic}</i></span><button class="voice-play" data-act="voice" data-id="${esc(m.id)}" aria-label="${on ? 'עצירה' : 'השמעת ההודעה הקולית'}">${on ? IC.stop : IC.play}</button><span class="v-mid">${wave(m.id)}<small>${esc(m.duration || '')}</small></span>${on ? '<span class="v-speed">×1</span>' : ''}</div>
+          ${open ? `<div class="transcript" dir="auto"><small>תמלול</small>${tx(m.transcript)}</div>` : `<button class="linkbtn" data-act="transcript" data-id="${esc(m.id)}">לקרוא תמלול</button>`}`;
       }
-      if (m.text) inner += `<span dir="auto">${tx(m.text)}</span>`;
+      if (m.text) inner += `<span class="txt" dir="auto">${tx(m.text)}</span><i class="tsp"></i>`;
     }
     const fresh = !quiet && (m.isNew || t.fresh.has(m.key));
+    // בקבוצה: עיגול עם האות הראשונה של השולח, ליד ההודעה הראשונה ברצף
+    const av = group && !m.me ? (first ? `<span class="m-av" style="--av:${esc(avColor(m.name, m.color))}" aria-hidden="true">${esc(initial(m.name))}</span>` : '<span class="m-av none"></span>') : '';
     return `<div class="msg ${m.me ? 'me' : 'them'} ${first ? 'first' : ''} ${fresh ? 'new' : ''} ${m.pin?.pinned ? 'pinned' : ''} ${t.hl === m.key ? 'hl' : ''}" data-k="${esc(m.key)}" ${m.pin ? 'data-long' : ''} ${m.isNew ? `data-newkey="${esc(m.key)}"` : ''}>
-      <div class="bubble">${group && !m.me ? `<b class="sender" style="color:${esc(m.color || '#555')}">${esc(m.name)}</b>` : ''}${inner}<time>${esc(m.time)}${m.me && m.kind !== 'deleted' ? '<i class="ticks" aria-hidden="true">✓✓</i>' : ''}</time></div>
+      ${av}<div class="bubble${cls}">${group && !m.me && first ? `<b class="sender" style="color:${esc(avColor(m.name, m.color))}" dir="auto">${esc(m.name)}</b>` : ''}${inner}<time>${m.pin?.pinned ? '<i class="onboard" aria-label="על הלוח">📌</i>' : ''}${esc(m.time)}${m.me && m.kind !== 'deleted' ? `<i class="ticks" aria-hidden="true">${IC.ticks}</i>` : ''}</time></div>
       ${miniPin(m.pin)}
     </div>`;
   }
@@ -167,8 +264,8 @@ export function mount(root, ctx) {
     // שיחה פרטית: שורת "התחברות אחרונה" לפי ההודעה האחרונה של הצד השני
     const theirs = c.type !== 'group' && !c.lock ? c.messages.findLast((m) => !m.me && m.kind !== 'system' && m.time) : null;
     const sub = c.sub || (theirs ? `התחברות אחרונה ${view.dayLabels[theirs.day] || ''} · ${theirs.time}` : '');
-    const head = `${statusBar()}${header(c.name, sub, `<span class="avatar small">${esc(c.emoji)}</span>`)}`;
-    if (c.lock) return `${head}<div class="chat locked" data-scroll>${lockHTML(c.id, c.lock, clock.now())}</div>`;
+    const head = `${statusBar()}${appbar(c.name, sub, { lead: avatar(c, 'small'), actions: `${inert(IC.video, 'שיחת וידאו')}${inert(IC.phone, 'שיחה קולית')}` })}`;
+    if (c.lock) return `<div class="vscreen app-chat">${head}<div class="chat locked" data-scroll>${lockHTML(c.id, c.lock, clock.now())}</div></div>`;
     if (t.enter) t.fresh = new Set(c.messages.filter((m) => m.isNew).map((m) => m.key));
     const isFresh = (m) => m.isNew || t.fresh.has(m.key);
     // צ'אט שכולו חדש (פתיחה ראשונה): בלי מפריד ובלי הדגשות, פשוט קוראים מההתחלה
@@ -196,58 +293,68 @@ export function mount(root, ctx) {
       .join('');
     // רמז חד-פעמי, עד שמסמנים משהו מהטלפון הזה
     const coach = view.pinned.some((x) => x.owner === 'victim') ? '' : '<div class="coach" data-coach>💡 הקישו על 📌 או לחצו לחיצה ארוכה על הודעה כדי לסמן אותה ללוח</div>';
-    return `${head}<div class="chat ${t.opened === c.id ? 'just-open' : ''}" data-scroll>${t.opened === c.id ? unlockBurst() : ''}${body || '<div class="empty">אין הודעות.</div>'}</div>${coach}
-      <button class="composer" data-act="composer" aria-label="אי אפשר לכתוב: הטלפון במצב ראיות"><span>הטלפון במצב ראיות</span><i aria-hidden="true">🎤</i></button>`;
+    return `<div class="vscreen app-chat">${head}<div class="chat ${t.opened === c.id ? 'just-open' : ''}" data-scroll>${t.opened === c.id ? unlockBurst() : ''}${body || '<div class="empty">אין הודעות.</div>'}</div>${coach}
+      <button class="composer" data-act="composer" aria-label="אי אפשר לכתוב: הטלפון במצב ראיות"><span class="c-field">${IC.emoji}<em>הודעה</em>${IC.clip}${IC.camera}</span><i class="c-mic" aria-hidden="true">${IC.mic}</i></button></div>`;
   }
 
   const art = (g, cls) => `<div class="${cls}" style="background:${esc(g.bg || '#ddd')}">${g.svg || `<span>${esc(g.emoji || '🖼️')}</span>`}</div>`;
   function thumb(g) {
-    if (g.gone) return `<div class="thumb locked" data-id="${esc(g.id)}"><span>🗑️</span><small>קובץ מחוק</small></div>`;
-    if (g.lock) return `<button class="thumb locked" data-act="go" data-screen="photo" data-id="${esc(g.id)}" aria-label="פריט נעול"><span>🔒</span><small>נעול</small></button>`;
+    if (g.gone) return `<div class="thumb locked" data-id="${esc(g.id)}">${IC.trash}<small>קובץ מחוק</small></div>`;
+    if (g.lock) return `<button class="thumb locked" data-act="go" data-screen="photo" data-id="${esc(g.id)}" aria-label="פריט נעול">${IC.lock}<small>נעול</small></button>`;
     return `<button class="thumb" data-act="go" data-screen="photo" data-id="${esc(g.id)}" style="background:${esc(g.bg || '#ddd')}" aria-label="${esc(g.title)}">${g.svg || `<span>${esc(g.emoji || '🖼️')}</span>`}<small>${esc(g.time)}</small>${g.isNew ? '<i class="dot"></i>' : ''}${g.pin?.pinned ? '<i class="tpin">📌</i>' : ''}</button>`;
   }
 
   function gallery(p) {
     const normal = p.gallery.filter((g) => !g.deleted);
     const del = p.gallery.filter((g) => g.deleted);
-    return `${statusBar()}${header('גלריה', plural(normal.length, 'פריט אחד', 'פריטים'))}<div class="gallery" data-scroll>
-      <div class="grid">${normal.map(thumb).join('')}</div>
-      ${del.length ? `<h4>נמחקו לאחרונה</h4><div class="grid">${del.map(thumb).join('')}</div>` : ''}
-    </div>`;
+    // קיבוץ לפי תווית היום, כמו באפליקציית תמונות. החדש למעלה
+    const groups = [];
+    for (const g of [...normal].sort((a, b) => b.day - a.day || String(b.time).localeCompare(String(a.time)))) {
+      const label = view.dayLabels[g.day] || '';
+      if (groups.at(-1)?.label === label) groups.at(-1).items.push(g);
+      else groups.push({ label, items: [g] });
+    }
+    return `<div class="vscreen app-gallery">${statusBar()}${appbar('גלריה', plural(normal.length, 'פריט אחד', 'פריטים'), { big: true, actions: inert(IC.more, 'עוד') })}<div class="gallery" data-scroll>
+      ${groups.map((gr) => `<h4 dir="auto">${esc(gr.label)}</h4><div class="grid">${gr.items.map(thumb).join('')}</div>`).join('') || '<div class="empty">אין תמונות.</div>'}
+      ${del.length ? `<h4 class="trash">${IC.trash}נמחקו לאחרונה</h4><div class="grid">${del.map(thumb).join('')}</div>` : ''}
+    </div></div>`;
   }
 
   function photo(p) {
     const g = p.gallery.find((x) => x.id === ui.id && !x.gone);
     if (!g) return (ui.screen = 'gallery'), (ui.id = null), gallery(p);
-    if (g.lock) return `${statusBar()}${header('פריט נעול', '')}<div class="photo" data-scroll>${lockHTML(g.id, g.lock, clock.now())}</div>`;
+    if (g.lock) return `<div class="vscreen app-photo">${statusBar()}${appbar('פריט נעול', '')}<div class="photo locked" data-scroll>${lockHTML(g.id, g.lock, clock.now())}</div></div>`;
     if (g.isNew) seen.add([g.key]);
-    return `${statusBar()}${header(g.title, `${view.dayLabels[g.day] || ''} · ${g.time}`)}<div class="photo ${t.opened === g.id ? 'just-open' : ''}" data-scroll>${t.opened === g.id ? unlockBurst() : ''}
+    return `<div class="vscreen app-photo">${statusBar()}${appbar(g.title, `${view.dayLabels[g.day] || ''} · ${g.time}`)}<div class="photo ${t.opened === g.id ? 'just-open' : ''}" data-scroll>${t.opened === g.id ? unlockBurst() : ''}
       ${art(g, 'photo-img')}
       ${g.caption ? `<p class="photo-cap" dir="auto">${tx(g.caption)}</p>` : ''}
-      <div class="center">${pinButton(g.pin)}</div>
-    </div>`;
+      <dl class="photo-info"><dt>פרטים</dt><dd dir="auto">${esc(g.title)}</dd><dd dir="auto">${esc(view.dayLabels[g.day] || '')} · ${esc(g.time)}</dd></dl>
+    </div><div class="actbar">${pinButton(g.pin)}</div></div>`;
   }
 
   function notes(p) {
-    return `${statusBar()}${header('פתקים', '')}<div class="list notes" data-scroll>${p.notes
+    return `<div class="vscreen app-notes">${statusBar()}${appbar('פתקים', plural(p.notes.length, 'פתק אחד', 'פתקים'), { big: true, actions: inert(IC.more, 'עוד') })}<div class="notes" data-scroll><div class="note-grid">${p.notes
       .map(
-        (n) =>
-          `<button class="note-row" data-act="go" data-screen="note" data-id="${esc(n.id)}"><b dir="auto">${esc(n.title)}${n.isNew ? ' <i class="dot"></i>' : ''}${n.pin?.pinned ? ' 📌' : ''}</b><small dir="auto">${esc(n.time)} · ${n.lock ? '🔒 נעול' : esc(n.body.split('\n')[0].slice(0, 40))}</small></button>`,
+        (n, i) =>
+          `<button class="note-row nc${i % NOTE_COLORS} ${n.lock ? 'locked' : ''}" data-act="go" data-screen="note" data-id="${esc(n.id)}"><b dir="auto">${esc(n.title)}</b>${
+            n.lock ? `<span class="note-lock">${IC.lock}<span>נעול</span></span>` : `<span class="note-prev" dir="auto">${esc(n.body.slice(0, 160))}</span>`
+          }<small><span dir="auto">${esc(n.time)}</span>${n.isNew ? '<i class="dot"></i>' : ''}${n.pin?.pinned ? '<i class="tpin">📌</i>' : ''}</small></button>`,
       )
-      .join('')}</div>`;
+      .join('')}</div>${p.notes.length ? '' : '<div class="empty">אין פתקים.</div>'}</div></div>`;
   }
 
   function note(p) {
-    const n = p.notes.find((x) => x.id === ui.id);
+    const i = p.notes.findIndex((x) => x.id === ui.id);
+    const n = p.notes[i];
     if (!n) return (ui.screen = 'notes'), (ui.id = null), notes(p);
-    if (n.lock) return `${statusBar()}${header('פתקים', '')}<div class="note" data-scroll><h2 dir="auto">${esc(n.title)}</h2>${lockHTML(n.id, n.lock, clock.now())}</div>`;
+    if (n.lock) return `<div class="vscreen app-note nc${i % NOTE_COLORS}">${statusBar()}${appbar(n.title, 'פתק נעול')}<div class="note locked" data-scroll>${lockHTML(n.id, n.lock, clock.now())}</div></div>`;
     if (n.isNew) seen.add([n.key]);
-    return `${statusBar()}${header('פתקים', '')}<div class="note ${t.opened === n.id ? 'just-open' : ''}" data-scroll>${t.opened === n.id ? unlockBurst() : ''}<h2 dir="auto">${esc(n.title)}</h2><small>${esc(n.time)}</small><p dir="auto">${tx(n.body)}</p><div class="center">${pinButton(n.pin)}</div></div>`;
+    return `<div class="vscreen app-note nc${i % NOTE_COLORS}">${statusBar()}${appbar('פתקים', '')}<div class="note ${t.opened === n.id ? 'just-open' : ''}" data-scroll>${t.opened === n.id ? unlockBurst() : ''}<h2 dir="auto">${esc(n.title)}</h2><small>${n.time ? `נערך: ${esc(n.time)}` : ''}</small><p dir="auto">${tx(n.body)}</p></div><div class="actbar">${pinButton(n.pin)}</div></div>`;
   }
 
   function searchResults(p) {
     const q = ui.q.trim();
-    if (q.length < 2) return '<div class="empty">מחפשים בכל ההודעות, הפתקים והתמונות שפתוחים בטלפון הזה.<br>הקלידו לפחות שתי אותיות.</div>';
+    if (q.length < 2) return `<div class="empty"><span class="empty-icon">🔎</span>מחפשים בכל ההודעות, הפתקים והתמונות שפתוחים בטלפון הזה.<br>הקלידו לפחות שתי אותיות.</div>`;
     const out = [];
     const push = (icon, where, text, screen, id, k) => {
       const sn = snippet(text, q);
@@ -277,8 +384,8 @@ export function mount(root, ctx) {
   }
 
   function search(p) {
-    return `${statusBar()}${header('חיפוש', '')}<div class="searchbar"><input type="search" class="search-input" data-keep="search" data-search dir="auto" placeholder="חיפוש בהודעות, בפתקים ובגלריה" aria-label="חיפוש" value="${esc(ui.q)}" autocomplete="off" enterkeyhint="search"></div>
-      <div class="list results" data-scroll><div data-dyn="results">${searchResults(p)}</div></div>`;
+    return `<div class="vscreen tool">${toolbar('🔎', 'חיפוש')}<div class="searchbar"><input type="search" class="search-input" data-keep="search" data-search dir="auto" placeholder="חיפוש בהודעות, בפתקים ובגלריה" aria-label="חיפוש" value="${esc(ui.q)}" autocomplete="off" enterkeyhint="search"></div>
+      <div class="list results" data-scroll><div data-dyn="results">${searchResults(p)}</div></div></div>`;
   }
 
   function render() {
@@ -298,9 +405,9 @@ export function mount(root, ctx) {
       else if (ui.screen === 'notes') html = notes(p);
       else if (ui.screen === 'note') html = note(p);
       else if (ui.screen === 'search') html = search(p);
-      else html = `${statusBar()}${header('מטה החקירה', '')}<div class="panel" data-scroll>${panelHTML(view, ui.panel, { notifier })}</div>`;
-      if (ui.screen !== 'home') html += nav(p);
-      html += overlayHTML(view, ui.panel);
+      else html = `<div class="vscreen tool">${toolbar('🕵️', 'מטה החקירה')}<div class="panel" data-scroll>${panelHTML(view, ui.panel, { notifier })}</div></div>`;
+      if (recents) html += recentsHTML(p);
+      html += sysbar(p) + overlayHTML(view, ui.panel);
       key = ui.screen + ':' + (ui.id || '');
       if (t.enter) {
         // כניסה למסך: קודם להדגשה מהחיפוש / מהלוח, אחר כך להודעה החדשה הראשונה
@@ -315,6 +422,9 @@ export function mount(root, ctx) {
     t.enter = false;
     placeNotices(root);
     if (replaced) {
+      // מעבר בין מסכים: המסך החדש נכנס מהצד (קדימה) או חוזר (אחורה)
+      if (lastKey !== null && lastKey !== key) root.querySelector('.vscreen')?.classList.add(navDir === 'pop' ? 'pop-in' : 'push-in');
+      lastKey = key;
       seen.observe(root);
       tick();
     }
@@ -355,17 +465,36 @@ export function mount(root, ctx) {
     const d = el.dataset;
     switch (d.act) {
       case 'go':
+        // יש התראות שעוד לא נפתחו: המטה נפתח ישר על הרשימה שלהן
+        if (d.screen === 'panel' && ui.screen !== 'panel' && notifier.unacked() && !(view.proposal && view.proposal.by !== 'victim')) (ui.panel.tab = 'notifs'), notifier.ackAll();
         return go(d.screen, d.id || null);
       case 'up':
         return up();
+      case 'home':
+        if (ui.screen === 'home') return recents ? ((recents = false), render()) : undefined;
+        return go('home');
+      case 'recents':
+        recents = !recents;
+        return render();
+      case 'recents-close':
+        recents = false;
+        return render();
+      case 'chat-filter':
+        ui.filter = d.f || 'all';
+        return render();
       case 'result':
         return go(d.screen, d.id || null, { hl: d.k || null, mark: ui.q.trim() });
       case 'src':
         return openSource(d.ev);
       case 'unlock':
         return unlockAction(root, d, ctx);
+      case 'key':
+        return lockKey(root, d);
       case 'composer':
+      case 'inert':
         return toast('הטלפון הזה הוא ראיה: אפשר לקרוא ולסמן ללוח, אי אפשר לכתוב');
+      case 'inert-app':
+        return toast('אין כאן שום דבר ששייך לחקירה. החומר נמצא בהודעות, בגלריה ובפתקים');
       case 'transcript':
         transcripts[d.id] = true;
         return render();
@@ -410,7 +539,7 @@ export function mount(root, ctx) {
         // טעינה מחדש באמצע המשחק: חוזרים למסך שבו היינו
         const saved = store.get('sessionStorage', UI_KEY, null);
         if (saved?.gameId === v.gameId && saved.ui) {
-          Object.assign(ui, { screen: SCREENS.includes(saved.ui.screen) ? saved.ui.screen : 'home', id: saved.ui.id || null, q: saved.ui.q || '' });
+          Object.assign(ui, { screen: SCREENS.includes(saved.ui.screen) ? saved.ui.screen : 'home', id: saved.ui.id || null, q: saved.ui.q || '', filter: ['all', 'unread', 'groups'].includes(saved.ui.filter) ? saved.ui.filter : 'all' });
           Object.assign(ui.panel, fixPanelState(saved.ui.panel));
           restored = true;
         } else forgetScroll();
@@ -420,11 +549,13 @@ export function mount(root, ctx) {
         if (prev.gameId !== v.gameId) {
           Object.assign(ui.panel, newPanelState());
           ui.q = '';
+          ui.filter = 'all';
           forgetScroll();
           seen.reset();
         }
         ui.screen = 'home';
         ui.id = null;
+        recents = false;
         router.replace(route());
         t.enter = true;
       }

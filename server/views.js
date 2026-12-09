@@ -94,7 +94,13 @@ const pinInfo = (idx, s, itemId) => {
   return ev ? { id: ev, pinned: s.pinned.some((p) => p.ev === ev) } : undefined;
 };
 const art = (x) => (x ? { svg: x.svg, emoji: x.emoji, bg: x.bg, caption: x.caption } : undefined);
-const lockInfo = (x, s) => ({ prompt: x.lock.prompt || 'הקלידו את הקוד', until: s.lockUntil[x.id] || 0, tries: s.lockTries?.[x.id] || 0 });
+/** numeric: כל הקודים האפשריים הם ספרות בלבד, ואז הטלפונים מציגים מקלדת ספרות. הקוד עצמו לא נשלח */
+const lockInfo = (x, s) => ({
+  prompt: x.lock.prompt || 'הקלידו את הקוד',
+  until: s.lockUntil[x.id] || 0,
+  tries: s.lockTries?.[x.id] || 0,
+  numeric: [x.lock.code, ...(x.lock.alt || [])].every((c) => /^\d+$/.test(String(c ?? '').trim())) || undefined,
+});
 /** פריט שלא היה זמין בפתיחת המשחק (הגיע במערכה מאוחרת, באירוע או בשחזור): רק כאלה נספרים בתגי "חדש" */
 const START = { act: 1, flags: {} };
 const late = (...xs) => xs.some((x) => x && !met(x.requires, START)) || undefined;
@@ -234,8 +240,24 @@ function tvInterro(c, idx, s, sid, sus) {
   return out;
 }
 
+/** טלוויזיה: התמונה של פריט גלריה או של הודעה עם תמונה, כדי שראיה מצולמת תיראה על הלוח כתצלום */
+function tvArt(c, it) {
+  const x =
+    it?.kind === 'gallery'
+      ? (c.victim.gallery || []).find((g) => g.id === it.id)
+      : it?.kind === 'message'
+        ? (c.victim.chats || []).find((ch) => ch.id === it.chat)?.messages?.find((m) => m.id === it.id)?.image
+        : null;
+  return x && (x.svg || x.emoji) ? { svg: x.svg, emoji: x.emoji, bg: x.bg } : undefined;
+}
+
 function tvView(c, idx, s, view) {
-  view.pinned = view.pinned.map((p) => ({ ...p, sub: p.sub || idx.ev[p.id].sub || '', detail: idx.ev[p.id].detail || '' }));
+  // kind = סוג הפריט המקורי (message | gallery | note | doc | answer | claim), כדי שהלוח יציג כל ראיה כחפץ מהסוג שלה
+  view.pinned = view.pinned.map((p) => {
+    const e = idx.ev[p.id];
+    const it = idx.items[e.container];
+    return { ...p, sub: p.sub || e.sub || '', detail: e.detail || '', kind: it?.kind || '', art: tvArt(c, it) };
+  });
   view.timeline = (c.timeline || [])
     .filter((t) => met(t.requires, s))
     .map((t) => ({

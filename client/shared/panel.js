@@ -1,5 +1,6 @@
 // "מטה החקירה": החלק המשותף לשני הטלפונים. לוח, מערכות, רמזים, התראות, האשמה, השהיה, נעילות, סיום.
 import { esc, para, plural, fmtClock, toast, store, textSize, wakeSupported, sfx } from './util.js';
+import { IC } from './icons.js';
 
 const ROLE_NAME = { victim: 'הטלפון של הקורבן', police: 'תיק המשטרה' };
 const otherRole = (r) => (r === 'victim' ? 'police' : 'victim');
@@ -14,6 +15,8 @@ const ACC_STEPS = KEYS.length + 1;
 const END_STEPS = 7;
 const END_NEXT = ['', 'מי', 'מניע', 'איך', 'התוצאה', 'מה באמת קרה', 'שאר הסודות'];
 const PAUSE_ICON = '<i class="ico-pause" aria-hidden="true"></i>';
+const SRC_ICON = { victim: '📱', police: '🗂️' };
+const GRIP = '<i class="sheet-grip" aria-hidden="true"></i>';
 const emptyAcc = () => ({ culprit: '', motive: '', method: '', proof: { culprit: [], motive: [], method: [] } });
 
 export function newPanelState() {
@@ -40,7 +43,7 @@ const actKey = (view) => `lc:act:${view.role}:${view.gameId}`;
 const ackedAct = (view) => Number(store.get('localStorage', actKey(view), 0)) || 0;
 
 /** כפתור ההשהיה שבכותרת של שני הטלפונים */
-export const pauseButton = () => `<button class="hdr-btn" data-act="pause-ask" aria-label="השהיית המשחק">${PAUSE_ICON}</button>`;
+export const pauseButton = () => `<button class="hdr-btn" data-act="pause-ask" aria-label="השהיית המשחק">${IC.pause}</button>`;
 
 /** "אחורה" של אנדרואיד: סוגר קודם מגירה או חלון אישור של המטה. מחזיר true אם נסגר משהו */
 export function panelBack(ui) {
@@ -56,31 +59,37 @@ export function evMeta(p) {
   return `${p.sub ? `<small class="ev-sub" dir="auto">${esc(p.sub)}</small>` : ''}${more ? `<small dir="auto">${esc(p.short)}</small>` : ''}`;
 }
 
-/** מסך לובי, לפני תחילת המשחק */
+/** מסך לובי, לפני תחילת המשחק: שער התיק */
 export function lobbyHTML(view) {
   const me = view.role;
   const them = otherRole(me);
+  const row = (on, wait, label, state) => `<li class="ready ${on ? 'on' : wait ? 'wait' : ''}"><i aria-hidden="true">${on ? IC.check : ''}</i><span>${label}</span><small>${on ? '' : state}</small></li>`;
   return `<div class="lobby" data-scroll>
-    <div class="lobby-badge">${me === 'victim' ? '📱' : '🗂️'} ${esc(ROLE_NAME[me])}</div>
-    <h1 dir="auto">${esc(view.title)}</h1>
-    <p class="lobby-sub" dir="auto">${esc(view.subtitle)}</p>
-    <p class="lobby-intro" dir="auto">${para(view.intro)}</p>
-    <div class="ready-row">
-      <span class="ready ${view.votes[me] ? 'on' : ''}">אני ${view.votes[me] ? '✓' : '…'}</span>
-      <span class="ready ${view.votes[them] ? 'on' : ''}">${esc(ROLE_NAME[them])} ${view.votes[them] ? '✓' : view.present[them] ? '…' : '(לא מחובר)'}</span>
-      <span class="ready ${view.present.tv ? 'on' : ''}">טלוויזיה ${view.present.tv ? '✓' : '(לא מחוברת)'}</span>
+    <div class="lobby-top"><span class="brand">ליל חקירה</span><span class="lobby-badge">${SRC_ICON[me]} ${esc(ROLE_NAME[me])}</span></div>
+    <div class="lobby-case">
+      <span class="case-tag">תיק חדש</span>
+      <h1 dir="auto">${esc(view.title)}</h1>
+      <p class="lobby-sub" dir="auto">${esc(view.subtitle)}</p>
+      <p class="lobby-intro" dir="auto">${para(view.intro)}</p>
     </div>
-    <button class="btn primary big" data-act="vote" data-on="${view.votes[me] ? '0' : '1'}">${view.votes[me] ? 'רגע, עוד לא' : 'מוכנים להתחיל'}</button>
-    <p class="hint-text">המשחק מתחיל כששני הטלפונים מוכנים.</p>
+    <ul class="ready-list">
+      ${row(view.votes[me], true, 'אני', view.votes[me] ? '✓' : '…')}
+      ${row(view.votes[them], view.present[them], esc(ROLE_NAME[them]), view.votes[them] ? '✓' : view.present[them] ? '…' : '(לא מחובר)')}
+      ${row(view.present.tv, false, 'טלוויזיה', view.present.tv ? '✓' : '(לא מחוברת)')}
+    </ul>
     ${wakeSupported() ? '' : '<p class="caution" data-warn="wake">⚠️ בחיבור הזה המסך עלול להיכבות באמצע המשחק. כדאי לבטל הערב את הנעילה האוטומטית של המסך בהגדרות הטלפון.</p>'}
-    ${sizeRow()}
+    <div class="lobby-cta">
+      <button class="btn primary big" data-act="vote" data-on="${view.votes[me] ? '0' : '1'}">${view.votes[me] ? 'רגע, עוד לא' : 'מוכנים להתחיל'}</button>
+      <p class="hint-text">המשחק מתחיל כששני הטלפונים מוכנים.</p>
+      ${sizeRow()}
+    </div>
   </div>`;
 }
 
 const sizeRow = () =>
-  `<div class="size-row"><span>גודל טקסט</span>${['א', 'א+', 'א++']
-    .map((l, i) => `<button class="size-btn ${textSize.level === i ? 'sel' : ''}" data-act="fontsize" data-n="${i}" aria-label="גודל טקסט ${i + 1}" style="font-size:${14 + i * 3}px">${l}</button>`)
-    .join('')}</div>`;
+  `<div class="size-row"><span>גודל טקסט</span><div class="size-seg">${['א', 'א+', 'א++']
+    .map((l, i) => `<button class="size-btn ${textSize.level === i ? 'sel' : ''}" data-act="fontsize" data-n="${i}" aria-label="גודל טקסט ${i + 1}" aria-pressed="${textSize.level === i}" style="font-size:${14 + i * 3}px">${l}</button>`)
+    .join('')}</div></div>`;
 
 /** שורות ההאשמה (מי / מניע / איך) עם הראיות שהוצמדו */
 function accusationRows(view, p) {
@@ -97,7 +106,7 @@ function accusationRows(view, p) {
 export function overlayHTML(view, ui) {
   const me = view.role;
   if (view.paused)
-    return `<div class="overlay" data-overlay="paused"><div class="overlay-card"><div class="overlay-icon">${PAUSE_ICON}</div><h2>המשחק בהשהיה</h2><p>השעון והאירועים עצורים. בתיאבון.</p><button class="btn primary" data-act="pause" data-on="0">להמשיך</button></div></div>`;
+    return `<div class="overlay" data-overlay="paused"><div class="overlay-card"><div class="overlay-icon">${PAUSE_ICON}</div><h2>המשחק בהשהיה</h2><p>השעון והאירועים עצורים. בתיאבון.</p><button class="btn primary big" data-act="pause" data-on="0">להמשיך</button></div></div>`;
   const p = view.proposal;
   if (p && p.by !== me && ui.propMin !== propSig(p))
     return `<div class="overlay" data-overlay="proposal"><div class="overlay-card wide">
@@ -112,10 +121,10 @@ export function overlayHTML(view, ui) {
   if (view.phase === 'play' && view.act > ackedAct(view)) {
     const a = view.acts[view.act - 1];
     return `<div class="overlay" data-overlay="intro"><div class="overlay-card wide">
-      <div class="overlay-icon">🍽️</div><h2 dir="auto">${esc(a.title)}</h2><b dir="auto">${esc(a.subtitle)}</b>
+      <div class="act-card"><span class="overlay-icon">🍽️</span><h2 dir="auto">${esc(a.title)}</h2><b dir="auto">${esc(a.subtitle)}</b></div>
       <p dir="auto">${para(view.actIntro)}</p>
       ${view.act > 1 ? '<p class="swap">🔄 רוצים להתחלף? פשוט מחליפים טלפונים ביניכם. הכול נשאר במקומו.</p>' : ''}
-      <button class="btn primary" data-act="intro-ok">יאללה</button>
+      <button class="btn primary big" data-act="intro-ok">יאללה</button>
     </div></div>`;
   }
   if (ui.pauseAsk)
@@ -138,17 +147,17 @@ function proofSheet(view, ui) {
   const answer = accText(view, a)[k];
   const row = (x) => {
     const on = picked.includes(x.id);
-    return `<button class="option ev ${on ? 'sel' : ''}" data-act="proof" data-key="${k}" data-ev="${esc(x.id)}" aria-pressed="${on}"><b dir="auto">${on ? '✓' : x.owner === 'victim' ? '📱' : '🗂️'} ${esc(x.title)}</b>${evMeta(x)}</button>`;
+    return `<button class="option ev ${on ? 'sel' : ''}" data-act="proof" data-key="${k}" data-ev="${esc(x.id)}" aria-pressed="${on}"><b dir="auto">${on ? '✓' : SRC_ICON[x.owner]} ${esc(x.title)}</b>${evMeta(x)}</button>`;
   };
   return `<div class="sheet-back" data-act="proof-close"></div><div class="sheet" role="dialog" aria-label="הוכחה לסעיף" data-sheet="proof">
-    <div class="sheet-head"><b>הוכחה לסעיף ״${key[2]}״</b><button class="btn small" data-act="proof-close">סיום ✓</button></div>
+    ${GRIP}<div class="sheet-head"><b>הוכחה לסעיף ״${key[2]}״</b><button class="sheet-x" data-act="sheet-x" aria-label="סגירה">${IC.close}</button></div>
     ${answer ? `<div class="sheet-claim" dir="auto">${key[2]}: ${esc(answer)}</div>` : ''}
     <div class="sheet-body" data-keepscroll="sheet">${
       list.length
         ? (linked ? `<div class="ev-label">מקושר ל${esc(sus.short)}</div>` : '') + list.map((x, i) => (linked && i === linked ? '<div class="ev-label">שאר הלוח</div>' : '') + row(x)).join('')
         : '<p class="hint-text">הלוח ריק. מסמנים ראיות ב-📌 (בכל אחד מהטלפונים), ואז מצמידים אותן כאן.</p>'
     }</div>
-    <div class="sheet-foot"><p class="hint-text" data-proof-count="${picked.length}">הוצמדו ${picked.length} מתוך 2. ראיה אחת מספיקה, ושתיים מחזקות.</p></div>
+    <div class="sheet-foot"><p class="hint-text" data-proof-count="${picked.length}">הוצמדו ${picked.length} מתוך 2. ראיה אחת מספיקה, ושתיים מחזקות.</p><button class="btn primary" data-act="proof-close">סיום ✓</button></div>
   </div>`;
 }
 
@@ -213,9 +222,10 @@ export function endingHTML(view, ui = {}) {
 function boardTab(view, ui) {
   const me = view.role;
   const mine = view.pinned.filter((p) => p.owner === me).length;
-  const slots = `<div class="slots ${mine >= view.boardSlots ? 'full' : ''}" data-slots="${mine}/${view.boardSlots}">המקומות שלי על הלוח: <b>${mine}/${view.boardSlots}</b>${mine >= view.boardSlots ? ' · מלא. הסירו משהו כדי לסמן עוד' : ''}</div>`;
+  const pips = view.boardSlots <= 16 ? `<span class="pips" aria-hidden="true">${Array.from({ length: view.boardSlots }, (_, i) => `<i class="${i < mine ? 'on' : ''}"></i>`).join('')}</span>` : '';
+  const slots = `<div class="slots ${mine >= view.boardSlots ? 'full' : ''}" data-slots="${mine}/${view.boardSlots}"><span>המקומות שלי על הלוח: <b>${mine}/${view.boardSlots}</b>${mine >= view.boardSlots ? ' · מלא. הסירו משהו כדי לסמן עוד' : ''}</span>${pips}</div>`;
   if (!view.pinned.length)
-    return `${slots}<div class="empty">הלוח ריק.<br>אפשר לסמן ב-📌 כל הודעה, פתק, תמונה, מסמך או משפט מחקירה. מה שמסמנים מופיע כאן, בטלוויזיה ובטלפון השני. המקום מוגבל, אז בוחרים מה חשוב.</div>`;
+    return `${slots}<div class="empty"><span class="empty-icon">📌</span>הלוח ריק.<br>אפשר לסמן ב-📌 כל הודעה, פתק, תמונה, מסמך או משפט מחקירה. מה שמסמנים מופיע כאן, בטלוויזיה ובטלפון השני. המקום מוגבל, אז בוחרים מה חשוב.</div>`;
   const f = ui.filter;
   const filters =
     view.pinned.length > 5
@@ -234,9 +244,9 @@ function boardTab(view, ui) {
         const open = ui.openEv === p.id;
         return `<div class="ev-card ${open ? 'open' : ''}" style="${sus ? `--link:${esc(sus.color)}` : ''}">
         <button class="ev-head" data-act="ev-toggle" data-id="${esc(p.id)}" aria-expanded="${open}">
-          <span class="ev-src">${p.owner === 'victim' ? '📱' : '🗂️'}</span>
+          <span class="ev-src">${SRC_ICON[p.owner]}</span>
           <span class="ev-title"><span dir="auto">${esc(p.title)}</span>${p.sub ? `<small class="ev-sub" dir="auto">${esc(p.sub)}</small>` : ''}</span>
-          ${sus ? `<span class="chip" style="background:${esc(sus.color)}">${esc(sus.emoji)} ${esc(sus.short)}</span>` : ''}
+          ${sus ? `<span class="chip" style="background:${esc(sus.color)}">${esc(sus.emoji)} ${esc(sus.short)}</span>` : ''}<i class="ev-caret" aria-hidden="true">${IC.chevron}</i>
         </button>
         ${
           open
@@ -248,8 +258,8 @@ function boardTab(view, ui) {
                 `<button class="chip pick ${p.link === s.id ? 'sel' : ''}" style="--c:${esc(s.color)}" data-act="link" data-ev="${esc(p.id)}" data-suspect="${p.link === s.id ? '' : esc(s.id)}">${esc(s.emoji)} ${esc(s.short)}</button>`,
             )
             .join('')}</div>
-          <div class="row"><button class="btn small" data-act="focus" data-ev="${esc(p.id)}">📺 להציג בטלוויזיה</button>${p.owner === me ? `<button class="btn small" data-act="src" data-ev="${esc(p.id)}">↩ למקור</button>` : ''}</div>
-          <button class="btn small ghost" data-act="unpin" data-ev="${esc(p.id)}">להסיר מהלוח${p.owner === me ? '' : ' (של הטלפון השני)'}</button></div>`
+          <div class="row"><button class="btn" data-act="focus" data-ev="${esc(p.id)}">📺 להציג בטלוויזיה</button>${p.owner === me ? `<button class="btn" data-act="src" data-ev="${esc(p.id)}">↩ למקור</button>` : ''}</div>
+          <button class="btn ghost" data-act="unpin" data-ev="${esc(p.id)}">להסיר מהלוח${p.owner === me ? '' : ' (של הטלפון השני)'}</button></div>`
             : ''
         }
       </div>`;
@@ -268,16 +278,16 @@ function actTab(view, ui) {
   const me = view.role;
   const them = otherRole(me);
   const steps = view.acts
-    .map((a, i) => `<div class="step ${i + 1 === view.act ? 'cur' : i + 1 < view.act ? 'done' : ''}"><b>${esc(a.title)}</b><span>${esc(a.subtitle)}</span></div>`)
+    .map((a, i) => `<div class="step ${i + 1 === view.act ? 'cur' : i + 1 < view.act ? 'done' : ''}"><b dir="auto">${esc(a.title)}</b><span dir="auto">${esc(a.subtitle)}</span></div>`)
     .join('');
-  let body = `<div class="steps">${steps}</div><div class="card"><p dir="auto">${para(view.actIntro)}</p></div>`;
+  let body = `<div class="steps">${steps}</div><div class="card brief"><p dir="auto">${para(view.actIntro)}</p></div>`;
   if (!view.isLastAct) {
     body += `<div class="card">
       <h3>מעבר למערכה הבאה</h3>
       <p class="hint-text">עוברים רק כששני הטלפונים מאשרים. מה שכבר נפתח נשאר זמין.</p>
       ${view.actReady || view.votes[me] ? '' : '<p class="caution" data-warn="act">🧵 נראה שנשארו קצוות פתוחים במערכה הזו. אפשר לעבור בכל זאת, אבל אולי שווה עוד סיבוב.</p>'}
       <div class="ready-row"><span class="ready ${view.votes[me] ? 'on' : ''}">אני ${view.votes[me] ? '✓' : '…'}</span><span class="ready ${view.votes[them] ? 'on' : ''}">${esc(ROLE_NAME[them])} ${view.votes[them] ? '✓' : '…'}</span></div>
-      <button class="btn primary" data-act="vote" data-on="${view.votes[me] ? '0' : '1'}">${view.votes[me] ? 'רגע, עוד לא' : 'מוכנים למערכה הבאה'}</button>
+      <button class="btn primary big" data-act="vote" data-on="${view.votes[me] ? '0' : '1'}">${view.votes[me] ? 'רגע, עוד לא' : 'מוכנים למערכה הבאה'}</button>
     </div>`;
   } else if (view.accusation) {
     const p = view.proposal;
@@ -325,7 +335,7 @@ function actTab(view, ui) {
           ${picked.length ? `<div class="proof-picked">${picked.map((id) => `<span class="proof-chip big" dir="auto"><span>📌 ${esc(title(id))}</span><button data-act="proof" data-key="${k}" data-ev="${esc(id)}" aria-label="להסיר את ההוכחה">✕</button></span>`).join('')}</div>` : ''}
           ${
             view.pinned.length
-              ? `<button class="btn small" data-act="proof-open" data-key="${k}">📌 ${picked.length ? 'להחליף או להוסיף הוכחה' : 'להצמיד הוכחה מהלוח'}</button>`
+              ? `<button class="btn proof-add" data-act="proof-open" data-key="${k}">📌 ${picked.length ? 'להחליף או להוסיף הוכחה' : 'להצמיד הוכחה מהלוח'}</button>`
               : '<p class="hint-text">הלוח ריק. מסמנים ראיות ב-📌 ואז מצמידים אותן כאן.</p>'
           }</div>
           <div class="row acc-nav">${step > 0 ? `<button class="btn ghost" data-act="acc-step" data-step="${step - 1}">חזרה</button>` : ''}<button class="btn primary" data-act="acc-step" data-step="${step + 1}">להמשיך: ${names[step + 1]}</button></div>`;
@@ -344,7 +354,6 @@ function actTab(view, ui) {
       </div>`;
     }
   }
-  body += `<button class="btn ghost" data-act="pause-ask">${PAUSE_ICON} להשהות את המשחק</button>${sizeRow()}`;
   return body;
 }
 
@@ -365,17 +374,17 @@ function hintsTab(view, ui) {
         <div class="chips">${chip('', '🧭 מה שהכי דחוף', '#2563eb')}${view.suspects.map((s) => chip(s.id, `${s.emoji} ${s.short}`, s.color)).join('')}</div>
         <p class="hint-text">הרמז יופיע בשני הטלפונים, ומספר הרמזים נספר בסיכום. הרמז הראשון עדין. בקשה נוספת באותו נושא תיתן רמז ברור יותר.</p>
         <div class="row"><button class="btn primary" data-act="hint">כן, רמז</button><button class="btn ghost" data-act="hint-cancel">לא עכשיו</button></div></div>`
-    : `<button class="btn primary" data-act="hint-ask">💡 לבקש רמז</button>`;
-  return `${list || '<div class="empty">עוד לא ביקשתם רמזים. כל הכבוד.<br>אפשר לבקש רמז כללי או רמז על חשוד מסוים.</div>'}${ask}`;
+    : `<button class="btn primary big" data-act="hint-ask">💡 לבקש רמז</button>`;
+  return `${list || '<div class="empty"><span class="empty-icon">💡</span>עוד לא ביקשתם רמזים. כל הכבוד.<br>אפשר לבקש רמז כללי או רמז על חשוד מסוים.</div>'}${ask}`;
 }
 
 function notifsTab(view, notifier) {
   const list = [...(view.notifs || [])].reverse();
-  if (!list.length) return '<div class="empty">אין עדיין התראות.</div>';
+  if (!list.length) return '<div class="empty"><span class="empty-icon">🔔</span>אין עדיין התראות.</div>';
   return list
     .map(
       (n) =>
-        `<button class="notif-row" data-act="notif" data-id="${n.id}"><span class="banner-icon">${esc(n.icon || '🔔')}</span><span class="banner-text"><b dir="auto">${esc(n.title)}</b><span dir="auto">${esc(n.body)}</span></span><span class="go">‹</span></button>`,
+        `<button class="notif-row" data-act="notif" data-id="${n.id}"><span class="banner-icon">${esc(n.icon || '🔔')}</span><span class="banner-text"><b dir="auto">${esc(n.title)}</b><span dir="auto">${esc(n.body)}</span></span><span class="go" aria-hidden="true">${IC.chevron}</span></button>`,
     )
     .join('');
 }
@@ -384,18 +393,22 @@ function notifsTab(view, notifier) {
 export function panelHTML(view, ui, env = {}) {
   const un = env.notifier?.unacked() || 0;
   const tabs = [
-    ['board', `📌 הלוח${view.pinned.length ? ` (${view.pinned.length})` : ''}`],
-    ['act', view.isLastAct ? '⚖️ האשמה' : '🍽️ מערכה'],
-    ['hints', '💡 רמזים'],
-    ['notifs', `🔔${un && ui.tab !== 'notifs' ? ` (${un})` : ''}`],
+    ['board', '📌', 'הלוח', view.pinned.length],
+    ['act', view.isLastAct ? '⚖️' : '🍽️', view.isLastAct ? 'האשמה' : 'מערכה', view.proposal && view.proposal.by !== view.role ? '!' : 0],
+    ['hints', '💡', 'רמזים', 0],
+    ['notifs', '🔔', 'התראות', ui.tab !== 'notifs' ? un : 0],
   ];
   const tab = tabs.some(([id]) => id === ui.tab) ? ui.tab : 'board';
   const body = tab === 'board' ? boardTab(view, ui) : tab === 'act' ? actTab(view, ui) : tab === 'hints' ? hintsTab(view, ui) : notifsTab(view, env.notifier);
   const act = view.acts[view.act - 1];
-  const strip = `<div class="hq-strip"><span>⏱ זמן חקירה <b data-clock>00:00</b></span>${act ? `<span dir="auto">${esc(act.title)}${act.subtitle ? ` · ${esc(act.subtitle)}` : ''}</span>` : ''}</div>`;
+  // שורת המצב של המטה: שעון, מערכה, והשהיה במקום אחד
+  const strip = `<div class="hq-strip"><div class="hq-stat"><small>⏱ זמן חקירה</small><b data-clock>00:00</b></div>${act ? `<div class="hq-stat grow"><small dir="auto">${esc(act.title)}</small><b dir="auto">${esc(act.subtitle || '')}</b></div>` : ''}<button class="hq-pause" data-act="pause-ask">${PAUSE_ICON}<span>השהיה</span></button></div>`;
   return `${strip}<div class="seg" role="tablist">${tabs
-    .map(([id, label]) => `<button role="tab" aria-selected="${tab === id}" ${id === 'notifs' ? 'aria-label="התראות"' : ''} class="${tab === id ? 'sel' : ''}" data-act="ptab" data-tab="${id}">${label}</button>`)
-    .join('')}</div><div class="panel-body" data-ptab="${tab}">${body}</div>`;
+    .map(
+      ([id, icon, label, n]) =>
+        `<button role="tab" aria-selected="${tab === id}" class="${tab === id ? 'sel' : ''}" data-act="ptab" data-tab="${id}"><span class="seg-icon">${icon}${n ? `<i class="badge ${id === 'board' ? 'calm' : ''}">${n}</i>` : ''}</span>${label}</button>`,
+    )
+    .join('')}</div><div class="panel-body" data-ptab="${tab}">${body}</div><div class="hq-foot">${sizeRow()}</div>`;
 }
 
 /** סימן על אייקון המטה: האשמה ממתינה או התראות שלא נפתחו */
@@ -462,6 +475,7 @@ export function panelAction(act, d, env) {
       ui.proofSheet = d.key;
       return rerender(), true;
     case 'proof-close':
+    case 'sheet-x':
       ui.proofSheet = null;
       return rerender(), true;
     case 'end-next':
@@ -526,8 +540,8 @@ export function panelAction(act, d, env) {
 export function pinButton(pin) {
   if (!pin) return '';
   return pin.pinned
-    ? `<button class="pin done" data-act="unpin" data-ev="${esc(pin.id)}" aria-pressed="true">📌 על הלוח · להסיר</button>`
-    : `<button class="pin" data-act="pin" data-ev="${esc(pin.id)}" aria-pressed="false">📌 לסמן ללוח</button>`;
+    ? `<button class="pin done" data-act="unpin" data-ev="${esc(pin.id)}" aria-pressed="true"><i>${IC.check}</i>על הלוח · להסיר</button>`
+    : `<button class="pin" data-act="pin" data-ev="${esc(pin.id)}" aria-pressed="false"><i>${IC.pin}</i>לסמן ללוח</button>`;
 }
 
 /**
@@ -543,6 +557,7 @@ export function lockFx(root, prev, cur) {
     else if ((now.tries || 0) > (was.tries || 0)) {
       const input = root.querySelector(`[data-lock="${CSS.escape(id)}"] [data-lock-input]`);
       if (input) {
+        if (now.numeric) input.value = ''; // כמו במסך נעילה אמיתי: קוד שגוי מתאפס
         input.classList.remove('shake');
         void input.offsetWidth;
         input.classList.add('shake');
@@ -556,26 +571,40 @@ export function lockFx(root, prev, cur) {
 /** שכבת "נפתח" קצרה מעל פריט שהנעילה שלו נפתחה זה עתה */
 export const unlockBurst = () => '<div class="unlock-burst" aria-hidden="true"><span>🔓</span></div>';
 
-/** סיכה קטנה ועדינה לכל הודעה / משפט: בולטת רק כשהפריט על הלוח. שטח הלחיצה 44px */
+/** סיכה קטנה לצד כל הודעה / משפט (כמו כפתור הפעולה המהירה שליד בועה): בולטת רק כשהפריט על הלוח. שטח הלחיצה 44px */
 export function miniPin(pin) {
   if (!pin) return '';
-  return `<button class="mpin ${pin.pinned ? 'on' : ''}" data-act="${pin.pinned ? 'unpin' : 'pin'}" data-ev="${esc(pin.id)}" aria-pressed="${!!pin.pinned}" aria-label="${pin.pinned ? 'הסרה מהלוח' : 'סימון ללוח'}"><i>📌</i></button>`;
+  return `<button class="mpin ${pin.pinned ? 'on' : ''}" data-act="${pin.pinned ? 'unpin' : 'pin'}" data-ev="${esc(pin.id)}" aria-pressed="${!!pin.pinned}" aria-label="${pin.pinned ? 'הסרה מהלוח' : 'סימון ללוח'}"><i>${IC.pin}</i></button>`;
 }
 
-/** מסך נעילה לפריט שהגיע בלי התוכן שלו. lock = { prompt, until } */
+const KEYS_ROWS = ['1', '2', '3', '4', '5', '6', '7', '8', '9'];
+/** מסך נעילה לפריט שהגיע בלי התוכן שלו. lock = { prompt, until, numeric }. קוד של ספרות מקבל מקלדת ספרות גדולה */
 export function lockHTML(id, lock, now) {
   const wait = lock.until > now;
-  return `<div class="lockbox" data-lock="${esc(id)}">
-    <div class="lock-icon">🔒</div>
+  const num = !!lock.numeric;
+  const key = (k, label = k, cls = '', aria = '') => `<button class="key ${cls}" data-act="key" data-k="${k}" data-id="${esc(id)}" ${aria ? `aria-label="${aria}"` : ''} ${wait ? 'disabled' : ''}>${label}</button>`;
+  return `<div class="lockbox ${num ? 'num' : ''}" data-lock="${esc(id)}">
+    <div class="lock-icon">${IC.lock}</div>
     <p class="lock-prompt" dir="auto">${para(lock.prompt)}</p>
-    <input class="lock-input" data-keep="lock:${esc(id)}" data-lock-input type="text" inputmode="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="go" dir="auto" maxlength="40" placeholder="הקוד" aria-label="קוד פתיחה" ${wait ? 'disabled' : ''}>
+    <input class="lock-input" data-keep="lock:${esc(id)}" data-lock-input type="text" inputmode="${num ? 'none' : 'text'}" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="go" dir="${num ? 'ltr' : 'auto'}" maxlength="${num ? 12 : 40}" placeholder="${num ? '• • • •' : 'הקוד'}" aria-label="קוד פתיחה" ${wait ? 'disabled' : ''}>
     <div data-dyn="lock">${
       wait
         ? `<p class="caution" data-lock-wait>יותר מדי ניסיונות. אפשר לנסות שוב בעוד <b data-until="${lock.until}"></b></p>`
-        : '<p class="hint-text">הקוד יכול להיות מספר או מילה. שלושה ניסיונות שגויים חוסמים לדקה.</p>'
+        : `<p class="hint-text">${num ? 'הקוד הוא מספר.' : 'הקוד יכול להיות מספר או מילה.'} שלושה ניסיונות שגויים חוסמים לדקה.</p>`
     }</div>
-    <button class="btn primary" data-act="unlock" data-id="${esc(id)}" ${wait ? 'disabled' : ''}>לפתוח</button>
+    ${num ? `<div class="keypad" dir="ltr">${KEYS_ROWS.map((k) => key(k)).join('')}${key('clear', 'ניקוי', 'fn')}${key('0')}${key('back', IC.bksp, 'fn', 'מחיקת ספרה')}</div>` : ''}
+    <button class="btn primary big" data-act="unlock" data-id="${esc(id)}" ${wait ? 'disabled' : ''}>לפתוח</button>
   </div>`;
+}
+
+/** מקש במקלדת הספרות של מסך הנעילה: מעדכן את השדה במקום, בלי רינדור */
+export function lockKey(root, d) {
+  const input = root.querySelector(`[data-lock="${CSS.escape(d.id)}"] [data-lock-input]`);
+  if (!input || input.disabled) return;
+  if (d.k === 'clear') input.value = '';
+  else if (d.k === 'back') input.value = input.value.slice(0, -1);
+  else if (input.value.length < input.maxLength) input.value += d.k;
+  sfx.buzz(8);
 }
 
 /** שולח ניסיון פתיחה מתוך מסך הנעילה */

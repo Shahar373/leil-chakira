@@ -303,7 +303,7 @@ export function toast(text, kind = '') {
 }
 
 // ---------- התראות נכנסות ----------
-// באנר מלא לכמה שניות, ואז הוא מתכווץ לפעמון צף שנשאר עד שנוגעים בו (כדי לא לכסות את המסך לאורך זמן).
+// באנר מלא לכמה שניות, ואז הוא נעלם ונשאר כמספר על כפתור ״המטה״ (כדי לא לכסות את המסך לאורך זמן).
 // כל ההתראות נשארות ברשימה שבמטה החקירה.
 const BANNER_MS = 5000;
 /** הטוסטים יושבים מתחת לבאנרים: מעדכנים את גובה אזור הבאנרים כמשתנה CSS */
@@ -350,23 +350,8 @@ export function makeNotifier(role, onOpen, opts = {}) {
   let notifs = [];
   let box = null;
   const els = new Map();
-  let bell = null;
-  let bellOff = false; // המשתמש כבר פתח את הרשימה: הפעמון חוזר רק בהתראה חדשה
-  const syncBell = () => {
-    const n = bellOff ? 0 : notifs.filter((x) => !acked.has(x.id) && !els.has(x.id)).length;
-    if (!n) return bell?.remove(), (bell = null);
-    if (!bell) {
-      bell = document.createElement('button');
-      bell.id = 'bell';
-      bell.onclick = () => {
-        api.ackAll();
-        onOpen({ app: 'panel', tab: 'notifs' });
-      };
-      document.body.appendChild(bell);
-    }
-    bell.setAttribute('aria-label', plural(n, 'התראה אחת שלא נפתחה', 'התראות שלא נפתחו'));
-    bell.innerHTML = `🔔<i class="badge">${n}</i>`;
-  };
+  // אין פעמון צף: התראות שהבאנר שלהן התכווץ נספרות בתג של ״המטה״ בסרגל התחתון, ופתיחת המטה מביאה ישר לרשימה
+  const syncBell = () => opts.onCount?.();
   const kLast = () => `lc:notif:${role}:${gameId}`;
   const kAck = () => `lc:notif-ack:${role}:${gameId}`;
   const saveAck = () => store.set('localStorage', kAck(), [...acked]);
@@ -420,7 +405,6 @@ export function makeNotifier(role, onOpen, opts = {}) {
         if (news.some((n) => handled.includes(n))) sfx.soft();
         if (!fresh.length) return syncBell(), true;
       }
-      if (news.some((n) => !handled.includes(n))) bellOff = false;
       box = bannerBox();
       for (const n of fresh) {
         const el = document.createElement('div');
@@ -448,7 +432,6 @@ export function makeNotifier(role, onOpen, opts = {}) {
     ackAll() {
       for (const n of notifs) acked.add(n.id);
       saveAck();
-      bellOff = true;
       for (const id of [...els.keys()]) drop(id);
       syncBell();
     },
@@ -537,6 +520,12 @@ export function makeRouter(onRoute, onBack) {
       cur = route;
       history.replaceState({ lc: 1, route }, '');
       return false;
+    },
+    /** "חזרה" למסך הקודם, מה שהוא לא יהיה (למשל ממטה החקירה או מהחיפוש). מחזיר false אם אין לאן */
+    back() {
+      if (!stack.length) return false;
+      history.back();
+      return true;
     },
     /** עדכון שקט של המסך הנוכחי (למשל אחרי איפוס משחק) */
     replace(route) {

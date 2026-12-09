@@ -26,6 +26,17 @@ const plural = (n, one, many) => (n === 1 ? one : `${n} ${many}`);
 const byGender = (s, m, f, neutral) => (s?.gender === 'm' ? m : s?.gender === 'f' ? f : neutral);
 const PHONE = { victim: '📱 הטלפון של הקורבן', police: '🗂️ תיק המשטרה' };
 const SRC = { victim: '📱', police: '🗂️' };
+const PHONE_ICON = SRC;
+const PHONE_NAME = { victim: 'הטלפון של הקורבן', police: 'תיק המשטרה' };
+const PHONE_HAS = { victim: 'הודעות · גלריה · פתקים', police: 'מסמכים · עדויות · חקירות' };
+const STRINGS_MAX = 6; // מעבר לזה החוטים האדומים נמתחים רק מהראיה שבפוקוס ואל החשוד שבכרטיס
+/** סוג החפץ שעל הלוח: תדפיס הודעה, תצלום, פתק, מסמך משטרתי או קטע תמליל */
+const kindOf = (p) => (['message', 'gallery', 'note', 'doc', 'answer', 'claim'].includes(p.kind) ? p.kind : p.owner === 'victim' ? 'message' : 'doc');
+/** התמונה של ראיה מצולמת (ה-SVG מגיע מקובץ התיק) */
+const picOf = (p, cls) => {
+  const a = p.art || (kindOf(p) === 'gallery' ? { emoji: '🖼️' } : null);
+  return a ? `<div class="${cls}" style="background:${esc(a.bg || '#d8d2c4')}">${a.svg || `<span>${esc(a.emoji || '🖼️')}</span>`}</div>` : '';
+};
 /** האם התקציר רק חוזר על הכותרת (ראיה אוטומטית שהכותרת שלה היא תחילת הטקסט) */
 const sameText = (title, short) => {
   const n = (x) => String(x || '').replace(/…$/, '').replace(/\s+/g, ' ').trim();
@@ -72,11 +83,13 @@ function chunks(text, max) {
   if (cur.length) out.push(cur.join(' '));
   return out;
 }
-const tilt = (id) => {
+/** מספר יציב לפי מזהה, כדי שהטיה, צבע נעץ וכדומה לא יקפצו בין רינדורים */
+const seed = (id) => {
   let h = 0;
   for (const ch of String(id)) h = (h * 31 + ch.charCodeAt(0)) % 997;
-  return (h % 5) - 2;
+  return h;
 };
+const tilt = (id) => (seed(id) % 5) - 2;
 
 // ---------- שוליים בטוחים (overscan): ברירת מחדל 2.5%, ‎?safe=0 מבטל, ‎?safe=N קובע אחוז ----------
 function readSafe() {
@@ -218,6 +231,7 @@ export function mount(root) {
   let corkPages = 1;
   let corkNext = 0;
   let corkPer = 0;
+  let yarnKnown = new Set(); // חוטים שכבר נמתחו (ראיה>חשוד)
   // סיום
   let endList = [];
   let endSig = '';
@@ -276,8 +290,10 @@ export function mount(root) {
   // ---------- לובי ----------
   function buildLobby() {
     stage.innerHTML = `<div class="tv-lobby">
-      <div class="tv-lobby-text"><div class="tv-kicker">ליל חקירה</div><h1 data-r="title"></h1><h2 data-r="sub"></h2><p class="tv-lobby-intro" data-r="intro"></p></div>
-      <div class="tv-lobby-join"><div class="tv-joins" data-r="joins"></div><div class="tv-lobby-next" data-r="next"></div><div class="tv-url" data-r="url"></div></div>
+      <div class="tv-lobby-file"><i class="tv-file-tab">תיק חקירה</i><i class="tv-clip"></i>
+        <div class="tv-lobby-text"><div class="tv-kicker">ליל חקירה</div><h1 data-r="title"></h1><h2 data-r="sub"></h2><p class="tv-lobby-intro" data-r="intro"></p></div>
+        <i class="tv-stamp tv-lobby-stamp">תיק פתוח</i></div>
+      <div class="tv-lobby-join"><div class="tv-lobby-how">שני חוקרים, שני טלפונים</div><div class="tv-joins" data-r="joins"></div><div class="tv-lobby-next" data-r="next"></div><div class="tv-url" data-r="url"></div></div>
     </div>`;
   }
   function fillLobby() {
@@ -288,7 +304,9 @@ export function mount(root) {
       const here = view.present[role];
       const ready = view.votes[role];
       const st = !here ? 'סרקו כדי להצטרף' : ready ? 'מוכן ✓' : 'מחובר · לחצו ״מוכנים להתחיל״';
-      return `<div class="join tv-join ${here ? 'on' : ''} ${ready ? 'ready' : ''}" data-role="${role}"><img src="${esc(qr(role))}" alt=""><b>${PHONE[role]}</b><span>${st}</span></div>`;
+      return `<div class="tv-join ${here ? 'tv-on' : ''} ${ready ? 'tv-ready' : ''}" data-role="${role}"><i class="tv-pushpin"></i>
+        <div class="tv-join-head"><span class="tv-join-ico">${PHONE_ICON[role]}</span><b>${PHONE_NAME[role]}</b><small>${PHONE_HAS[role]}</small></div>
+        <img src="${esc(qr(role))}" alt=""><span class="tv-join-st"><i class="tv-led"></i>${st}</span>${here && ready ? '<i class="tv-stamp tv-join-stamp">מוכן</i>' : ''}</div>`;
     };
     put($('[data-r=joins]'), who('victim') + who('police'));
     const both = view.present.victim && view.present.police;
@@ -306,20 +324,25 @@ export function mount(root) {
   // ---------- לוח ----------
   function buildBoard() {
     stage.innerHTML = `<div class="tv-board">
-      <header class="tv-head"><div class="tv-title"><b data-r="title"></b></div>
-        <div class="tv-acts" data-r="acts"></div>
-        <div class="tv-clock"><span class="tv-clock-sub" data-r="actsub"></span><span class="tv-clock-label">⏱ זמן חקירה</span><b id="clock"></b></div></header>
-      <section class="tv-suspects" data-r="suspects"></section>
-      <section class="tv-main">
-        <div class="tv-col tv-tl-col"><h4><span>ציר הזמן</span><span class="tv-pager" data-r="tlpager"></span></h4><div class="tv-tl-list" id="tl"></div></div>
-        <div class="tv-col tv-cork"><h4><span data-r="corkhead">לוח הראיות</span><span class="tv-pager" data-r="corkpager"></span></h4><div class="tv-cork-grid" data-r="cork"></div></div>
-        <div class="tv-col tv-side"><div class="tv-spot-slot" data-r="spot"></div><div class="tv-map" data-r="map" hidden></div><div class="tv-pulse-slot" data-r="pulse"></div></div>
-      </section>
+      <header class="tv-head"><div class="tv-title"><span class="tv-head-k">תיק חקירה</span><b data-r="title"></b></div>
+        <div class="tv-acts-box"><div class="tv-acts" data-r="acts"></div><span class="tv-clock-sub" data-r="actsub"></span></div>
+        <div class="tv-head-budget" data-r="budget"></div>
+        <div class="tv-clock"><span class="tv-clock-label">⏱ זמן חקירה</span><b id="clock"></b></div></header>
+      <div class="tv-wall">
+        <svg class="tv-strings" data-r="strings" aria-hidden="true"></svg>
+        <section class="tv-suspects" data-r="suspects"></section>
+        <section class="tv-main">
+          <div class="tv-col tv-tl-col"><h4><span class="tv-tape">ציר הזמן</span><span class="tv-pager" data-r="tlpager"></span></h4><div class="tv-tl-paper"><div class="tv-tl-list" id="tl"></div></div></div>
+          <div class="tv-col tv-cork"><h4><span class="tv-tape" data-r="corkhead">לוח הראיות</span><span class="tv-pager" data-r="corkpager"></span></h4><div class="tv-cork-grid" data-r="cork"></div></div>
+        </section>
+      </div>
+      <aside class="tv-col tv-side"><div class="tv-spot-slot" data-r="spot"></div><div class="tv-map" data-r="map" hidden></div><div class="tv-pulse-slot" data-r="pulse"></div></aside>
       <footer class="tv-foot"><span class="tv-feed" data-r="feed"></span><span class="tv-status" data-r="status"></span></footer>
     </div>`;
     tlSig = '';
     tlPage = 0;
     corkPage = 0;
+    yarnKnown = new Set();
   }
 
   function fillSuspects() {
@@ -332,11 +355,13 @@ export function mount(root) {
       view.suspects
         .map((s) => {
           const pins = view.pinned.filter((p) => p.link === s.id).length;
-          return `<div class="sus tv-sus ${mode === 'suspect' && dossier === s.id ? 'tv-sus-on' : ''}" data-suspect="${esc(s.id)}" style="--c:${esc(s.color)}">
-            <div class="tv-face">${esc(s.emoji)}</div>
+          const silent = ((view.interro && view.interro[s.id]?.silentUntil) || 0) > gameNow();
+          return `<div class="tv-sus ${mode === 'suspect' && dossier === s.id ? 'tv-sus-on' : ''} ${silent ? 'tv-sus-silent' : ''}" data-suspect="${esc(s.id)}" style="--c:${esc(s.color)};--r:${tilt(s.id) * 0.6}deg">
+            <i class="tv-pushpin" data-p="${seed(s.id) % 4}"></i>
+            <div class="tv-face">${esc(s.emoji)}${silent ? `<span class="tv-sus-tape">${byGender(s, 'שותק', 'שותקת', 'לא עונה')}</span>` : ''}</div>
             <div class="tv-sus-info"><b class="tv-sus-name">${esc(s.name)}</b><span class="tv-sus-role">${esc(s.role)}</span>
               <div class="tv-sus-cnt">${pins ? `<span class="tv-pins" data-n="${pins}">📌${pins}</span>` : ''}${s.breaks ? `<span class="tv-breaks" data-n="${s.breaks}">💥${many ? '' : ' '}×${s.breaks}</span>` : ''}</div>
-            </div></div>`;
+            </div><i class="tv-nail"></i></div>`;
         })
         .join(''),
     );
@@ -447,6 +472,7 @@ export function mount(root) {
       put(grid, '<p class="tv-muted">הלוח ריק. מה שתסמנו בטלפונים יופיע כאן.</p>');
       put($('[data-r=corkpager]'), '');
       corkPages = 1;
+      stringsSoon();
       return;
     }
     const cs = getComputedStyle(grid);
@@ -472,21 +498,81 @@ export function mount(root) {
           const s = susOf(p.link);
           const who = s ? `<span class="tv-card-who" title="${esc(s.name)}">${esc(s.emoji)}</span>` : '';
           const sub = p.sub ? `<span class="tv-card-sub">${esc(p.sub)}</span>` : '';
-          return `<div class="pin-card tv-card ${p.sub ? 'tv-has-sub' : ''} ${p.id === spot && mode === 'evidence' ? 'spot' : ''}" data-ev="${esc(p.id)}" data-owner="${esc(p.owner)}" ${s ? `data-link="${esc(s.id)}"` : ''} style="--r:${tilt(p.id)}deg;${s ? `--c:${esc(s.color)}` : ''}">
-            <i class="tv-pushpin"></i><div class="tv-card-top">${big ? `<span class="tv-card-src">${SRC[p.owner] || ''}</span>` : ''}<b class="tv-card-title">${esc(p.title)}</b>${who}</div>${sub}${big && !sameText(p.title, p.short) ? `<p class="tv-card-short">${esc(p.short)}</p>` : ''}</div>`;
+          const kind = kindOf(p);
+          return `<div class="tv-card tv-k-${kind} ${p.sub ? 'tv-has-sub' : ''} ${p.id === spot && mode === 'evidence' ? 'tv-on' : ''}" data-ev="${esc(p.id)}" data-owner="${esc(p.owner)}" data-kind="${kind}" ${s ? `data-link="${esc(s.id)}"` : ''} style="--r:${tilt(p.id) * 0.8}deg;${s ? `--c:${esc(s.color)}` : ''}">
+            <i class="tv-pushpin" data-p="${seed(p.id) % 4}"></i>${picOf(p, 'tv-card-pic')}<div class="tv-card-in"><div class="tv-card-top">${big ? `<span class="tv-card-src">${SRC[p.owner] || ''}</span>` : ''}<b class="tv-card-title">${esc(p.title)}</b>${who}</div>${sub}${big && !sameText(p.title, p.short) ? `<p class="tv-card-short">${esc(p.short)}</p>` : ''}</div></div>`;
         })
-        .join('') + (more > 0 ? `<div class="tv-more" data-n="${more}">+${more}<small>נוספות</small></div>` : '');
+        .join('') + (more > 0 ? `<div class="tv-more" data-n="${more}"><i class="tv-pushpin" data-p="1"></i>+${more}<small>נוספות</small></div>` : '');
     if (put(grid, html) && big) {
       // כרטיס שלא נכנס: מקצרים את התקציר לשורה, ואז מוותרים עליו
       grid.querySelectorAll('.tv-card').forEach((card) => {
         const sh = card.querySelector('.tv-card-short');
-        const over = () => card.scrollHeight > card.clientHeight + 1;
+        const box = card.querySelector('.tv-card-in');
+        const over = () => box.scrollHeight > box.clientHeight + 1;
         if (!sh || !over()) return;
         sh.classList.add('tv-one');
         if (over()) sh.remove();
       });
     }
     put($('[data-r=corkpager]'), corkPages > 1 ? `${corkPage + 1}/${corkPages}` : '');
+    stringsSoon();
+  }
+
+  // ----- חוטים אדומים: מהנעץ של ראיה מקושרת אל המסמר שמתחת לתצלום החשוד.
+  // הנעצים של הראיות יושבים בפינה שפונה למעבר שבין שתי העמודות. כל חוט עולה במעבר הזה אל מסמר משותף
+  // שמעל הלוח, ומשם נמתח אל החשוד. כך החוט גלוי לכל אורכו ואף פעם לא עובר על טקסט.
+  // כשיש הרבה קישורים בעמוד, נשארים רק החוט של הראיה שבפוקוס והחוטים אל החשוד שבכרטיס -----
+  function drawStrings() {
+    const svg = $('[data-r=strings]');
+    const grid = $('[data-r=cork]');
+    if (!svg || !grid) return;
+    const box = svg.getBoundingClientRect();
+    const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+    const center = (el) => {
+      const r = el.getBoundingClientRect();
+      return [r.left + r.width / 2 - box.left, r.top + r.height / 2 - box.top];
+    };
+    const f = (n) => n.toFixed(1);
+    const cards = [...stage.querySelectorAll('.tv-card[data-link]')];
+    const focusSus = mode === 'suspect' ? dossier : null;
+    const many = cards.length > STRINGS_MAX;
+    const g = grid.getBoundingClientRect();
+    const hx = g.left + g.width / 2 - box.left;
+    const hy = g.top - box.top - 0.35 * rem;
+    const seen = new Set();
+    let html = '';
+    for (const card of cards) {
+      const sid = card.dataset.link;
+      const on = card.classList.contains('tv-on') || sid === focusSus;
+      if (many && !on) continue;
+      const nail = stage.querySelector(`.tv-sus[data-suspect="${CSS.escape(sid)}"] .tv-nail`);
+      const pin = card.querySelector('.tv-pushpin');
+      if (!nail || !pin) continue;
+      const [ax, ay] = center(pin);
+      const [bx, by] = center(nail);
+      const k = (seed(card.dataset.ev) % 7) / 6; // 0..1, יציב לכל ראיה
+      // מהנעץ אל המסמר המשותף: כמעט ישר, עם קשת קלה לכיוון המעבר
+      const c1x = hx + (ax - hx) * 0.3;
+      const c1y = (ay + hy) / 2 + (0.3 + k * 0.5) * rem;
+      // מהמסמר המשותף אל החשוד: חוט מתוח עם שקיעה קטנה
+      const sag = Math.min(0.9 * rem, Math.hypot(bx - hx, by - hy) * 0.04) * (0.5 + k);
+      const d = `M${f(ax)} ${f(ay)}Q${f(c1x)} ${f(c1y)} ${f(hx)} ${f(hy)}Q${f((hx + bx) / 2)} ${f((hy + by) / 2 + sag)} ${f(bx)} ${f(by)}`;
+      const key = `${card.dataset.ev}>${sid}`;
+      seen.add(key);
+      const cls = `${yarnKnown.has(key) ? '' : 'tv-yarn-new'} ${focusSus && sid !== focusSus ? 'tv-yarn-dim' : ''}`;
+      html += `<g class="${cls}" data-ev="${esc(card.dataset.ev)}" data-suspect="${esc(sid)}"><path class="tv-yarn-sh" d="${d}" transform="translate(${f(0.1 * rem)} ${f(0.26 * rem)})"/><path class="tv-yarn" pathLength="1" d="${d}"/><path class="tv-yarn-tw" d="${d}"/><circle class="tv-knot" cx="${f(ax)}" cy="${f(ay)}" r="${f(0.36 * rem)}"/></g>`;
+    }
+    if (html) html += `<circle class="tv-hub-sh" cx="${f(hx + 0.1 * rem)}" cy="${f(hy + 0.22 * rem)}" r="${f(0.44 * rem)}"/><circle class="tv-hub" cx="${f(hx)}" cy="${f(hy)}" r="${f(0.4 * rem)}"/><circle class="tv-hub-hi" cx="${f(hx - 0.12 * rem)}" cy="${f(hy - 0.13 * rem)}" r="${f(0.13 * rem)}"/>`;
+    put(svg, html);
+    // חוט "חדש" נמתח באנימציה פעם אחת; מה שהוסר ויחזור יימתח שוב
+    yarnKnown = seen;
+  }
+  let yarnTimer = 0;
+  /** אחרי שינוי פריסה: מציירים מיד, ושוב כשאנימציות ההטיה וההגדלה של הכרטיסים נרגעות */
+  function stringsSoon() {
+    drawStrings();
+    clearTimeout(yarnTimer);
+    yarnTimer = setTimeout(drawStrings, 520);
   }
 
   // ----- פוקוס: ראיה או תיק חשוד -----
@@ -517,8 +603,8 @@ export function mount(root) {
       blocks.sort((a, b) => b[0] - a[0]);
       const hit = ix.c && ix.c.r !== 'break' ? ix.c.claim : null;
       const silent = (ix.silentUntil || 0) > gameNow();
-      html = `<div class="tv-spot tv-dossier" data-mode="suspect" data-suspect="${esc(s.id)}" style="--c:${esc(s.color)}">
-        <div class="tv-dossier-head"><div class="tv-face">${esc(s.emoji)}</div><div class="tv-dossier-id"><div class="tv-kicker">כרטיס חשוד</div><h3>${esc(s.name)}</h3><span class="tv-dossier-role">${esc(s.role)}</span></div></div>
+      html = `<div class="tv-spot tv-sheet tv-dossier" data-mode="suspect" data-suspect="${esc(s.id)}" style="--c:${esc(s.color)}">
+        <div class="tv-dossier-head"><div class="tv-face"><i class="tv-clip"></i>${esc(s.emoji)}</div><div class="tv-dossier-id"><h3>${esc(s.name)}</h3><span class="tv-dossier-role">${esc(s.role)}</span></div></div>
         ${s.desc ? `<p class="tv-dossier-desc">${esc(s.desc)}</p>` : ''}
         <div class="tv-dossier-sub"><span>הגרסה הנוכחית</span>${silent ? `<span class="tv-silent">🤐 ${byGender(s, 'שותק כרגע', 'שותקת כרגע', 'לא עונה כרגע')}</span>` : ''}${s.breaks ? `<span class="tv-breaks" data-n="${s.breaks}">גרסה נשברה ×${s.breaks}</span>` : ''}</div>
         <ul class="tv-claims">${claims.map((t) => `<li class="${t === hit ? 'tv-claim-hit' : ''}">${esc(t)}</li>`).join('') || `<li class="tv-muted">${byGender(s, 'עוד לא נחקר.', 'עוד לא נחקרה.', 'אין עדיין גרסה.')}</li>`}</ul>
@@ -528,10 +614,15 @@ export function mount(root) {
     } else {
       const sp = pinOf(spot);
       const s = sp && susOf(sp.link);
+      const kind = sp ? kindOf(sp) : '';
+      const body = sp ? sp.detail || sp.short : '';
+      // הודעה, פתק או משפט שהכותרת שלהם היא תחילת הטקסט: מציגים את הטקסט המלא פעם אחת
+      const solo = sp && !sp.detail && sameText(sp.title, body);
       html = sp
-        ? `<div class="tv-spot spot-card" data-mode="evidence" data-ev="${esc(sp.id)}"><div class="tv-kicker">${sp.owner === 'victim' ? '📱 מהטלפון של הקורבן' : '🗂️ מתיק המשטרה'}</div><h3>${esc(sp.title)}</h3>${sp.sub ? `<div class="tv-spot-sub">${esc(sp.sub)}</div>` : ''}<p class="tv-spot-body">${para(sp.detail || sp.short)}</p>${s ? `<span class="tv-linked" style="--c:${esc(s.color)}">מקושר: ${esc(s.emoji)} ${esc(s.name)}</span>` : ''}</div>`
-        : `<div class="tv-spot tv-spot-empty" data-mode="empty"><div class="tv-kicker">בזרקור</div><p>מה שתסמנו בטלפונים יופיע כאן.</p></div>`;
+        ? `<div class="tv-spot tv-sheet tv-k-${kind} ${solo ? 'tv-solo' : ''}" data-mode="evidence" data-ev="${esc(sp.id)}" data-kind="${kind}"><div class="tv-kicker">${sp.owner === 'victim' ? '📱 מהטלפון של הקורבן' : '🗂️ מתיק המשטרה'}</div>${picOf(sp, 'tv-spot-pic')}${solo ? '' : `<h3>${esc(sp.title)}</h3>`}${sp.sub ? `<div class="tv-spot-sub">${esc(sp.sub)}</div>` : ''}<p class="tv-spot-body">${para(solo && body.replace(/…$/, '').length < sp.title.length ? sp.title : body)}</p>${s ? `<span class="tv-linked" style="--c:${esc(s.color)}">מקושר: ${esc(s.emoji)} ${esc(s.name)}</span>` : ''}</div>`
+        : `<div class="tv-spot tv-sheet tv-spot-empty" data-mode="empty"><div class="tv-kicker">התיק פתוח</div><p>מה שתסמנו בטלפונים יופיע כאן.</p></div>`;
     }
+    el.dataset.tab = mode === 'suspect' && susOf(dossier) ? 'כרטיס חשוד' : 'בזרקור';
     const mapOk = !!view.map && !(mode === 'suspect' && susOf(dossier));
     const mapEl = $('[data-r=map]');
     const key = html + (mapOk ? 'm' : '');
@@ -641,10 +732,8 @@ export function mount(root) {
     feedEl.className = `tv-feed ${shown ? `tv-k-${shown.kind}` : ''}`;
     put(feedEl, shown ? esc(shown.text) : '');
     const votes = (view.votes.victim ? 1 : 0) + (view.votes.police ? 1 : 0);
-    put(
-      $('[data-r=status]'),
-      `${votes && !view.isLastAct ? `<span class="tv-votes" data-n="${votes}">🍽️ מוכנים למערכה הבאה: ${votes}/2</span>` : ''}<span class="tv-budget" data-n="${view.budgetLeft}">❓ שאלות שנשארו: ${view.budgetLeft}</span>`,
-    );
+    put($('[data-r=status]'), votes && !view.isLastAct ? `<span class="tv-votes" data-n="${votes}">🍽️ מוכנים למערכה הבאה: ${votes}/2</span>` : '');
+    put($('[data-r=budget]'), `<span class="tv-budget" data-n="${view.budgetLeft}"><span class="tv-clock-label">❓ שאלות שנשארו</span><b>${view.budgetLeft}</b></span>`);
   }
 
   // ---------- שכבות: האשמה, השהיה, באנר ----------
@@ -663,14 +752,15 @@ export function mount(root) {
     if (
       put(
         el,
-        `<div class="tv-accuse" data-by="${esc(p.by)}"><div class="tv-accuse-card">
-          <div class="tv-kicker">⚖️ האשמה סופית · ממתינה לאישור</div>
+        `<div class="tv-accuse" data-by="${esc(p.by)}"><div class="tv-accuse-card tv-sheet">
+          <div class="tv-acc-head"><div><div class="tv-kicker">⚖️ האשמה סופית</div><div class="tv-acc-case">תיק: ${esc(view.title)}</div></div><i class="tv-stamp tv-acc-stamp">ממתינה לאישור</i></div>
           <div class="tv-acc-rows">
             ${row('culprit', 'מי', s ? `${esc(s.emoji)} ${esc(s.name)}` : '')}
             ${row('motive', 'מניע', esc(acc.motives.find((m) => m.id === p.motive)?.text || ''))}
             ${row('method', 'איך', esc(acc.methods.find((m) => m.id === p.method)?.text || ''))}
           </div>
-          <div class="tv-acc-wait">הגיש: ${PHONE[p.by] || ''}. ${PHONE[other] || ''} צריך לאשר או לדחות.</div>
+          <div class="tv-acc-signs"><div class="tv-acc-sign tv-signed"><span class="tv-sig">נחתם ✓</span><small>הגיש: ${PHONE[p.by] || ''}</small></div><div class="tv-acc-sign tv-unsigned"><span class="tv-sig">ממתינים לחתימה…</span><small>מאשר: ${PHONE[other] || ''}</small></div></div>
+          <div class="tv-acc-wait">${PHONE[other] || ''} צריך לאשר או לדחות.</div>
         </div></div>`,
       )
     )
@@ -678,7 +768,7 @@ export function mount(root) {
   }
   function fillPaused() {
     const on = view.phase === 'play' && view.paused;
-    const j = (role) => `<div class="tv-join tv-join-sm"><img src="${esc(qr(role))}" alt=""><b>${PHONE[role]}</b></div>`;
+    const j = (role) => `<div class="tv-join tv-join-sm"><div class="tv-join-head"><span class="tv-join-ico">${PHONE_ICON[role]}</span><b>${PHONE_NAME[role]}</b></div><img src="${esc(qr(role))}" alt=""></div>`;
     put(
       slot('paused'),
       on
@@ -692,7 +782,16 @@ export function mount(root) {
     banner = f;
     clearTimeout(bannerTimer);
     const len = f.text.length + (sub ? sub.length / 2 : 0);
-    slot('banner').innerHTML = `<div class="tv-banner ${esc(f.kind)} tv-k-${esc(f.kind)} ${len > 60 ? 'tv-long' : len > 32 ? 'tv-mid' : ''}" data-feed="${f.id}"><b>${esc(f.text)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</div>`;
+    // מערכה חדשה = כרטיס כותרת (מערכה · מנה). שבירת גרסה = חותמת דיו גדולה עם שם החשוד מעליה. אירוע = פתק עדכון
+    let inner = `<b>${esc(f.text)}</b>`;
+    if (f.kind === 'act' && f.text.includes(' · ')) {
+      const [a, ...rest] = f.text.split(' · ');
+      inner = `<span class="tv-banner-k">ליל חקירה</span><b>${esc(a)}</b><span class="tv-banner-course">🍽️ ${esc(rest.join(' · '))}</span>`;
+    } else if (f.kind === 'break' && f.text.includes(': ')) {
+      const i = f.text.indexOf(': ');
+      inner = `<span class="tv-banner-who">${esc(f.text.slice(0, i))}</span><b>${esc(f.text.slice(i + 2))}</b>`;
+    } else if (f.kind === 'event') inner = `<span class="tv-banner-k">📨 עדכון בתיק</span>${inner}`;
+    slot('banner').innerHTML = `<div class="tv-banner ${esc(f.kind)} tv-k-${esc(f.kind)} ${len > 60 ? 'tv-long' : len > 32 ? 'tv-mid' : ''}" data-feed="${f.id}">${inner}${sub ? `<small>${esc(sub)}</small>` : ''}</div>`;
     const ms = Math.min(20000, Math.max(4500, 2500 + (words(f.text) + words(sub)) * 420));
     bannerTimer = setTimeout(() => {
       if (banner === f) {
@@ -711,7 +810,7 @@ export function mount(root) {
     // 1. הסיום
     const endParts = chunks(r.ending.text, 65);
     (endParts.length ? endParts : ['']).forEach((part, i) =>
-      add('ending', `<div class="tv-kicker tv-stars">${stars}</div><h1>${esc(r.ending.title)}</h1><p>${esc(part)}</p>`, `${i ? '' : r.ending.title} ${part}`),
+      add('ending', `${i ? '' : '<i class="tv-stamp tv-end-stamp">התיק נסגר</i>'}<div class="tv-kicker tv-stars">${stars}</div><h1>${esc(r.ending.title)}</h1><p>${esc(part)}</p>`, `${i ? '' : r.ending.title} ${part}`),
     );
     // 2. ההאשמה שלכם
     const po = r.proofOk || {};
@@ -782,7 +881,7 @@ export function mount(root) {
   function showBeat() {
     beatDue = false;
     inBeat = true;
-    $('.tv-end-slot').innerHTML = `<div class="tv-end-page tv-end-beat" data-kind="beat" data-ms="${BEAT_MS}"><div class="tv-beat-icon">✉️</div><div class="tv-kicker">התיק נסגר</div><h1>פותחים את המעטפה…</h1></div>`;
+    $('.tv-end-slot').innerHTML = `<div class="tv-end-page tv-end-beat" data-kind="beat" data-ms="${BEAT_MS}"><div class="tv-beat-icon"><div class="tv-envelope"><i class="tv-seal">⚖️</i></div></div><div class="tv-kicker">התיק נסגר</div><h1>פותחים את המעטפה…</h1></div>`;
     $('.tv-dots').innerHTML = '';
     const bar = $('.tv-end-bar i');
     bar.style.animation = `tv-bar ${BEAT_MS}ms linear forwards`;
@@ -803,7 +902,7 @@ export function mount(root) {
     endPage = ((p % n) + n) % n;
     const pg = endList[endPage];
     const slotEl = $('.tv-end-slot');
-    slotEl.innerHTML = `<div class="tv-end-page" data-page="${endPage}" data-pages="${n}" data-kind="${pg.kind}" data-ms="${pg.ms}">${pg.html}</div>`;
+    slotEl.innerHTML = `<div class="tv-end-page tv-sheet" data-page="${endPage}" data-pages="${n}" data-kind="${pg.kind}" data-ms="${pg.ms}" style="--r:${((endPage % 3) - 1) * 0.5}deg"><i class="tv-clip"></i>${pg.html}</div>`;
     shrinkToFit(slotEl, slotEl.firstElementChild, 1.5);
     $('.tv-dots').innerHTML = endList.map((_, i) => `<i class="${i === endPage ? 'on' : ''}"></i>`).join('');
     const bar = $('.tv-end-bar i');
@@ -817,6 +916,8 @@ export function mount(root) {
   function shrinkToFit(box, el, floorRem) {
     if (!box || !el) return;
     el.style.fontSize = '';
+    // אנימציית הכניסה מזיזה ומטה את הדף: מודדים בלי האנימציה, והיא מתחילה מחדש מיד אחרי המדידה
+    el.style.animation = 'none';
     const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
     let fs = parseFloat(getComputedStyle(el).fontSize);
     const min = floorRem * rem;
@@ -825,6 +926,7 @@ export function mount(root) {
       fs = Math.max(min, fs * 0.95);
       el.style.fontSize = `${fs}px`;
     }
+    el.style.animation = '';
   }
 
   // ---------- רינדור ----------
@@ -861,6 +963,7 @@ export function mount(root) {
     if (phase !== 'play' || view.paused || view.proposal) return;
     if (ixNew && ixNew.until <= now) ixNew = null;
     if (mode === 'suspect') fillSpot(); // שתיקה שנגמרה או הדגשה שפגה (לא נוגע ב-DOM כשאין שינוי)
+    fillSuspects(); // סרט ה"שותק" על התצלום יורד כשהשתיקה נגמרת
     // פוקוס: חזרה מתיק חשוד, וסבב על הפריטים האחרונים
     if (now >= holdUntil && now >= nextRotate) {
       const recent = view.pinned.slice(-ROTATE_LAST);
@@ -919,6 +1022,12 @@ export function mount(root) {
     if (acc) shrinkToFit(acc, acc, 1.5);
   };
   document.fonts?.ready?.then(refit).catch(() => {});
+  // הגופנים המקומיים נטענים רק כשמשתמשים בהם: מודדים שוב כשכל אחד מגיע
+  let fontTimer = 0;
+  document.fonts?.addEventListener?.('loadingdone', () => {
+    clearTimeout(fontTimer);
+    fontTimer = setTimeout(refit, 80);
+  });
   // גיליון הסגנון נטען במקביל למודול: מודדים שוב כשהוא מגיע
   const css = document.querySelector('link[rel=stylesheet][href*="tv/style.css"]');
   if (css && !css.sheet) css.addEventListener('load', refit);

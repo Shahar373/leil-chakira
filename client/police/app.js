@@ -1,6 +1,7 @@
 // תיק המשטרה: מסמכים, חקירות (שאלות והטחת ראיות במשפטים), חיפוש ומטה החקירה.
 import { esc, plural, cap99, byGender, markText, snippet, sfx, toast, store, makeClock, makeNotifier, makeFeedWatch, makeRouter, makeSeenTracker, renderKeepScroll, tickTimers, bindHold, bindLongPress, placeNotices, forgetScroll } from '../shared/util.js';
-import { newPanelState, fixPanelState, panelHTML, panelAction, panelBadge, panelBack, evMeta, lockFx, unlockBurst, lobbyHTML, overlayHTML, endingHTML, pinButton, miniPin, pauseButton, lockHTML, unlockAction } from '../shared/panel.js';
+import { newPanelState, fixPanelState, panelHTML, panelAction, panelBadge, panelBack, evMeta, lockFx, unlockBurst, lobbyHTML, overlayHTML, endingHTML, pinButton, miniPin, pauseButton, lockHTML, lockKey, unlockAction } from '../shared/panel.js';
+import { IC, CREST } from '../shared/icons.js';
 
 const KIND = { report: 'דוח', testimony: 'עדות', document: 'מסמך', lab: 'מעבדה', photo: 'צילום' };
 const TABS = ['docs', 'doc', 'suspects', 'suspect', 'search', 'panel'];
@@ -24,6 +25,8 @@ export function mount(root, ctx) {
   // הרגע שבו גרסה נשברת מול העיניים: קודם שתיקה קצרה ("…"), ואז התגובה, החותמת והגרסה החדשה
   let beat = null; // { sid, phase: 'typing' | 'show' }
   let beatTimer = 0;
+  let navDir = 'push'; // כיוון המעבר בין מסכים, לאנימציה
+  let lastKey = null;
   const calm = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
   const seen = makeSeenTracker((ids) => ctx.act({ a: 'seen', ids }, { quiet: true }));
@@ -47,9 +50,9 @@ export function mount(root, ctx) {
     },
   );
   const route = () => ({ tab: ui.tab, id: ui.id });
-  const closeSheet = () => ((room.sheet = null), (room.ev = null), (room.q = null));
+  const closeSheet = () => ((room.sheet = null), (room.ev = null), (room.q = null), (room.claim = null));
   const router = makeRouter(
-    (r) => show(r.tab, r.id),
+    (r) => ((navDir = 'pop'), show(r.tab, r.id)),
     () => {
       // "אחורה" של אנדרואיד סוגר קודם מגירה או חלון אישור
       if (room.sheet) return closeSheet(), render(), true;
@@ -69,6 +72,7 @@ export function mount(root, ctx) {
     render();
   }
   function go(tab, id = null, extra = {}) {
+    navDir = 'push';
     router.go({ tab, id });
     show(tab, id, extra);
   }
@@ -76,6 +80,7 @@ export function mount(root, ctx) {
     const parent = PARENT[ui.tab] || 'docs';
     ui.last[parent] = null;
     const r = { tab: parent, id: null };
+    navDir = 'pop';
     if (!router.up(r)) show(r.tab, null);
   }
   /** לחיצה על לשונית: חוזרים לפריט שהיה פתוח בה. לחיצה שנייה: לרשימה */
@@ -84,6 +89,8 @@ export function mount(root, ctx) {
     const detail = tab === 'docs' ? 'doc' : tab === 'suspects' ? 'suspect' : null;
     if (detail && cur !== tab && ui.last[tab]) return go(detail, ui.last[tab]);
     if (detail) ui.last[tab] = null;
+    // יש התראות שעוד לא נפתחו: המטה נפתח ישר על הרשימה שלהן
+    if (tab === 'panel' && cur !== 'panel' && notifier.unacked() && !(view.proposal && view.proposal.by !== 'police')) (ui.panel.tab = 'notifs'), notifier.ackAll();
     go(tab);
   }
   function openPanel(tab) {
@@ -93,8 +100,9 @@ export function mount(root, ctx) {
   }
 
   const tx = (s) => markText(s, t.mark);
-  const top = (title, back) =>
-    `<div class="topbar">${back ? `<button class="back" data-act="up" aria-label="חזרה">›</button>` : '<span class="shield">🛡️</span>'}<b dir="auto">${esc(title)}</b><span class="top-clock" id="clock" data-clock></span>${pauseButton()}</div>`;
+  const backBtn = () => `<button class="back" data-act="up" aria-label="חזרה">${IC.back}</button>`;
+  const top = (title, back, { pause = true, sub = '', kicker = '' } = {}) =>
+    `<div class="topbar">${back ? backBtn() : `<span class="shield">${CREST}</span>`}<div class="top-title">${kicker ? `<small class="kicker">${esc(kicker)}</small>` : ''}<b dir="auto">${esc(title)}</b>${sub ? `<small dir="auto">${esc(sub)}</small>` : ''}</div><span class="top-clock" id="clock" data-clock></span>${pause ? pauseButton() : ''}</div>`;
 
   function nav() {
     // התגים סופרים רק מה שהגיע במהלך המשחק: מסמך חדש, גרסה חדשה. מה שהיה שם מההתחלה מסומן בנקודה ברשימה
@@ -102,45 +110,79 @@ export function mount(root, ctx) {
     const fresh = view.file.suspects.filter((s) => s.isNew && versionsOf(s) > 1).length;
     const cur = PARENT[ui.tab] || ui.tab;
     const b = (id, icon, label, badge) =>
-      `<button class="${cur === id ? 'sel' : ''}" data-act="tab" data-tab="${id}" ${cur === id ? 'aria-current="page"' : ''}><span>${icon}${badge ? `<i class="badge">${typeof badge === 'number' ? cap99(badge) : badge}</i>` : ''}</span>${label}</button>`;
-    return `<nav class="tabs" aria-label="ניווט">${b('docs', '📄', 'מסמכים', unread)}${b('suspects', '🎙️', 'חקירות', fresh)}${b('search', '🔎', 'חיפוש', 0)}${b('panel', '🕵️', 'המטה', panelBadge(view, notifier))}</nav>`;
+      `<button class="${cur === id ? 'sel' : ''}" data-act="tab" data-tab="${id}" ${cur === id ? 'aria-current="page"' : ''}><span class="tab-icon">${icon}${badge ? `<i class="badge">${typeof badge === 'number' ? cap99(badge) : badge}</i>` : ''}</span>${label}</button>`;
+    return `<nav class="tabs" aria-label="ניווט">${b('docs', IC.folder, 'מסמכים', unread)}${b('suspects', IC.interview, 'חקירות', fresh)}${b('search', IC.search, 'חיפוש', 0)}${b('panel', IC.detective, 'המטה', panelBadge(view, notifier))}</nav>`;
   }
 
   const versionsOf = (it) => it.transcript.filter((l) => l.k === 's').length;
+  const kindOf = (d) => (KIND[d.kind] ? d.kind : 'document');
 
+  /** תוכן התיק: כל מסמך כשורה במפתח, עם דף ממוזער לפי הסוג */
   function docs() {
-    return `${top('תיק חקירה: ' + view.title)}<div class="body" data-scroll>${view.file.documents
-      .map(
-        (d) => `<button class="doc-row" data-act="go" data-tab="doc" data-id="${esc(d.id)}">
-          <span class="doc-kind">${esc(KIND[d.kind] || 'מסמך')}</span>
-          <span class="doc-main"><b dir="auto">${esc(d.title)}</b><small dir="auto">${d.lock ? '🔒 נעול' : esc(d.meta)}</small></span>
-          ${d.isNew ? '<i class="dot" aria-label="חדש"></i>' : ''}${d.pin?.pinned ? '<span>📌</span>' : ''}
+    const list = view.file.documents;
+    return `${top(view.title, null, { kicker: 'תיק חקירה' })}<div class="body folder" data-scroll>
+      <div class="folder-tab"><b>תוכן התיק</b><small>${plural(list.length, 'מסמך אחד', 'מסמכים')}</small></div>
+      <div class="folder-sheet">${
+        list
+          .map(
+            (d, i) => `<button class="doc-row k-${kindOf(d)} ${d.lock ? 'locked' : ''}" data-act="go" data-tab="doc" data-id="${esc(d.id)}">
+          <span class="doc-thumb" aria-hidden="true">${d.lock ? IC.lock : '<i></i><i></i><i></i>'}</span>
+          <span class="doc-main"><span class="doc-kind">${esc(KIND[d.kind] || 'מסמך')} · ${i + 1}</span><b dir="auto">${esc(d.title)}</b><small dir="auto">${d.lock ? 'נעול' : esc(d.meta)}</small></span>
+          <span class="doc-marks">${d.isNew ? '<i class="dot" aria-label="חדש"></i>' : ''}${d.pin?.pinned ? '<span class="tpin">📌</span>' : ''}</span>
+          <i class="go" aria-hidden="true">${IC.chevron}</i>
         </button>`,
+          )
+          .join('') || '<div class="empty">אין עדיין מסמכים בתיק המשטרה.</div>'
+      }</div></div>`;
+  }
+
+  /** גוף המסמך כפסקאות. שורה בסוגריים שמתחילה ב"בכתב יד" מוצגת כהערה בכתב יד */
+  function paperBody(body) {
+    return String(body || '')
+      .split(/\n{2,}/)
+      .map(
+        (par) =>
+          `<p dir="auto">${par
+            .split('\n')
+            .map((line) => {
+              const m = line.match(/^\((בכתב יד[^:]*):\s*(.+)\)$/);
+              return m ? `<span class="hand"><small>${esc(m[1])}</small>${tx(m[2])}</span>` : tx(line);
+            })
+            .join('<br>')}</p>`,
       )
-      .join('') || '<div class="empty">אין עדיין מסמכים בתיק המשטרה.</div>'}</div>`;
+      .join('');
   }
 
   function doc() {
-    const d = view.file.documents.find((x) => x.id === ui.id);
+    const all = view.file.documents;
+    const i = all.findIndex((x) => x.id === ui.id);
+    const d = all[i];
     if (!d) return (ui.tab = 'docs'), (ui.id = null), docs();
+    const kind = KIND[d.kind] || 'מסמך';
+    const head = (stamp) =>
+      `<header class="letterhead">${CREST}<div><b>משטרת ישראל</b><small dir="auto">תיק חקירה: ${esc(view.title)}</small></div><span class="paper-stamp">${stamp}</span></header>
+      <dl class="form"><div><dt>סוג</dt><dd>${esc(kind)}</dd></div><div><dt>מועד</dt><dd dir="auto">${esc(d.meta || '—')}</dd></div><div><dt>מסמך</dt><dd>${i + 1} מתוך ${all.length}</dd></div></dl>`;
     if (d.lock)
-      return `${top(KIND[d.kind] || 'מסמך', 'docs')}<div class="body" data-scroll><article class="paper"><div class="paper-stamp">משטרת ישראל · חסוי</div><h2 dir="auto">${esc(d.title)}</h2>${lockHTML(d.id, d.lock, clock.now())}</article></div>`;
+      return `${top(kind, 'docs')}<div class="body desk" data-scroll><article class="paper k-${kindOf(d)} sealed">${head('חסוי')}<h2 dir="auto">${esc(d.title)}</h2>${lockHTML(d.id, d.lock, clock.now())}</article></div>`;
     if (d.isNew) seen.add([d.key]);
     const opened = t.opened === d.id;
-    return `${top(KIND[d.kind] || 'מסמך', 'docs')}<div class="body" data-scroll><article class="paper ${opened ? 'just-open' : ''}">${opened ? unlockBurst() : ''}
-      <div class="paper-stamp">משטרת ישראל · סודי</div>
-      <h2 dir="auto">${esc(d.title)}</h2><small dir="auto">${esc(d.meta)}</small>
+    return `${top(kind, 'docs')}<div class="body desk" data-scroll><article class="paper k-${kindOf(d)} ${opened ? 'just-open' : ''}">${opened ? unlockBurst() : ''}
+      ${d.kind === 'document' || d.kind === 'photo' ? '<i class="clip" aria-hidden="true"></i>' : ''}
+      ${head('סודי')}
+      <h2 dir="auto">${esc(d.title)}</h2>
       ${d.svg ? `<div class="paper-svg">${d.svg}</div>` : ''}
-      <p dir="auto">${tx(d.body)}</p>
-      <div class="center">${pinButton(d.pin)}</div>
-    </article></div>`;
+      <div class="paper-body">${paperBody(d.body)}</div>
+      <footer class="paper-foot"><span>עמוד 1 מתוך 1</span></footer>
+    </article></div><div class="dock">${pinButton(d.pin)}</div>`;
   }
 
   const cooling = (it) => it.cooldownUntil > clock.now();
+  /** תמונת מעצר: האימוג׳י של החשוד על רקע סרגל גובה */
+  const mug = (s, cls = '') => `<span class="mug ${cls}" style="--c:${esc(s.color)}"><span>${esc(s.emoji)}</span></span>`;
 
   function suspects() {
     return `${top('חדר חקירות')}<div class="body" data-scroll>
-      <div class="budget">שאלות שנשארו: <b data-budget>${view.budgetLeft}</b><small>הטחה נכונה לא עולה שאלה. הטחה שגויה עולה שאלה אחת, וכשנגמרות השאלות היא משתיקה את החשוד לזמן מה.</small></div>
+      <div class="budget"><span class="budget-n">שאלות שנשארו: <b data-budget>${view.budgetLeft}</b></span><small>הטחה נכונה לא עולה שאלה. הטחה שגויה עולה שאלה אחת, וכשנגמרות השאלות היא משתיקה את החשוד לזמן מה.</small></div>
       ${view.suspects
         .map((s) => {
           const it = view.file.suspects.find((x) => x.id === s.id);
@@ -150,26 +192,31 @@ export function mount(root, ctx) {
           const changed = it.isNew && versionsOf(it) > 1;
           const untouched = it.isNew && !changed && it.transcript.every((l) => l.k === 's');
           return `<button class="sus-row" data-act="go" data-tab="suspect" data-id="${esc(s.id)}">
-          <span class="avatar" style="background:${esc(s.color)}">${esc(s.emoji)}</span>
+          ${mug(s)}
           <span class="doc-main"><b dir="auto">${esc(s.name)}${changed ? ' <i class="dot" data-new aria-label="גרסה חדשה"></i>' : ''}</b><small dir="auto">${esc(s.role)}</small>
             <span class="sus-meta">${cooling(it) ? `<span class="tag mute">🤐 ${byGender(s, 'שותק עוד', 'שותקת עוד', 'שתיקה · עוד')} <b data-until="${it.cooldownUntil}"></b></span>` : ''}<span class="tag" data-qcount="${n}">❓ ${n ? plural(n, 'שאלה פתוחה אחת', 'שאלות פתוחות') : 'אין שאלות חדשות'}</span>${changed ? '<span class="tag new">גרסה חדשה</span>' : untouched ? `<span class="tag idle" data-untouched>${byGender(s, 'עוד לא נחקר', 'עוד לא נחקרה', 'עוד לא בחקירה')}</span>` : ''}</span></span>
           ${s.breaks ? `<span class="broke">💥 ×${s.breaks}</span>` : ''}
+          <i class="go" aria-hidden="true">${IC.chevron}</i>
         </button>`;
         })
         .join('')}</div>`;
   }
 
-  function transcript(it) {
+  /** התמליל: דף גרסה (המשפטים ניתנים להקשה), ותורות דיבור של החוקרים ושל החשוד */
+  function transcript(it, s) {
     const isBreak = (l) => l.k === 'c' && l.r === 'break';
     const lastBreak = it.transcript.findLastIndex(isBreak);
     const live = beat && beat.sid === it.id && lastBreak >= 0 ? beat.phase : null;
     // המשפטים שהגרסה נשברה עליהם. בזמן השתיקה שלפני התגובה, האחרון עוד לא מסומן
     const broken = new Set(it.transcript.filter((l, i) => isBreak(l) && !(live === 'typing' && i === lastBreak)).map((l) => l.cl));
     const freshCl = live === 'show' ? it.transcript[lastBreak].cl : null;
+    const who = `<small class="who" dir="auto">${esc(s.short)}</small>`;
+    let ver = 0;
     return it.transcript
       .map((l, i) => {
         if (live === 'typing' && i > lastBreak) return '';
         if (l.k === 's') {
+          ver++;
           const rows = l.claims
             .map((c) =>
               l.current
@@ -179,16 +226,16 @@ export function mount(root, ctx) {
             .join('');
           // בזמן השתיקה הגרסה שנשברה עוד נראית כמו שהייתה, בלי כפתורים
           const old = !l.current;
-          return `<div class="line them ver ${old ? 'old' : 'cur'} ${live === 'show' && l.current ? 'pop' : ''}"><div class="say"><small>${l.current ? 'הגרסה הנוכחית · הקישו על משפט כדי להטיח בו ראיה' : 'גרסה קודמת (נשברה)'}</small>${rows}</div></div>`;
+          return `<div class="line them ver ${old ? 'old' : 'cur'} ${live === 'show' && l.current ? 'pop' : ''}"><div class="say"><div class="ver-head"><b dir="auto">הגרסה של ${esc(s.short)} · ${ver}</b><small>${l.current ? 'הגרסה הנוכחית · הקישו על משפט כדי להטיח בו ראיה' : 'גרסה קודמת (נשברה)'}</small></div>${rows}</div></div>`;
         }
         if (l.k === 'q')
-          return `<div class="line me"><div class="say" dir="auto">${tx(l.text)}</div></div><div class="line them ans"><div class="say-row" data-long><div class="say ${t.hl === 'q' + i ? 'hl' : ''}" data-k="q${i}" dir="auto">${tx(l.answer)}</div>${miniPin(l.pin)}</div></div>`;
+          return `<div class="line me"><div class="say"><small class="who">שאלתם</small><span dir="auto">${tx(l.text)}</span></div></div><div class="line them ans"><div class="say-row" data-long><div class="say ${t.hl === 'q' + i ? 'hl' : ''}" data-k="q${i}">${who}<span dir="auto">${tx(l.answer)}</span></div>${miniPin(l.pin)}</div></div>`;
         const [label, cost] = RESULT[l.r] || RESULT.miss;
-        const me = `<div class="line me"><div class="say confront" data-k="c${i}"><b dir="auto">📌 הטחתם: ${esc(l.ev)}</b><span class="against" dir="auto">במשפט: «${esc(l.claim)}»</span></div></div>`;
+        const me = `<div class="line me"><div class="say confront" data-k="c${i}"><small class="who">על השולחן</small><b dir="auto">📌 הטחתם: ${esc(l.ev)}</b><span class="against" dir="auto">במשפט: «${esc(l.claim)}»</span></div></div>`;
         if (live === 'typing' && i === lastBreak) return `${me}<div class="line them" data-typing><div class="say typing" role="status" aria-label="שתיקה"><i></i><i></i><i></i></div></div>`;
         const boom = live === 'show' && i === lastBreak;
         return `${me}
-          <div class="line them res ${esc(l.r)} ${boom ? 'boom' : ''}" data-result="${esc(l.r)}"><div class="say"><small>${label}${cost ? ` · ${cost}` : ''}</small><span dir="auto">${tx(l.text)}</span></div></div>`;
+          <div class="line them res ${esc(l.r)} ${boom ? 'boom' : ''}" data-result="${esc(l.r)}"><div class="say"><small class="res-label">${label}${cost ? ` · ${cost}` : ''}</small>${who}<span dir="auto">${tx(l.text)}</span></div></div>`;
       })
       .join('');
   }
@@ -212,20 +259,22 @@ export function mount(root, ctx) {
     );
   }
 
+  const GRIP = '<i class="sheet-grip" aria-hidden="true"></i>';
+  const sheetX = () => `<button class="sheet-x" data-act="sheet-close" aria-label="ביטול">${IC.close}</button>`;
   function sheet(s, it) {
     if (room.sheet === 'ask') {
       const q = it.questions.find((x) => x.id === room.q);
       const left = view.budgetLeft;
       return `<div class="sheet-back" data-act="sheet-close"></div><div class="sheet" role="dialog" aria-label="שאלות" data-sheet="ask">
-        <div class="sheet-head"><b>מה לשאול את ${esc(s.short)}?</b><button class="btn small" data-act="sheet-close">ביטול ✕</button></div>
+        ${GRIP}<div class="sheet-head"><b>מה לשאול את ${esc(s.short)}?</b>${sheetX()}</div>
         <div class="sheet-body" data-keepscroll="sheet">
-          ${it.questions.map((x) => `<button class="option ${room.q === x.id ? 'sel' : ''}" data-act="ask-pick" data-q="${esc(x.id)}" dir="auto">❓ ${esc(x.text)}</button>`).join('') || '<p class="hint-text">אין כרגע שאלות חדשות. גרסה חדשה או ראיה חדשה יכולות לפתוח שאלות.</p>'}
+          ${it.questions.map((x) => `<button class="option ${room.q === x.id ? 'sel' : ''}" data-act="ask-pick" data-q="${esc(x.id)}" aria-pressed="${room.q === x.id}" dir="auto">❓ ${esc(x.text)}</button>`).join('') || '<p class="hint-text">אין כרגע שאלות חדשות. גרסה חדשה או ראיה חדשה יכולות לפתוח שאלות.</p>'}
         </div>
         <div class="sheet-foot">${
           left <= 0
             ? '<p class="caution">נגמרו השאלות למערכה הזו. הטחת ראיות עדיין אפשרית.</p>'
             : q
-              ? `<p dir="auto">לשאול: «${esc(q.text)}»? שאלה אחת מהתקציב. יישארו לכם <b>${left - 1}</b>.</p><button class="btn primary" data-act="ask" data-q="${esc(q.id)}">לשאול (נשארו ${left})</button>`
+              ? `<p dir="auto">לשאול: «${esc(q.text)}»? שאלה אחת מהתקציב. יישארו לכם <b>${left - 1}</b>.</p><button class="btn primary big" data-act="ask" data-q="${esc(q.id)}">לשאול (נשארו ${left})</button>`
               : `<p class="hint-text">בחרו שאלה. נשארו <b>${left}</b> שאלות במערכה הזו.</p>`
         }</div></div>`;
     }
@@ -235,9 +284,9 @@ export function mount(root, ctx) {
     const ev = view.pinned.find((p) => p.id === room.ev);
     const cost = view.budgetLeft > 0 ? `הטחה שגויה עולה שאלה אחת (נשארו ${view.budgetLeft}).` : `נגמרו השאלות: הטחה שגויה תשתיק את החשוד לזמן מה.`;
     const row = (p) =>
-      `<button class="option ev ${room.ev === p.id ? 'sel' : ''}" data-act="confront-pick" data-ev="${esc(p.id)}"><b dir="auto">${p.owner === 'victim' ? '📱' : '🗂️'} ${esc(p.title)}</b>${evMeta(p)}</button>`;
+      `<button class="option ev ${room.ev === p.id ? 'sel' : ''}" data-act="confront-pick" data-ev="${esc(p.id)}" aria-pressed="${room.ev === p.id}"><b dir="auto">${p.owner === 'victim' ? '📱' : '🗂️'} ${esc(p.title)}</b>${evMeta(p)}</button>`;
     return `<div class="sheet-back" data-act="sheet-close"></div><div class="sheet" role="dialog" aria-label="הטחת ראיה" data-sheet="confront">
-      <div class="sheet-head"><b>מה מטיחים ב${esc(s.short)}?</b><button class="btn small" data-act="sheet-close">ביטול ✕</button></div>
+      ${GRIP}<div class="sheet-head"><b>מה מטיחים ב${esc(s.short)}?</b>${sheetX()}</div>
       <div class="sheet-claim" dir="auto">במשפט: «${esc(claim?.text || '')}»</div>
       <div class="sheet-body" data-keepscroll="sheet">
         ${
@@ -249,7 +298,7 @@ export function mount(root, ctx) {
       </div>
       <div class="sheet-foot">${
         ev
-          ? `<p dir="auto">להטיח את «${esc(ev.title)}»?</p><p class="caution" data-cost>${cost}</p><button class="btn danger" data-act="confront" data-ev="${esc(ev.id)}">להטיח</button>`
+          ? `<p dir="auto">להטיח את «${esc(ev.title)}»?</p><p class="caution" data-cost>${cost}</p><button class="btn danger big" data-act="confront" data-ev="${esc(ev.id)}">להטיח</button>`
           : `<p class="hint-text" data-cost>${list.length ? 'בחרו ראיה. ' + cost : ''}</p>`
       }</div></div>`;
   }
@@ -259,25 +308,24 @@ export function mount(root, ctx) {
     const it = view.file.suspects.find((x) => x.id === ui.id);
     if (!s || !it) return (ui.tab = 'suspects'), (ui.id = null), suspects();
     if (it.isNew) seen.add([it.versionKey]);
-    if (room.claim && !it.claims.some((c) => c.id === room.claim)) room.claim = null; // הגרסה התחלפה
-    const claim = it.claims.find((c) => c.id === room.claim);
+    if (room.claim && !it.claims.some((c) => c.id === room.claim)) (room.claim = null), room.sheet === 'confront' && closeSheet(); // הגרסה התחלפה
     let dock;
     if (cooling(it)) {
       closeSheet();
       dock = `<div class="cooldown">${esc(s.short)} ${byGender(s, 'לא מוכן לדבר עוד', 'לא מוכנה לדבר עוד', 'לא עונה כרגע. אפשר לנסות שוב בעוד')} <b data-until="${it.cooldownUntil}"></b></div>`;
     } else {
-      dock = `${claim ? `<div class="picked"><span dir="auto">נבחר: «${esc(claim.text)}»</span><button class="hdr-btn" data-act="claim" data-claim="${esc(claim.id)}" aria-label="ביטול הבחירה">✕</button></div>` : '<div class="picked none">כדי להטיח ראיה: הקישו על משפט מהגרסה הנוכחית</div>'}
-        <div class="row"><button class="btn two" data-act="ask-open"><span>❓ שאלות (${it.questions.length})</span><small>נשארו ${view.budgetLeft}</small></button><button class="btn danger" data-act="confront-open" ${claim ? '' : 'data-dim'}>📌 להטיח ראיה</button></div>`;
+      // הקשה על משפט פותחת מיד את מגירת ההטחה. הכפתור כאן רק מזכיר איך
+      dock = `<div class="row"><button class="btn two" data-act="ask-open"><span>❓ שאלות (${it.questions.length})</span><small>נשארו ${view.budgetLeft}</small></button><button class="btn danger two" data-act="confront-open"><span>📌 להטיח ראיה</span><small>מקישים על משפט</small></button></div>`;
     }
-    return `${top(s.name, 'suspects')}<div class="body room" data-scroll>
-      <div class="sus-head"><span class="avatar big" style="background:${esc(s.color)}">${esc(s.emoji)}</span><div><b dir="auto">${esc(s.name)}</b><small dir="auto">${esc(s.role)} · ${esc(s.desc)}</small></div></div>
-      ${transcript(it)}</div>
+    return `${top(s.name, 'suspects', { sub: s.role })}<div class="body room" data-scroll>
+      <div class="sus-head">${mug(s, 'big')}<div><b dir="auto">${esc(s.name)}</b><small dir="auto">${esc(s.role)} · ${esc(s.desc)}</small><span class="rec"><i></i>חקירה מוקלטת</span></div></div>
+      ${transcript(it, s)}</div>
       <div class="dock">${dock}</div>${room.sheet && !cooling(it) ? sheet(s, it) : ''}`;
   }
 
   function searchResults() {
     const q = ui.q.trim();
-    if (q.length < 2) return '<div class="empty">מחפשים בכל המסמכים והתמלילים שפתוחים בתיק המשטרה.<br>הקלידו לפחות שתי אותיות.</div>';
+    if (q.length < 2) return '<div class="empty"><span class="empty-icon">🔎</span>מחפשים בכל המסמכים והתמלילים שפתוחים בתיק המשטרה.<br>הקלידו לפחות שתי אותיות.</div>';
     const out = [];
     const push = (icon, where, text, tab, id, k) => {
       const sn = snippet(text, q);
@@ -323,7 +371,7 @@ export function mount(root, ctx) {
       else if (ui.tab === 'suspects') html = suspects();
       else if (ui.tab === 'suspect') (html = suspect()), (opts.bottom = true);
       else if (ui.tab === 'search') html = search();
-      else html = `${top('מטה החקירה')}<div class="body panel" data-scroll>${panelHTML(view, ui.panel, { notifier })}</div>`;
+      else html = `${top('מטה החקירה', null, { pause: false })}<div class="body panel" data-scroll>${panelHTML(view, ui.panel, { notifier })}</div>`;
       html += nav() + overlayHTML(view, ui.panel);
       key = ui.tab + ':' + (ui.id || '');
       if (t.enter) {
@@ -338,7 +386,12 @@ export function mount(root, ctx) {
     t.enter = false;
     t.toBottom = false;
     placeNotices(root);
-    if (replaced) tick();
+    if (replaced) {
+      // מעבר בין מסכים: התוכן החדש נכנס מהצד (קדימה) או חוזר (אחורה)
+      if (lastKey !== null && lastKey !== key) root.querySelector('.body')?.classList.add(navDir === 'pop' ? 'pop-in' : 'push-in');
+      lastKey = key;
+      tick();
+    }
     store.set('sessionStorage', UI_KEY, { gameId: view.gameId, ui });
   }
 
@@ -388,8 +441,13 @@ export function mount(root, ctx) {
         return openSource(d.ev);
       case 'unlock':
         return unlockAction(root, d, ctx);
+      case 'key':
+        return lockKey(root, d);
       case 'claim':
-        room.claim = room.claim === d.claim ? null : d.claim;
+        // הקשה על משפט מהגרסה הנוכחית: "שמים ראיה על השולחן" מולו
+        room.claim = d.claim;
+        room.sheet = 'confront';
+        room.ev = null;
         return render();
       case 'ask-open':
         room.sheet = 'ask';
@@ -404,18 +462,22 @@ export function mount(root, ctx) {
           t.toBottom = true;
         }
         return render();
-      case 'confront-open':
-        if (!room.claim) return toast('קודם בוחרים משפט: הקישו על משפט מהגרסה הנוכחית');
-        room.sheet = 'confront';
-        room.ev = null;
-        return render();
+      case 'confront-open': {
+        // מראים איפה מקישים: גוללים לגרסה הנוכחית ומהבהבים אותה
+        toast('קודם בוחרים משפט: הקישו על משפט מהגרסה הנוכחית');
+        const cur = root.querySelector('.line.ver.cur');
+        cur?.scrollIntoView({ block: 'center', behavior: calm() ? 'auto' : 'smooth' });
+        cur?.classList.remove('nudge');
+        void cur?.offsetWidth;
+        cur?.classList.add('nudge');
+        return;
+      }
       case 'confront-pick':
         room.ev = room.ev === d.ev ? null : d.ev;
         return render();
       case 'confront':
         if (room.claim && ctx.act({ a: 'confront', suspect: ui.id, claim: room.claim, ev: d.ev })) {
           closeSheet();
-          room.claim = null;
           t.toBottom = true;
         }
         return render();

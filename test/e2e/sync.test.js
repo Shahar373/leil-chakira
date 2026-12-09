@@ -61,6 +61,11 @@ const closeBanners = async (p) => {
   for (const b of await p.locator('[data-banner=close]').all()) await b.click().catch(() => {});
 };
 const policeTab = (tab) => pol.click(`.tabs [data-tab=${tab}]`);
+// בטלפון של הקורבן פותחים אפליקציה כמו בטלפון אמיתי: כפתור הבית, ואז האייקון
+const victimApp = async (screen) => {
+  await vic.click('.sysbar [data-act=home]');
+  await vic.click(`.home [data-act=go][data-screen=${screen}]`);
+};
 const hold = async (page, sel) => {
   const box = await page.locator(sel).boundingBox();
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
@@ -71,15 +76,15 @@ const hold = async (page, sel) => {
 
 test('לובי: הטלוויזיה מציגה קודי QR ומי מחובר', async () => {
   await see(tv, '.tv-lobby');
-  await tv.waitForFunction(() => document.querySelectorAll('.join.on').length === 2);
-  const src = await tv.locator('.join img').first().getAttribute('src');
+  await tv.waitForFunction(() => document.querySelectorAll('.tv-join.tv-on').length === 2);
+  const src = await tv.locator('.tv-join img').first().getAttribute('src');
   const svg = await (await fetch(URL + src)).text();
   assert.ok(svg.startsWith('<svg'));
 });
 
 test('המשחק מתחיל רק כששני הטלפונים מוכנים', async () => {
   await vic.click('[data-act=vote]');
-  await see(tv, '.join.ready');
+  await see(tv, '.tv-join.tv-ready');
   assert.equal(await tv.locator('.tv-board').count(), 0);
   await pol.click('[data-act=vote]');
   await see(tv, '.tv-board');
@@ -94,14 +99,14 @@ test('כל טלפון רואה רק את החלק שלו', async () => {
 });
 
 test('כל הודעה ניתנת לסימון, והסימון מופיע בטלוויזיה ובטלפון השני', async () => {
-  await vic.click('[data-act=go][data-screen=chats]');
+  await victimApp('chats');
   await vic.click('[data-id=c_family]');
   await vic.click('[data-act=pin][data-ev=x_f2]'); // הודעה רגילה, לא ראיה מוגדרת
-  await see(tv, '.pin-card[data-ev=x_f2]');
+  await see(tv, '.tv-card[data-ev=x_f2]');
   await vic.click('[data-act=unpin][data-ev=x_f2]');
-  await see(tv, '.pin-card[data-ev=x_f2]', { state: 'detached' });
+  await see(tv, '.tv-card[data-ev=x_f2]', { state: 'detached' });
   await vic.click('[data-act=pin][data-ev=ev_car]');
-  await see(tv, '.pin-card[data-ev=ev_car]');
+  await see(tv, '.tv-card[data-ev=ev_car]');
   await see(tv, '.tv-spot[data-mode="evidence"][data-ev=ev_car]');
   await policeTab('panel');
   await see(pol, '[data-act=ev-toggle][data-id=ev_car]');
@@ -117,8 +122,7 @@ test('הטחה: בוחרים משפט וראיה. נכונה שוברת גרסה
   await policeTab('suspects');
   await pol.click('.sus-row[data-id=s1]');
   await see(tv, '.tv-spot[data-mode="suspect"][data-suspect=s1]');
-  await pol.click('[data-act=claim][data-claim=s1v1b]');
-  await pol.click('[data-act=confront-open]');
+  await pol.click('[data-act=claim][data-claim=s1v1b]'); // הקשה על משפט פותחת את מגירת ההטחה
   await pol.click('[data-act=confront-pick][data-ev=ev_car]');
   await see(pol, '[data-cost]');
   await pol.click('[data-act=confront]');
@@ -139,7 +143,7 @@ test('נעילה בטלפון הקורבן נפתחת בקוד שנמצא בתי
   await policeTab('docs');
   await pol.click('.doc-row[data-id=doc_rachel]');
   await seeText(pol, '1987');
-  await vic.click('[data-act=go][data-screen=notes]');
+  await victimApp('notes');
   await vic.click('[data-id=n_secret]');
   await vic.fill('[data-lock-input]', '0000');
   await vic.click('[data-act=unlock]');
@@ -163,12 +167,12 @@ test('השהיה משותפת: נראית בכל המסכים ועוצרת את 
 });
 
 test('ביטול פעולה אחרונה מעמוד הניהול', async () => {
-  await vic.click('[data-act=go][data-screen=chats]');
+  await victimApp('chats');
   await vic.click('[data-id=c_dana]');
   await vic.click('[data-act=pin][data-ev=ev_story]');
-  await see(tv, '.pin-card[data-ev=ev_story]');
+  await see(tv, '.tv-card[data-ev=ev_story]');
   await admin.click('[data-a=undo]');
-  await see(tv, '.pin-card[data-ev=ev_story]', { state: 'detached' });
+  await see(tv, '.tv-card[data-ev=ev_story]', { state: 'detached' });
   await see(vic, '[data-act=pin][data-ev=ev_story]');
 });
 
@@ -178,7 +182,7 @@ test('המצב שורד ריסטרט של השרת, והלקוחות מתחבר�
   assert.ok(fs.existsSync(path.join(DATA, 'state.json')));
   await startServer();
   await see(tv, 'body:not(.offline)');
-  await see(tv, '.pin-card[data-ev=ev_car]');
+  await see(tv, '.tv-card[data-ev=ev_car]');
   await see(tv, '.tv-sus[data-suspect=s1] .tv-breaks[data-n="1"]');
   await see(vic, 'body:not(.offline)');
   await see(pol, 'body:not(.offline)');
