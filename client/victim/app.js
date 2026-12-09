@@ -2,6 +2,7 @@
 import { esc, plural, cap99, markText, snippet, tts, sfx, toast, store, makeClock, makeNotifier, makeFeedWatch, makeRouter, makeSeenTracker, renderKeepScroll, tickTimers, bindHold, bindLongPress, placeNotices, forgetScroll } from '../shared/util.js';
 import { newPanelState, fixPanelState, panelHTML, panelAction, panelBadge, panelBack, lockFx, unlockBurst, lobbyHTML, overlayHTML, endingHTML, pinButton, miniPin, lockHTML, lockKey, unlockAction } from '../shared/panel.js';
 import { IC, APPS } from '../shared/icons.js';
+import { makeCoach } from '../shared/coach.js';
 
 const PARENT = { chat: 'chats', photo: 'gallery', note: 'notes' };
 const SCREENS = ['home', 'chats', 'chat', 'gallery', 'photo', 'notes', 'note', 'search', 'panel'];
@@ -429,7 +430,86 @@ export function mount(root, ctx) {
       tick();
     }
     store.set('sessionStorage', UI_KEY, { gameId: view.gameId, ui });
+    coach.sync(view);
   }
+
+  // ---------- הדרכה בתחילת המערכה הראשונה ----------
+  const myPins = (v) => v.pinned.filter((x) => x.owner === 'victim').length;
+  const openChat = () => view.phone.chats.find((c) => !c.lock);
+  let coachMsg = null;
+  /** הודעה שאפשר לסמן ונראית כולה במסך. נשארים עם אותה הודעה כל עוד היא על המסך */
+  function visibleMsg() {
+    const box = root.querySelector('.chat[data-scroll]');
+    if (!box) return null;
+    const b = box.getBoundingClientRect();
+    const inside = (el) => {
+      const r = el.getBoundingClientRect();
+      return el.isConnected && r.height && r.top >= b.top + 4 && r.bottom <= b.bottom - 4;
+    };
+    if (coachMsg && inside(coachMsg)) return coachMsg;
+    const all = [...box.querySelectorAll('.msg[data-long]')].filter(inside);
+    coachMsg = all.filter((el) => !el.classList.contains('pinned')).at(-1) || all.at(-1) || null;
+    return coachMsg;
+  }
+  const coach = makeCoach({
+    role: 'victim',
+    root,
+    steps: [
+      {
+        title: '📱 הטלפון של הקורבן',
+        text: 'קוראים כאן הודעות, תמונות ופתקים. אי אפשר לכתוב, רק לחקור.',
+        prepare: () => ui.screen !== 'home' && go('home'),
+        target: () => root.querySelector('.home .dock'),
+      },
+      {
+        title: '💬 פותחים צ׳אט',
+        text: () => (ui.screen === 'chats' ? 'בחרו שיחה מהרשימה.' : 'הקישו על ״הודעות״ ובחרו שיחה.'),
+        prepare: () => !['home', 'chats'].includes(ui.screen) && go('home'),
+        skip: () => !openChat(),
+        target: () =>
+          ui.screen === 'chats'
+            ? root.querySelector(`.chat-row[data-id="${CSS.escape(openChat().id)}"]`) || root.querySelector('.chat-row')
+            : root.querySelector('.dock [data-screen=chats]'),
+        done: () => ui.screen === 'chat',
+      },
+      {
+        title: '📌 מסמנים ללוח',
+        text: 'לחיצה ארוכה על הודעה, או הקשה על 📌 לידה. מה שמסמנים מופיע בטלוויזיה ובטלפון השני.',
+        prepare: () => {
+          coachMsg = null;
+          const c = view.phone.chats.find((x) => x.id === ui.id);
+          if (ui.screen !== 'chat' || !c || c.lock) openChat() && go('chat', openChat().id);
+        },
+        skip: () => !openChat(),
+        target: () => {
+          const m = visibleMsg();
+          return m && [m.querySelector('.bubble'), m.querySelector('.mpin')];
+        },
+        start: myPins,
+        done: (v, n) => myPins(v) > n,
+      },
+      {
+        title: '🧰 כלי החקירה',
+        text: '🔎 חיפוש מוצא טקסט בכל החומר. 🕵️ המטה הוא מרכז החקירה. פתחו אותו.',
+        target: () => root.querySelector('.sysbar .kit'),
+        done: () => ui.screen === 'panel',
+      },
+      {
+        title: '🕵️ מטה החקירה',
+        text: 'הלוח, רמזים כשנתקעים, והמעבר למערכה הבאה. במערכה האחרונה מגישים כאן את ההאשמה.',
+        prepare: () => ui.screen !== 'panel' && openPanel(),
+        target: () => root.querySelector('.panel .seg'),
+      },
+      {
+        title: '🗣️ מדברים ביניכם',
+        text: 'אף טלפון לא רואה הכול. הקוד של נעילה כאן מסתתר תמיד בטלפון השני.',
+      },
+      {
+        title: '📺 זהו, מתחילים',
+        text: 'הטלוויזיה מציגה כל מה שמסמנים. עוברים למערכה הבאה כששני הטלפונים מאשרים במטה.',
+      },
+    ],
+  });
 
   const tick = () => tickTimers(root, clock.now(), render);
   setInterval(tick, 500);
@@ -495,6 +575,8 @@ export function mount(root, ctx) {
         return toast('הטלפון הזה הוא ראיה: אפשר לקרוא ולסמן ללוח, אי אפשר לכתוב');
       case 'inert-app':
         return toast('אין כאן שום דבר ששייך לחקירה. החומר נמצא בהודעות, בגלריה ובפתקים');
+      case 'coach-replay':
+        return coach.replay();
       case 'transcript':
         transcripts[d.id] = true;
         return render();

@@ -408,7 +408,7 @@ export function panelHTML(view, ui, env = {}) {
       ([id, icon, label, n]) =>
         `<button role="tab" aria-selected="${tab === id}" class="${tab === id ? 'sel' : ''}" data-act="ptab" data-tab="${id}"><span class="seg-icon">${icon}${n ? `<i class="badge ${id === 'board' ? 'calm' : ''}">${n}</i>` : ''}</span>${label}</button>`,
     )
-    .join('')}</div><div class="panel-body" data-ptab="${tab}">${body}</div><div class="hq-foot">${sizeRow()}</div>`;
+    .join('')}</div><div class="panel-body" data-ptab="${tab}">${body}</div><div class="hq-foot">${sizeRow()}<button class="linkbtn on-dark" data-act="coach-replay">להפעיל שוב את ההדרכה</button></div>`;
 }
 
 /** סימן על אייקון המטה: האשמה ממתינה או התראות שלא נפתחו */

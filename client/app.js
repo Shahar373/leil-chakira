@@ -38,7 +38,8 @@ async function start() {
   keepAwake();
   tts.init();
   if (role !== 'tv') store.set('sessionStorage', 'lc:started', role);
-  history.replaceState(history.state, '', `/?role=${role}`);
+  // ?tutorial=1 נשאר בכתובת: מפעיל את ההדרכה גם בדפדפן אוטומטי (בדיקות)
+  history.replaceState(history.state, '', `/?role=${role}${qs.get('tutorial') === '1' ? '&tutorial=1' : ''}`);
   document.body.className = `role-${role}`;
   document.querySelector('meta[name=theme-color]')?.setAttribute('content', ROLES[role].theme);
   const css = document.createElement('link');

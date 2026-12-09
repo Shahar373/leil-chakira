@@ -2,6 +2,7 @@
 import { esc, plural, cap99, byGender, markText, snippet, sfx, toast, store, makeClock, makeNotifier, makeFeedWatch, makeRouter, makeSeenTracker, renderKeepScroll, tickTimers, bindHold, bindLongPress, placeNotices, forgetScroll } from '../shared/util.js';
 import { newPanelState, fixPanelState, panelHTML, panelAction, panelBadge, panelBack, evMeta, lockFx, unlockBurst, lobbyHTML, overlayHTML, endingHTML, pinButton, miniPin, pauseButton, lockHTML, lockKey, unlockAction } from '../shared/panel.js';
 import { IC, CREST } from '../shared/icons.js';
+import { makeCoach } from '../shared/coach.js';
 
 const KIND = { report: 'דוח', testimony: 'עדות', document: 'מסמך', lab: 'מעבדה', photo: 'צילום' };
 const TABS = ['docs', 'doc', 'suspects', 'suspect', 'search', 'panel'];
@@ -393,7 +394,104 @@ export function mount(root, ctx) {
       tick();
     }
     store.set('sessionStorage', UI_KEY, { gameId: view.gameId, ui });
+    coach.sync(view);
   }
+
+  // ---------- הדרכה בתחילת המערכה הראשונה ----------
+  const myPins = (v) => v.pinned.filter((x) => x.owner === 'police').length;
+  const countLines = (v, k) => v.file.suspects.reduce((n, s) => n + s.transcript.filter((l) => l.k === k).length, 0);
+  const openDoc = () => view.file.documents.find((d) => !d.lock);
+  const curSuspect = () => (ui.tab === 'suspect' ? view.file.suspects.find((x) => x.id === ui.id) : null);
+  /** חדר חקירות פתוח מול חשוד שאפשר לדבר איתו (קודם מי שכבר פתוח) */
+  function toRoom() {
+    const it = curSuspect();
+    if (it && !cooling(it)) return;
+    const s = view.suspects.find((x) => view.file.suspects.some((y) => y.id === x.id && !cooling(y)));
+    if (s) go('suspect', s.id);
+  }
+  const coach = makeCoach({
+    role: 'police',
+    root,
+    steps: [
+      {
+        title: '🗂️ תיק המשטרה',
+        text: 'דוחות, עדויות וממצאים מהזירה. פתחו מסמך.',
+        prepare: () => ui.tab !== 'docs' && go('docs'),
+        skip: () => !openDoc(),
+        target: () => root.querySelector(`.doc-row[data-id="${CSS.escape(openDoc().id)}"]`),
+        done: () => ui.tab === 'doc',
+      },
+      {
+        title: '📌 מסמנים ללוח',
+        text: 'מה שמסמנים מופיע בטלוויזיה ובטלפון השני, ואפשר להטיח אותו בחשודים.',
+        prepare: () => {
+          const d = view.file.documents.find((x) => x.id === ui.id);
+          if (ui.tab !== 'doc' || !d || d.lock) openDoc() && go('doc', openDoc().id);
+        },
+        skip: () => !openDoc(),
+        target: () => root.querySelector('.dock .pin'),
+        start: myPins,
+        done: (v, n) => myPins(v) > n,
+      },
+      {
+        title: '🎙️ חקירות',
+        text: () => (ui.tab === 'suspects' ? 'השאלות מוגבלות, והמונה מראה כמה נשארו במערכה. בחרו חשוד.' : 'כאן חוקרים את החשודים. הקישו על ״חקירות״.'),
+        skip: () => !view.file.suspects.length,
+        target: () => (ui.tab === 'suspects' ? [root.querySelector('.budget'), root.querySelector('.sus-row')] : root.querySelector('.tabs [data-tab=suspects]')),
+        done: () => ui.tab === 'suspect',
+      },
+      {
+        title: '❓ שואלים',
+        text: () => (room.sheet === 'ask' ? 'בחרו שאלה ולחצו ״לשאול״. כל שאלה יורדת מהמונה.' : 'הקישו על ״שאלות״, בחרו שאלה ושאלו. כל שאלה יורדת מהמונה.'),
+        prepare: toRoom,
+        skip: () => {
+          const it = curSuspect();
+          return !it || cooling(it) || !it.questions.length || view.budgetLeft <= 0;
+        },
+        target: () => (room.sheet === 'ask' ? root.querySelector('.sheet') : root.querySelector('[data-act=ask-open]')),
+        start: (v) => countLines(v, 'q'),
+        done: (v, n) => countLines(v, 'q') > n,
+        after: 2600,
+        leave: () => room.sheet === 'ask' && (closeSheet(), render()),
+      },
+      {
+        title: '💥 מטיחים ראיה',
+        text: () =>
+          room.sheet === 'confront' ? 'הטחה נכונה שוברת את הגרסה ולא עולה שאלה. הטחה שגויה עולה שאלה אחת.' : 'הקישו על משפט מהגרסה הנוכחית, ובחרו ראיה מהלוח שסותרת אותו.',
+        prepare: toRoom,
+        skip: () => {
+          const it = curSuspect();
+          return !it || cooling(it) || !it.claims.length;
+        },
+        target: () => (room.sheet === 'confront' ? root.querySelector('.sheet') : root.querySelector('.line.ver.cur')),
+        start: (v) => countLines(v, 'c'),
+        done: (v, n) => countLines(v, 'c') > n,
+        after: 3200,
+        prefer: 'above',
+        leave: () => room.sheet === 'confront' && (closeSheet(), render()),
+      },
+      {
+        title: '🕵️ המטה',
+        text: 'מרכז החקירה, משותף לשני הטלפונים. פתחו אותו.',
+        target: () => root.querySelector('.tabs [data-tab=panel]'),
+        done: () => ui.tab === 'panel',
+      },
+      {
+        title: '🕵️ מטה החקירה',
+        text: 'הלוח, רמזים כשנתקעים, והמעבר למערכה הבאה. במערכה האחרונה מגישים כאן את ההאשמה.',
+        prepare: () => ui.tab !== 'panel' && openPanel(),
+        target: () => root.querySelector('.panel .seg'),
+      },
+      {
+        title: '🗣️ מדברים ביניכם',
+        text: 'אף טלפון לא רואה הכול. הקוד של נעילה כאן מסתתר תמיד בטלפון השני.',
+      },
+      {
+        title: '📺 זהו, מתחילים',
+        text: 'הטלוויזיה מציגה כל מה שמסמנים. עוברים למערכה הבאה כששני הטלפונים מאשרים במטה.',
+      },
+    ],
+  });
 
   const tick = () => tickTimers(root, clock.now(), render);
   setInterval(tick, 500);
@@ -485,6 +583,8 @@ export function mount(root, ctx) {
       case 'confront-cancel':
         closeSheet();
         return render();
+      case 'coach-replay':
+        return coach.replay();
     }
     if (d.act === 'pin') sfx.soft();
     panelAction(d.act, d, env);
