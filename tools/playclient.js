@@ -70,7 +70,7 @@ function read(v, id) {
     for (const m of c.messages) {
       keys.push(m.key);
       const who = m.me ? v.phone.owner || 'me' : m.name || '';
-      const body = m.kind === 'voice' ? `[voice ${m.duration || ''}] ${m.transcript || ''}` : m.kind === 'image' ? `[photo] ${m.text || ''}` : m.kind === 'deleted' ? '[deleted message]' : m.text || '';
+      const body = m.kind === 'voice' ? `[voice ${m.duration || ''}] ${m.transcript || ''}` : m.kind === 'image' ? `[photo] ${m.image?.caption || ''} ${m.text || ''}` : m.kind === 'deleted' ? '[deleted message]' : m.text || '';
       out(`  d${m.day ?? ''} ${m.time || ''} ${who}: ${body}${m.recovered ? ` [recovered: ${m.recovered}]` : ''}${pinTxt(m.pin)}`);
     }
   }
