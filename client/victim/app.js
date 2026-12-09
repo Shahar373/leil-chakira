@@ -180,8 +180,9 @@ export function mount(root, ctx) {
       .map((m) => {
         let pre = '';
         if (m.day !== day) {
+          // שני ימים רצופים עם אותה תווית: בלי מפריד נוסף
+          if (day === -1 || (view.dayLabels[m.day] || '') !== (view.dayLabels[day] || '')) pre = `<div class="daysep"><span>${esc(view.dayLabels[m.day] || '')}</span></div>`;
           day = m.day;
-          pre = `<div class="daysep"><span>${esc(view.dayLabels[day] || '')}</span></div>`;
         }
         if (!sep && isFresh(m)) {
           sep = true;

@@ -35,7 +35,18 @@ WebSocket יחיד. הלקוח שולח `{t:'hello', role}` ואז `{t:'act', a:
 רשומות התמליל: `{k:'s', current, claims[{id,text,pin}]}`, `{k:'q', text, answer, pin}`, `{k:'c', ev, claim, r, text}`.
 `suspects[].isNew` נכבה כששולחים `seen` עם `versionKey`.
 
-טלוויזיה: `pinned[].detail`, `timeline[{id,day,time,text,suspect,place,claim?}]`, `map{title,svg}`, `statements{suspectId: [text]}` (הגרסה הנוכחית של כל חשוד).
+טלוויזיה: `pinned[].detail`, `pinned[].sub` (שורת מקור קטנה, כשיש), `timeline[{id,day,time,text,suspect,place,claim?}]`, `map{title,svg}`, `statements{suspectId: [text]}` (הגרסה הנוכחית של כל חשוד),
+`interro{suspectId: {n, silentUntil, q, c}}`: הרגע האחרון בחקירה של כל חשוד, כדי שגם מי שמחזיק את הטלפון של הקורבן יעקוב מהטלוויזיה.
+`n` = מספר הרשומות בתמליל (גדל בכל שאלה או הטחה), `silentUntil` = `cooldownUntil` של החשוד, `q` = `{at, text, answer}` (השאלה האחרונה) או `null`,
+`c` = `{at, r, ev, evId, claim, claimId, text}` (ההטחה האחרונה: כותרת הראיה, המשפט, התוצאה `break|react|early|miss` והתגובה) או `null`. `at` = המיקום בתמליל, לסדר בין השניים.
+נשלח רק מה שכבר נאמר בחדר החקירות (אותו תוכן שבתמליל של תיק המשטרה). גרסאות שעוד לא נחשפו והפתרון לא נשלחים.
+
+### ימים ותוויות יום
+
+`dayLabels` (ב-`case.json`) הוא מערך תוויות, והשדה `day` של פריט הוא אינדקס לתוכו: `timeline.json[].day`, `victim-phone.json` ב-`chats[].messages[].day` (נדבק להודעות שאחריו עד ה-`day` הבא) וב-`gallery[].day`. ברירת המחדל 0.
+המיון הוא תמיד לפי `day` ואז לפי `time`, כך שלילה שחוצה חצות נכתב כשני אינדקסים רצופים (23:50 ב-`day: 0`, 00:20 ב-`day: 1`).
+שני אינדקסים רצופים יכולים לחלוק תווית: כשהמחרוזת ב-`dayLabels[day]` של הפריט הבא זהה לזו של הפריט הנוכחי (למשל `["הלילה", "הלילה", "הבוקר"]`), ציר הזמן בטלוויזיה לא מדפיס מפריד יום שני, והרשומות ממשיכות תחת אותה כותרת.
+מפריד מודפס רק כשהתווית עצמה מתחלפת (ובראש כל עמוד של ציר הזמן, עם ״· המשך״ כשהעמוד ממשיך את אותה תווית).
 
 `lock` = `{prompt, until}`. פריט נעול מגיע בלי התוכן שלו.
 התראות: `{id, title, body, icon, open:{app: chat|gallery|note|doc|suspect|panel, id?, tab?}}`.
