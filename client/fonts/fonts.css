@@ -1,0 +1,8 @@
+/* גופנים מקומיים (רישיון OFL), בלי תלות ברשת. */
+@font-face { font-family: "Heebo"; src: url("heebo-hebrew-wght-normal.woff2") format("woff2"); font-weight: 100 900; font-display: swap; unicode-range: U+0590-05FF, U+200C-2010, U+20AA, U+25CC, U+FB1D-FB4F; }
+@font-face { font-family: "Heebo"; src: url("heebo-latin-wght-normal.woff2") format("woff2"); font-weight: 100 900; font-display: swap; unicode-range: U+0000-00FF, U+2000-206F, U+20AC, U+2122; }
+@font-face { font-family: "Frank Ruhl Libre"; src: url("frank-ruhl-libre-hebrew-400-normal.woff2") format("woff2"); font-weight: 400; font-display: swap; }
+@font-face { font-family: "Frank Ruhl Libre"; src: url("frank-ruhl-libre-hebrew-700-normal.woff2") format("woff2"); font-weight: 700; font-display: swap; }
+@font-face { font-family: "Miriam Libre"; src: url("miriam-libre-hebrew-400-normal.woff2") format("woff2"); font-weight: 400; font-display: swap; }
+@font-face { font-family: "Miriam Libre"; src: url("miriam-libre-hebrew-700-normal.woff2") format("woff2"); font-weight: 700; font-display: swap; }
+@font-face { font-family: "Gveret Levin"; src: url("gveret-levin-hebrew-400-normal.woff2") format("woff2"); font-weight: 400; font-display: swap; }
