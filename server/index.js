@@ -10,8 +10,8 @@ import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
 import qrcode from 'qrcode-generator';
 import { loadCase, listCases, buildIndex } from './caseLoader.js';
-import { newState, applyAction } from './engine.js';
-import { buildView } from './views.js';
+import { newState, applyAction, applyAdmin } from './engine.js';
+import { buildView, adminExtras } from './views.js';
 import { createStore } from './store.js';
 import { startScheduler } from './scheduler.js';
 
@@ -201,6 +201,7 @@ function adminView() {
     joinUrl: ENV.publicUrl,
     lanUrl: ENV.lanUrl,
     present: present(),
+    ...adminExtras(s),
   };
 }
 
@@ -257,8 +258,13 @@ function handleAdmin(cl, a) {
       if (game.state.phase === 'play') game.state.paused = !!a.on;
       break;
     }
-    default:
-      return;
+    default: {
+      const r = applyAdmin(game.c, game.idx, game.state, a);
+      if (!r) return;
+      if (r.error) return send(cl, { t: 'error', text: r.error });
+      if (r.toast) send(cl, { t: 'toast', text: r.toast });
+      break;
+    }
   }
   persist();
   broadcast();

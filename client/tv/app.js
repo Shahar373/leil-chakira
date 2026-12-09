@@ -22,6 +22,7 @@ const TEST_TEXT = {
   ok: '✓ הקול עובד. מה ששמעתם יוקרא בכל פתיח ובסיום',
   novoice: 'אין במחשב הזה קול עברי, אז הטקסטים יוצגו על המסך בלי הקראה',
   off: 'הקול עוד כבוי. לוחצים פעם אחת על המחשב שמחובר לטלוויזיה',
+  wait: 'בודקים אם יש במחשב קול עברי…',
 };
 const MAP_LABEL_REM = 1.32; // גודל מינימלי לכיתוב במפה
 const MAP_LABEL_MAX = 1.6; // עד כמה מותר להגדיל כיתוב ביחס למה שנכתב בתיק
@@ -373,17 +374,23 @@ export function mount(root, ctx = {}) {
   window.addEventListener('keydown', unlock, true);
   chip.addEventListener('click', () => sound.unlock());
   /** בדיקת קול: צליל והקראה קצרה. התוצאה מוצגת בלובי (או כבאנר, כשהבקשה הגיעה מטלפון) */
-  let testResult = null;
+  let tested = false;
+  /** מה הבדיקה מצאה (לפי המצב החי, כך שקול עברי שנטען אחרי הבדיקה מתעדכן) */
+  const testResult = () => (!tested ? null : !sound.on ? 'off' : sound.voiceOk === false ? 'novoice' : sound.voiceOk === null ? 'wait' : 'ok');
   function soundTest(asBanner) {
     sound.unlock();
-    setTimeout(() => {
+    // הקשר האודיו נפתח באיחור קטן: מחכים לו עד שנייה וחצי
+    const t0 = performance.now();
+    const go = () => {
+      if (!sound.on && performance.now() - t0 < 1500) return setTimeout(go, 100);
+      tested = true;
       sound.fx('act');
-      const spoke = sound.say('בדיקת קול. אם שומעים אותי, הכול מוכן לערב.');
-      testResult = !sound.on ? 'off' : spoke ? 'ok' : sound.voiceOk === false ? 'novoice' : 'off';
+      sound.say('בדיקת קול. אם שומעים אותי, הכול מוכן לערב.');
       if (phase === 'lobby') fillSoundTest();
-      if (asBanner) showBanner({ id: -2, kind: 'event', text: TEST_TEXT[testResult] }, '');
+      if (asBanner) showBanner({ id: -2, kind: 'event', text: TEST_TEXT[testResult()] || TEST_TEXT.ok }, '');
       syncChip();
-    }, 250);
+    };
+    setTimeout(go, 100);
   }
 
   // ---------- כתובת ההצטרפות ----------
@@ -418,7 +425,7 @@ export function mount(root, ctx = {}) {
   function fillSoundTest() {
     const el = $('[data-r=sound]');
     if (!el || !sound) return;
-    const st = testResult || (!sound.on ? null : sound.voiceOk === false ? 'novoice' : null);
+    const st = testResult() || (sound.on && sound.voiceOk === false ? 'novoice' : null);
     put(el, `<button type="button" class="tv-test" data-tv="test">🔊 לבדוק קול</button><span class="tv-test-res" data-res="${st || ''}">${st ? esc(TEST_TEXT[st]) : 'לחיצה אחת על המחשב מפעילה את הקול'}</span>`);
   }
   function fillLobby() {
@@ -1046,6 +1053,7 @@ export function mount(root, ctx = {}) {
   // ---------- סיום: עמודים קצרים. הטלפונים מדפדפים (״הבא בטלוויזיה״), וכל עמוד מוקרא ----------
   // סדר: ההאשמה שלכם שורה אחרי שורה (מי, מניע, איך), הדירוג והסיום, מה באמת קרה, הראיות המכריעות,
   // הסודות, מה פספסתם, ובסוף כרזת ״התיק נסגר״. אין לולאה: הכרזה נשארת על המסך
+  const pinsLine = (n) => (n ? plural(n, 'ראיה אחת על הלוח', 'ראיות על הלוח') : 'בלי ראיות על הלוח');
   function buildEndPages(r) {
     const pages = [];
     const add = (kind, html, say) => pages.push({ kind, html, say, ms: Math.min(75000, Math.max(12000, 4000 + words(say) * 450)) });
@@ -1142,7 +1150,7 @@ export function mount(root, ctx = {}) {
       'poster',
       `<i class="tv-stamp tv-poster-stamp">התיק נסגר</i><div class="tv-kicker">ליל חקירה · ${esc(date)}</div><h1>${esc(view.title)}</h1>${starHTML}<div class="tv-poster-end">${esc(r.ending.title)}</div>
         <div class="tv-poster-grid"><div data-k="time"><b>${esc(st.evening ? heDur(st.evening) : fmtClock(st.clock || 0))}</b><small>${st.evening ? '⏱ אורך הערב' : '⏱ זמן חקירה'}</small></div><div data-k="breaks"><b>💥 ×${st.breaks || 0}</b><small>גרסאות נשברו</small></div><div data-k="q"><b>${st.questions || 0}</b><small>❓ שאלות</small></div><div data-k="hints"><b>${st.hints || 0}</b><small>💡 רמזים</small></div></div>
-        <div class="tv-credits">${credit('victim', [plural(v.pins || 0, 'ראיה אחת ללוח', 'ראיות ללוח'), v.unlocks ? plural(v.unlocks, 'נעילה אחת נפתחה', 'נעילות נפתחו') : ''])}${credit('police', [p.breaks ? `💥 ${plural(p.breaks, 'גרסה אחת נשברה', 'גרסאות נשברו')}` : '', plural(p.pins || 0, 'ראיה אחת ללוח', 'ראיות ללוח'), p.unlocks ? plural(p.unlocks, 'נעילה אחת נפתחה', 'נעילות נפתחו') : ''])}<div class="tv-credit-top">${top}</div></div>`,
+        <div class="tv-credits">${credit('victim', [pinsLine(v.pins), v.unlocks ? plural(v.unlocks, 'נעילה אחת נפתחה', 'נעילות נפתחו') : ''])}${credit('police', [p.breaks ? `💥 ${plural(p.breaks, 'גרסה אחת נשברה', 'גרסאות נשברו')}` : '', pinsLine(p.pins), p.unlocks ? plural(p.unlocks, 'נעילה אחת נפתחה', 'נעילות נפתחו') : ''])}<div class="tv-credit-top">${top}</div></div>`,
       'התיק נסגר. תודה ששיחקתם.',
     );
     return pages;

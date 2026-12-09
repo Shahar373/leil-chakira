@@ -410,7 +410,7 @@ body.role-tv .tv-test { cursor: pointer; }
 .tv-banner.tv-k-recap small { font-family: "Heebo", sans-serif; max-width: 70rem; margin-inline: auto; }
 
 /* ---------- ניסוח האשמה ולחיצה ארוכה ---------- */
-.tv-draft { position: absolute; top: .9rem; left: 50%; transform: translateX(-50%) rotate(-.6deg); z-index: 6; font-size: 1.9rem; font-weight: 700; color: var(--ink); background: var(--tape); padding: .4rem 2rem .3rem; box-shadow: 0 .3rem 1rem rgba(0, 0, 0, .6); white-space: nowrap; animation: tv-fade .4s ease-out; }
+.tv-draft { position: absolute; bottom: 6.4rem; left: 50%; transform: translateX(-50%) rotate(-.6deg); z-index: 6; font-size: 1.9rem; font-weight: 700; color: var(--ink); background: var(--tape); padding: .4rem 2rem .3rem; box-shadow: 0 .3rem 1rem rgba(0, 0, 0, .6); white-space: nowrap; animation: tv-fade .4s ease-out; }
 .tv-unsigned.tv-holding .tv-sig { position: relative; color: var(--blue); animation: none; }
 .tv-unsigned.tv-holding small { background: linear-gradient(to left, var(--blue) 0 100%) no-repeat right top / 0 .3rem; animation: tv-sign 1.5s linear forwards; }
 @keyframes tv-sign { to { background-size: 100% .3rem; } }
@@ -427,7 +427,7 @@ body.role-tv .tv-test { cursor: pointer; }
 .tv-open-s { position: relative; width: 19rem; display: flex; flex-direction: column; align-items: center; gap: .5rem; padding: 1.6rem 1rem 1.2rem; background: var(--paper); color: var(--ink); border-top: .6rem solid var(--c); box-shadow: var(--shadow); transform: rotate(var(--r)); animation: tv-deal .6s calc(var(--i) * .75s) ease-out both; }
 .tv-open-s .tv-face { width: 9rem; height: 9rem; font-size: 5.6rem; }
 .tv-open-s b { font-size: 2.2rem; line-height: 1.15; text-align: center; } .tv-open-s small { font-size: 1.5rem; color: var(--ink2); text-align: center; line-height: 1.25; }
-.tv-open-skip { position: absolute; bottom: 1.4rem; left: 2rem; font-size: 1.32rem; color: #bfb29a; }
+.tv-open-skip { position: absolute; bottom: 5rem; right: 2rem; font-size: 1.32rem; color: #bfb29a; }
 .tv-calm .tv-open-s, .tv-calm .tv-open-card, .tv-calm { animation: none; }
 
 /* ---------- סיום: שורות ההאשמה, דירוג, מה פספסתם, כרזה ---------- */
@@ -457,3 +457,8 @@ body.role-tv .tv-test { cursor: pointer; }
 .tv-credit { display: flex; gap: .8em; align-items: baseline; } .tv-credit b { flex: none; min-width: 9.5em; } .tv-credit span { color: #3d372d; }
 .tv-credit-top { margin-top: .2em; font-weight: 700; color: #7a5a12; }
 .tv-has-novoice .tv-foot { padding-left: 13rem; }
+/* השהיה עם סיכום: הכול צריך להיכנס במסך אחד */
+.tv-paused[data-kind=paused] .tv-paused-box { gap: .7rem; padding-top: 1.6rem; padding-bottom: 1.2rem; }
+.tv-paused[data-kind=paused] .tv-paused-title { font-size: 3.4rem; }
+.tv-paused[data-kind=paused] .tv-join-sm { width: 15rem; }
+.tv-paused[data-kind=paused] .tv-join-sm img { width: 9.6rem; height: 9.6rem; }

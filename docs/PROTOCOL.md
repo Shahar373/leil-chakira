@@ -21,7 +21,7 @@ WebSocket יחיד (עם `permessage-deflate` להודעות מעל 1KB). הלק
 - בזמן ניתוק מוצג באנר "אין חיבור". פעולה שנלחצה כשהחיבור ידוע כסגור לא נשמרת בתור: הלקוח מציג "אין חיבור כרגע" והפעולה מחזירה `false`.
 - השהיה אוטומטית: אם אף טלפון (`victim`/`police`) לא מחובר ומוצג במשך 3 דקות (`AUTO_PAUSE_MS`) באמצע משחק, השרת מפעיל את פעולת `pause` הרגילה. אין חידוש אוטומטי.
 
-## פעולות (טלפונים בלבד)
+## פעולות (טלפונים)
 
 | פעולה | שדות | הערות |
 |---|---|---|
@@ -33,21 +33,34 @@ WebSocket יחיד (עם `permessage-deflate` להודעות מעל 1KB). הלק
 | `ask` | `q` | משטרה בלבד. עולה שאלה מ-`budgetLeft` |
 | `confront` | `suspect, claim, ev` | משטרה בלבד. `claim` מתוך `file.suspects[].claims` (הגרסה הנוכחית). תוצאה בתמליל: `break` / `react` / `early` / `close` (שלושתם חינם) / `miss` (עולה שאלה; כשהתקציב ריק: השתקה עד `cooldownUntil`). פירוט בסעיף "הטחה" |
 | `hint` | `suspect?` | בלי `suspect`: הרמז הבא בתור. נושא שהרמה הבאה שלו עוד לא זמינה (ראו "רמזים") מדולג |
-| `vote` | `on` | התחלה / מעבר מערכה. שני הטלפונים |
+| `vote` | `on` | התחלה / מעבר מערכה. שני הטלפונים. במעבר מערכה ההצבעה השנייה פותחת `phase: 'interlude'` (הפסקה). `on:false` בהפסקה מחזיר למערכה |
+| `resume` | | בהפסקה בלבד: מתחיל את המערכה הבאה (״התיישבנו, ממשיכים״), ושולח לטלפון השני התראה להסתכל בטלוויזיה |
+| `drafting` | `on` | ״מנסח האשמה״: במערכה האחרונה, כשמסך ההאשמה פתוח ועוד אין הצעה. לא נכנס לביטול |
+| `hold` | `on` | הלחיצה הארוכה על אישור ההאשמה התחילה / נעזבה, כדי שהטלוויזיה תראה את החתימה מתמלאת. לא נכנס לביטול |
+| `endpage` | `dir: 1\|-1` | אחרי הסיום: עמוד הבא / הקודם בטלוויזיה. נעצר בעמוד האחרון (אין לולאה) |
+| `tvcmd` | `k: recap\|intro\|soundtest` | פקודה לטלוויזיה: סיכום, הקראה חוזרת של הפתיח, בדיקת קול |
 | `propose` | `culprit, motive, method, proof:{culprit:[ev], motive:[ev], method:[ev]}` | 1 או 2 ראיות מהלוח לכל טענה |
 | `approve` / `reject` | | |
 | `pause` | `on` | |
 
+פעולות של הטלוויזיה (`role: tv`): `tvstatus {sound: bool, voice: bool|null, pages}` (מצב הקול והקריינות ומספר עמודי הסיום; נשמר רק כשמשהו השתנה), `endpage {auto: true, from}` (מעבר אוטומטי כשאף אחד לא לחץ: מתקדם רק אם `from` הוא העמוד הנוכחי). כל פעולה אחרת מהטלוויזיה נדחית.
+
+פעולות ניהול נוספות במנוע: `applyAdmin(c, idx, state, {a:'tvcmd', k})` מחזיר `null` לפעולה לא מוכרת. `adminExtras(state)` מחזיר `{undoLabel, tv}` לתצוגת הניהול: `undoLabel` = סוג הצעד שהביטול יחזיר (בלי התוכן).
+
+התראות על תוכן חדש: כשהודעה, תמונה, פתק או מסמך נעשים גלויים באמצע מערכה (אירוע, שחזור, פתיחת נעילה של השותף), הטלפון שלהם מקבל התראה עם `open` לפריט. תוכן שמופיע בתחילת מערכה לא מוכרז, כי פתיח המערכה מכסה אותו.
+
 ## התצוגה
 
-משותף לכולם: `gameId, title, subtitle, intro, dayLabels, joinUrl, lanUrl, phase (lobby|play|ended), act, acts[], actIntro, actReady, unreadNew{victim,police} (פריטים שהגיעו באמצע המשחק ועוד לא נפתחו, לאזהרה לפני מעבר מערכה), isLastAct, paused, clock, present, votes, budgetLeft, boardSlots, suspects[{id,name,short,gender,role,desc,emoji,color,breaks}], pinned[{id,title,short,owner,src,link}], focus, focusSuspect, focusSeq, proposal{by,culprit,motive,method,proof}, accusation{motives,methods}, hints[{id,suspect,levels,done}], hintCount, feed[{id,text,kind,by}], result`.
+משותף לכולם: `gameId, title, subtitle, intro, dayLabels, joinUrl, lanUrl, phase (lobby|play|interlude|ended), act, acts[], actIntro, actReady, unreadNew{victim,police} (פריטים שהגיעו באמצע המשחק ועוד לא נפתחו, לאזהרה לפני מעבר מערכה), isLastAct, paused, clock, present, votes, budgetLeft, boardSlots, suspects[{id,name,short,gender,role,desc,emoji,color,breaks}], pinned[{id,title,short,owner,src,link}], focus, focusSuspect, focusSeq, proposal{by,culprit,motive,method,proof}, accusation{motives,methods}, hints[{id,suspect,levels,done}], hintCount, feed[{id,text,kind,by}], result, tv{sound,voice}, drafting, holding, rejected{by}, endPage, endPages`.
+`interlude` = הפסקה בין מערכות: השעון והאירועים עצורים, ורק `resume`, `vote on:false`, `seen`, `tvcmd` ופעולות קריאה מותרות. `hints[].phone` = הטלפון שהרמז מיועד לו, כשהוגדר. `drafting`/`holding` = התפקיד שמנסח האשמה / מחזיק את כפתור האישור, או `null`. `rejected.by` = מי דחה את ההצעה האחרונה (נמחק בהצעה הבאה).
 
 `suspects[].gender` הוא `"m"`, `"f"` או `null`. מקורו בשדה רשות `gender` ב-`suspects.json`. כשהוא קיים, הממשק מנסח לפי מגדר ("עוד לא נחקרה", "דנה מסרבת לדבר כרגע"); כשהוא חסר, הנוסח ניטרלי. טקסטי האפשרויות בהאשמה (`accusation.motives/methods`) חייבים להישאר ניטרליים כדי לא להסגיר את האשם.
 מונחים וסגנון כתיבה: [`GLOSSARY.md`](GLOSSARY.md), [`STYLE.md`](STYLE.md).
 
 מזהי ראיות בתצוגות הם ציבוריים ואטומים (`p` ועוד 10 תווי hex, נגזרים מ-hash של מזהה התיק ומזהה הפריט). זה המזהה ב-`pin.id`, ב-`pinned[].id`, ב-`focus` וב-`proposal.proof`, וזה מה שהלקוח שולח ב-`ev` וב-`proof`. השרת ממפה אותו בחזרה למזהה הפנימי. אין בתצוגה שום הבדל בין פריט שהוגדר ב-`evidence.json` לבין פריט רגיל: הכותרת והשורה הקצרה נבנות באותה שיטה מהפריט המקורי (טקסט ההודעה, כיתוב התמונה, כותרת הפתק או המסמך). `title`/`short`/`detail` שב-`evidence.json` הם לכתיבה בלבד ולא מוצגים לשחקנים. `truth.proof` בסיום מציג רק ראיות שהופיעו במשחק בפועל.
 
-`result` (אחרי הסיום): `correct{}, proofOk{}, score, proofScore, ending{title,text}, guess{}, truth{culprit,motive,method,proof{k:[titles]}}, reveal, secrets[], stats{}`.
+`result` (אחרי הסיום): `correct{}, proofOk{}, score, proofScore, stars, ending{title,text}, guess{}, truth{culprit,motive,method,proof{k:[titles]}}, reveal, secrets[], stats{…, breaks, evening, endedAt, phones{victim,police:{pins,unlocks,hints,breaks}}}, missed{items, versions}`.
+`stars` (0 עד 3) מחושב בשרת: `ending.stars` מ-`epilogue.json` אם הוגדר, אחרת אשם שגוי = 0, הכול נכון ומוכח = 3, הכול נכון = 2, אחרת 1. `missed` = כמה פריטים לא נפתחו וכמה גרסאות לא נחשפו, מספרים בלבד. `stats.evening` = משך הערב במ"ש (מתחילת מערכה 1 עד הסיום).
 
 טלפון הקורבן: `notifs[]`, `phone{owner, chats[{id,name,emoji,type,sub,unread,lock?,messages[{id,key,isNew,me,name,color,day,time,kind,text,recovered,transcript,duration,image,pin{id,pinned}}]}], gallery[{id,key,day,time,deleted?,lock?|gone?|title,svg,emoji,bg,caption,pin,isNew}], notes[{id,key,title,time,lock?|body,pin,isNew}]}`.
 
@@ -60,6 +73,8 @@ WebSocket יחיד (עם `permessage-deflate` להודעות מעל 1KB). הלק
 `n` = מספר הרשומות בתמליל (גדל בכל שאלה או הטחה), `silentUntil` = `cooldownUntil` של החשוד, `q` = `{at, text, answer}` (השאלה האחרונה) או `null`,
 `c` = `{at, r, ev, evId, claim, claimId, text}` (ההטחה האחרונה: כותרת הראיה, המשפט, התוצאה `break|react|early|close|miss` והתגובה) או `null`. `at` = המיקום בתמליל, לסדר בין השניים.
 נשלח רק מה שכבר נאמר בחדר החקירות (אותו תוכן שבתמליל של תיק המשטרה). גרסאות שעוד לא נחשפו והפתרון לא נשלחים.
+`recap` (במשחק ובהפסקה): `{suspects[{id,version,breaks,asked}], board{victim,police,slots}, locks{opened,left}, questionsLeft, asked, hints, hintReady, feed[], pins[]}`, לסיכום בהפסקה ובהשהיה. `tvCmd{k,seq}`: הפקודה האחרונה מ-`tvcmd` (הטלוויזיה מבצעת כשה-`seq` עולה).
+סיום בטלוויזיה: עמודים לפי הסדר (שלוש שורות פסק הדין, הסיום, האמת, ההוכחה, הסודות, ״מה פספסתם״, הכרזה ״התיק נסגר״). הטלפונים מדפדפים ב-`endpage`; הטלוויזיה מקריאה כל עמוד, ואם אף אחד לא לוחץ היא מתקדמת לבד (`endpage auto`) עד הכרזה ונעצרת.
 
 ### ימים ותוויות יום
 
@@ -98,6 +113,9 @@ WebSocket יחיד (עם `permessage-deflate` להודעות מעל 1KB). הלק
 בדיקת הפתירות מריצה משחק "תקוע" (בלי פעולות חוץ ממעבר מערכה) ונכשלת אם תוכן שמגיע באירוע מחכה יותר מרבע שעה.
 
 ## רמזים
+
+`hints.json[].phone` או `levels[].phone` (רשות): `victim` או `police`, הטלפון שבו יש את מה שהרמז מפנה אליו. מוצג בכרטיס הרמז ובהתראה ששני הטלפונים מקבלים. רמה גוברת על נושא.
+`epilogue.json` → `endings[].stars` (רשות): מספר שלם 0 עד 3. אם לכל הסיומים יש, הוא לא עולה מסיום לסיום לפי הסדר.
 
 `hints.json[].levels[]` היא מחרוזת, או `{text, requires?, refs?}`:
 - `requires`: תנאי (בפורמט של `requires`) שבלעדיו הרמה הזאת לא ניתנת. הרמות הקודמות של אותו נושא כבר ניתנו.

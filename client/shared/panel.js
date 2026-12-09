@@ -163,7 +163,6 @@ function overlayMain(view, ui) {
     return `<div class="overlay" data-overlay="intro"><div class="overlay-card wide">
       <div class="act-card"><span class="overlay-icon">🍽️</span><h2 dir="auto">${esc(a.title)}</h2><b dir="auto">${esc(a.subtitle)}</b></div>
       <p dir="auto">${para(view.actIntro)}</p>
-      ${view.act > 1 ? '<p class="swap">🔄 רוצים להתחלף? פשוט מחליפים טלפונים ביניכם. הכול נשאר במקומו.</p>' : ''}
       <button class="btn primary big" data-act="intro-ok">יאללה</button>
     </div></div>`;
   }

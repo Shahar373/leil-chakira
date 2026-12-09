@@ -212,11 +212,22 @@ const voteNext = async (n) => {
   await closeBanners(pol);
   await vic.click('[data-act=go][data-screen=panel]');
   await vic.click('[data-act=ptab][data-tab=act]');
-  await vic.click('[data-act=vote]');
+  // ״מוכנים״: אם נשארו קצוות פתוחים, האזהרה מופיעה רק עכשיו, עם ״לעבור בכל זאת״
+  const ready = async (p) => {
+    await p.click('[data-act=vote-ask]');
+    const anyway = p.locator('[data-vote-card] [data-act=vote][data-on="1"]');
+    if (await anyway.count()) await anyway.click();
+  };
+  await ready(vic);
   await policeTab('panel');
   await pol.click('[data-act=ptab][data-tab=act]');
   assert.equal(await tv.locator('.tv-acts span.cur').textContent(), `מערכה ${n - 1}`);
-  await pol.click('[data-act=vote]');
+  await ready(pol);
+  // הפסקה: המערכה לא מתחלפת עד ״התיישבנו, ממשיכים״
+  await see(vic, '[data-overlay=interlude]');
+  await see(tv, '.tv-paused[data-kind=interlude]');
+  assert.equal(await tv.locator('.tv-acts span.cur').textContent(), `מערכה ${n - 1}`);
+  await pol.click('[data-overlay=interlude] [data-act=resume]');
   await tv.waitForFunction((t) => document.querySelector('.tv-acts span.cur')?.textContent === t, `מערכה ${n}`);
   await introOk();
 };
@@ -258,6 +269,10 @@ test('האשמה סופית: ראיות מוצמדות, הצעה בטלפון א
   await see(tv, '.tv-end');
   await see(vic, '.ending');
   await see(pol, '.ending.end-intro'); // קודם מסתכלים יחד בטלוויזיה
+  // הטלפון מדפדף בטלוויזיה: עמוד אחרי עמוד, בלי לולאה
+  await pol.click('[data-act=endpage][data-dir="1"]');
+  await see(tv, '.tv-end-page[data-page="1"]');
+  await see(vic, '.tv-remote'); // גם הטלפון השני רואה את העמוד
   await pol.click('[data-act=end-next]');
   await see(pol, '.reveal-card[data-result]');
   await pol.click('[data-act=end-all]');
