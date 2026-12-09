@@ -48,8 +48,8 @@ function render() {
     <div class="card">
       <h3>במהלך משחק</h3>
       <div class="row">
-        <button class="btn" data-a="pause" ${view.phase === 'play' ? '' : 'disabled'}>${view.paused ? '▶ המשך' : '⏸ השהה'}</button>
-        <button class="btn" data-a="undo" ${view.undoCount ? '' : 'disabled'}>↩ בטל פעולה אחרונה (${view.undoCount})</button>
+        <button class="btn" data-a="pause" ${view.phase === 'play' ? '' : 'disabled'}>${view.paused ? '▶ להמשיך' : '⏸ להשהות'}</button>
+        <button class="btn" data-a="undo" ${view.undoCount ? '' : 'disabled'}>↩ לבטל את הפעולה האחרונה (${view.undoCount})</button>
       </div>
       <p class="hint-text">ביטול מחזיר את המשחק צעד אחד אחורה (סימון, שאלה, הטחה, רמז, מעבר מערכה או האשמה), בלי להציג מה בוטל.</p>
     </div>
@@ -66,8 +66,8 @@ function render() {
       <h3>משחק חדש</h3>
       <select id="case">${view.cases.map((c) => `<option value="${esc(c.id)}" ${c.id === pick ? 'selected' : ''}>${esc(c.title)}</option>`).join('')}</select>
       ${confirmReset
-        ? `<p class="warn">זה מוחק את כל ההתקדמות במשחק הנוכחי. בטוח?</p><div class="row"><button class="btn danger" data-a="reset">כן, התחל מחדש</button><button class="btn ghost" data-a="cancel">ביטול</button></div>`
-        : `<button class="btn primary" data-a="ask-reset">התחל משחק חדש בתיק הזה</button>`}
+        ? `<p class="warn">זה מוחק את כל ההתקדמות במשחק הנוכחי. בטוחים?</p><div class="row"><button class="btn danger" data-a="reset">כן, מתחילים מחדש</button><button class="btn ghost" data-a="cancel">ביטול</button></div>`
+        : `<button class="btn primary" data-a="ask-reset">להתחיל משחק חדש בתיק הזה</button>`}
     </div>
     <a class="entry-admin" href="/">חזרה למסך הכניסה</a>`;
   root.querySelector('#case').onchange = (e) => (pick = e.target.value);

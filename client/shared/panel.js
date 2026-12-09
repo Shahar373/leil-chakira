@@ -1,5 +1,5 @@
 // "מטה החקירה": החלק המשותף לשני הטלפונים. לוח, מערכות, רמזים, התראות, האשמה, השהיה, נעילות, סיום.
-import { esc, para, fmtClock, toast, store, textSize, wakeSupported } from './util.js';
+import { esc, para, plural, fmtClock, toast, store, textSize, wakeSupported } from './util.js';
 
 const ROLE_NAME = { victim: 'הטלפון של הקורבן', police: 'תיק המשטרה' };
 const otherRole = (r) => (r === 'victim' ? 'police' : 'victim');
@@ -43,13 +43,13 @@ export function lobbyHTML(view) {
     <p class="lobby-sub" dir="auto">${esc(view.subtitle)}</p>
     <p class="lobby-intro" dir="auto">${para(view.intro)}</p>
     <div class="ready-row">
-      <span class="ready ${view.votes[me] ? 'on' : ''}">את/ה ${view.votes[me] ? '✓' : '…'}</span>
+      <span class="ready ${view.votes[me] ? 'on' : ''}">אני ${view.votes[me] ? '✓' : '…'}</span>
       <span class="ready ${view.votes[them] ? 'on' : ''}">${esc(ROLE_NAME[them])} ${view.votes[them] ? '✓' : view.present[them] ? '…' : '(לא מחובר)'}</span>
       <span class="ready ${view.present.tv ? 'on' : ''}">טלוויזיה ${view.present.tv ? '✓' : '(לא מחוברת)'}</span>
     </div>
     <button class="btn primary big" data-act="vote" data-on="${view.votes[me] ? '0' : '1'}">${view.votes[me] ? 'רגע, עוד לא' : 'מוכנים להתחיל'}</button>
     <p class="hint-text">המשחק מתחיל כששני הטלפונים מוכנים.</p>
-    ${wakeSupported() ? '' : '<p class="caution" data-warn="wake">⚠️ בחיבור הזה המסך עלול לכבות באמצע המשחק. כדאי לכבות את נעילת המסך האוטומטית בהגדרות הטלפון לערב הזה.</p>'}
+    ${wakeSupported() ? '' : '<p class="caution" data-warn="wake">⚠️ בחיבור הזה המסך עלול להיכבות באמצע המשחק. כדאי לבטל הערב את הנעילה האוטומטית של המסך בהגדרות הטלפון.</p>'}
     ${sizeRow()}
   </div>`;
 }
@@ -78,30 +78,30 @@ function accusationRows(view, p) {
 export function overlayHTML(view, ui) {
   const me = view.role;
   if (view.paused)
-    return `<div class="overlay" data-overlay="paused"><div class="overlay-card"><div class="overlay-icon">⏸</div><h2>המשחק בהשהיה</h2><p>השעון והאירועים עצורים. בתיאבון.</p><button class="btn primary" data-act="pause" data-on="0">המשך</button></div></div>`;
+    return `<div class="overlay" data-overlay="paused"><div class="overlay-card"><div class="overlay-icon">⏸</div><h2>המשחק בהשהיה</h2><p>השעון והאירועים עצורים. בתיאבון.</p><button class="btn primary" data-act="pause" data-on="0">להמשיך</button></div></div>`;
   const p = view.proposal;
   if (p && p.by !== me && ui.propMin !== propSig(p))
     return `<div class="overlay" data-overlay="proposal"><div class="overlay-card wide">
-      <div class="overlay-icon">⚖️</div><h2>האשמה סופית ממתינה לאישורך</h2>
+      <div class="overlay-icon">⚖️</div><h2>האשמה סופית ממתינה לאישור</h2>
       <p class="hint-text">${esc(ROLE_NAME[p.by])} הגיש את ההאשמה הזו:</p>
       <div class="recap">${accusationRows(view, p)}</div>
       <p class="caution">אישור סוגר את התיק. אין דרך חזרה.</p>
-      <button class="btn danger hold" data-hold="approve" data-act="approve-hold"><i class="hold-fill"></i><span>החזיקו לחוץ כדי לאשר ולסגור תיק</span></button>
+      <button class="btn danger hold" data-hold="approve" data-act="approve-hold"><i class="hold-fill"></i><span>החזיקו לחוץ כדי לאשר ולסגור את התיק</span></button>
       <button class="btn" data-act="reject">עוד לא, חוזרים לחקור</button>
-      <button class="linkbtn on-light" data-act="prop-min">רגע, רוצה לבדוק משהו קודם</button>
+      <button class="linkbtn on-light" data-act="prop-min">רגע, בודקים משהו קודם</button>
     </div></div>`;
   if (view.phase === 'play' && view.act > ackedAct(view)) {
     const a = view.acts[view.act - 1];
     return `<div class="overlay" data-overlay="intro"><div class="overlay-card wide">
       <div class="overlay-icon">🍽️</div><h2 dir="auto">${esc(a.title)}</h2><b dir="auto">${esc(a.subtitle)}</b>
       <p dir="auto">${para(view.actIntro)}</p>
-      ${view.act > 1 ? '<p class="swap">🔄 רוצים להחליף טלפונים? פשוט החליפו מכשירים. הכול נשאר במקומו.</p>' : ''}
+      ${view.act > 1 ? '<p class="swap">🔄 רוצים להתחלף? פשוט מחליפים טלפונים ביניכם. הכול נשאר במקומו.</p>' : ''}
       <button class="btn primary" data-act="intro-ok">יאללה</button>
     </div></div>`;
   }
   if (ui.pauseAsk)
     return `<div class="overlay" data-overlay="pause-ask"><div class="overlay-card"><div class="overlay-icon">⏸</div><h2>להשהות את המשחק?</h2><p>השעון והאירועים ייעצרו בשני הטלפונים ובטלוויזיה.</p>
-      <div class="row"><button class="btn primary" data-act="pause" data-on="1">השהה</button><button class="btn" data-act="pause-cancel">ביטול</button></div></div></div>`;
+      <div class="row"><button class="btn primary" data-act="pause" data-on="1">להשהות</button><button class="btn" data-act="pause-cancel">ביטול</button></div></div></div>`;
   return '';
 }
 
@@ -136,7 +136,7 @@ export function endingHTML(view) {
       ${r.secrets.map((s) => `<p dir="auto"><b>${esc(s.emoji || '')} ${esc(s.name)}:</b> ${esc(s.text)}</p>`).join('')}
     </div>
     <div class="card stats">
-      <span>⏱ ${fmtClock(r.stats.clock)}</span><span>💡 ${r.stats.hints} רמזים</span><span>❓ ${r.stats.questions} שאלות</span><span>📌 ${r.stats.pinned} על הלוח</span>
+      <span>⏱ ${fmtClock(r.stats.clock)}</span><span>💡 ${plural(r.stats.hints, 'רמז אחד', 'רמזים')}</span><span>❓ ${plural(r.stats.questions, 'שאלה אחת', 'שאלות')}</span><span>📌 ${r.stats.pinned} על הלוח</span>
     </div>
   </div>`;
 }
@@ -144,9 +144,9 @@ export function endingHTML(view) {
 function boardTab(view, ui) {
   const me = view.role;
   const mine = view.pinned.filter((p) => p.owner === me).length;
-  const slots = `<div class="slots ${mine >= view.boardSlots ? 'full' : ''}" data-slots="${mine}/${view.boardSlots}">המקומות שלי בלוח: <b>${mine}/${view.boardSlots}</b>${mine >= view.boardSlots ? ' · מלא. הסירו משהו כדי לסמן עוד' : ''}</div>`;
+  const slots = `<div class="slots ${mine >= view.boardSlots ? 'full' : ''}" data-slots="${mine}/${view.boardSlots}">המקומות שלי על הלוח: <b>${mine}/${view.boardSlots}</b>${mine >= view.boardSlots ? ' · מלא. הסירו משהו כדי לסמן עוד' : ''}</div>`;
   if (!view.pinned.length)
-    return `${slots}<div class="empty">הלוח ריק.<br>כל הודעה, תמונה, מסמך או משפט אפשר לסמן ב-📌, והם יופיעו כאן, בטלוויזיה ובטלפון השני. המקום מוגבל, אז בוחרים מה חשוב.</div>`;
+    return `${slots}<div class="empty">הלוח ריק.<br>אפשר לסמן ב-📌 כל הודעה, פתק, תמונה, מסמך או משפט מחקירה. מה שמסמנים מופיע כאן, בטלוויזיה ובטלפון השני. המקום מוגבל, אז בוחרים מה חשוב.</div>`;
   const f = ui.filter;
   const filters =
     view.pinned.length > 5
@@ -172,15 +172,15 @@ function boardTab(view, ui) {
         ${
           open
             ? `<div class="ev-body"><p dir="auto">${esc(p.short)}</p>
-          <div class="ev-label">קשר לחשוד:</div>
+          <div class="ev-label">לקשר לחשוד:</div>
           <div class="chips">${view.suspects
             .map(
               (s) =>
                 `<button class="chip pick ${p.link === s.id ? 'sel' : ''}" style="--c:${esc(s.color)}" data-act="link" data-ev="${esc(p.id)}" data-suspect="${p.link === s.id ? '' : esc(s.id)}">${esc(s.emoji)} ${esc(s.short)}</button>`,
             )
             .join('')}</div>
-          <div class="row"><button class="btn small" data-act="focus" data-ev="${esc(p.id)}">📺 הצג בטלוויזיה</button>${p.owner === me ? `<button class="btn small" data-act="src" data-ev="${esc(p.id)}">↩ פתח מקור</button>` : ''}</div>
-          <button class="btn small ghost" data-act="unpin" data-ev="${esc(p.id)}">הסר מהלוח${p.owner === me ? '' : ' (של הטלפון השני)'}</button></div>`
+          <div class="row"><button class="btn small" data-act="focus" data-ev="${esc(p.id)}">📺 להציג בטלוויזיה</button>${p.owner === me ? `<button class="btn small" data-act="src" data-ev="${esc(p.id)}">↩ למקור</button>` : ''}</div>
+          <button class="btn small ghost" data-act="unpin" data-ev="${esc(p.id)}">להסיר מהלוח${p.owner === me ? '' : ' (של הטלפון השני)'}</button></div>`
             : ''
         }
       </div>`;
@@ -206,9 +206,9 @@ function actTab(view, ui) {
     body += `<div class="card">
       <h3>מעבר למערכה הבאה</h3>
       <p class="hint-text">עוברים רק כששני הטלפונים מאשרים. מה שכבר נפתח נשאר זמין.</p>
-      ${view.actReady || view.votes[me] ? '' : '<p class="caution" data-warn="act">🧵 נראה שנשארו חוטים פתוחים במערכה הזו. אפשר לעבור בכל זאת, אבל אולי שווה עוד סיבוב.</p>'}
-      <div class="ready-row"><span class="ready ${view.votes[me] ? 'on' : ''}">את/ה ${view.votes[me] ? '✓' : '…'}</span><span class="ready ${view.votes[them] ? 'on' : ''}">${esc(ROLE_NAME[them])} ${view.votes[them] ? '✓' : '…'}</span></div>
-      <button class="btn primary" data-act="vote" data-on="${view.votes[me] ? '0' : '1'}">${view.votes[me] ? 'בטל אישור' : 'מוכנים למערכה הבאה'}</button>
+      ${view.actReady || view.votes[me] ? '' : '<p class="caution" data-warn="act">🧵 נראה שנשארו קצוות פתוחים במערכה הזו. אפשר לעבור בכל זאת, אבל אולי שווה עוד סיבוב.</p>'}
+      <div class="ready-row"><span class="ready ${view.votes[me] ? 'on' : ''}">אני ${view.votes[me] ? '✓' : '…'}</span><span class="ready ${view.votes[them] ? 'on' : ''}">${esc(ROLE_NAME[them])} ${view.votes[them] ? '✓' : '…'}</span></div>
+      <button class="btn primary" data-act="vote" data-on="${view.votes[me] ? '0' : '1'}">${view.votes[me] ? 'רגע, עוד לא' : 'מוכנים למערכה הבאה'}</button>
     </div>`;
   } else if (view.accusation) {
     const p = view.proposal;
@@ -219,11 +219,11 @@ function actTab(view, ui) {
         <div class="recap">${accusationRows(view, p)}</div>
         ${
           mine
-            ? `<p class="hint-text">ממתינים לאישור מ${esc(ROLE_NAME[them])}.</p><button class="btn ghost" data-act="reject">בטל את ההאשמה</button>`
+            ? `<p class="hint-text">ממתינים לאישור מ${esc(ROLE_NAME[them])}.</p><button class="btn ghost" data-act="reject">לבטל את ההאשמה</button>`
             : ui.propMin !== propSig(p)
               ? ''
               : `<p class="caution">אישור סוגר את התיק. אין דרך חזרה.</p>
-               <button class="btn danger hold" data-hold="approve" data-act="approve-hold"><i class="hold-fill"></i><span>החזיקו לחוץ כדי לאשר ולסגור תיק</span></button>
+               <button class="btn danger hold" data-hold="approve" data-act="approve-hold"><i class="hold-fill"></i><span>החזיקו לחוץ כדי לאשר ולסגור את התיק</span></button>
                <button class="btn ghost" data-act="reject">עוד לא</button>`
         }
       </div>`;
@@ -251,15 +251,15 @@ function actTab(view, ui) {
       const missing = KEYS.filter(([k]) => !a[k] || !a.proof[k].length).map(([, , l]) => l);
       body += `<div class="card accuse">
         <h3>⚖️ האשמה סופית</h3>
-        <p class="hint-text">לכל טענה בוחרים תשובה ומצמידים לה הוכחה מהלוח. גם ההוכחות נבדקות.</p>
+        <p class="hint-text">בכל סעיף בוחרים תשובה ומצמידים לה הוכחה מהלוח. גם ההוכחות נבדקות.</p>
         ${KEYS.map(section).join('')}
         <div class="recap" data-recap><div class="ev-label">סיכום לפני הגשה</div>${accusationRows(view, a)}</div>
         ${done ? '' : `<p class="hint-text">חסר: ${missing.join(', ')}</p>`}
-        <button class="btn danger" data-act="propose" ${done ? '' : 'disabled'}>הגש האשמה לאישור הטלפון השני</button>
+        <button class="btn danger" data-act="propose" ${done ? '' : 'disabled'}>להגיש לאישור הטלפון השני</button>
       </div>`;
     }
   }
-  body += `<button class="btn ghost" data-act="pause-ask">⏸ השהה את המשחק</button>${sizeRow()}`;
+  body += `<button class="btn ghost" data-act="pause-ask">⏸ להשהות את המשחק</button>${sizeRow()}`;
   return body;
 }
 
@@ -278,9 +278,9 @@ function hintsTab(view, ui) {
   const ask = ui.hintConfirm
     ? `<div class="card" data-hint-form><h3>על מה הרמז?</h3>
         <div class="chips">${chip('', '🧭 מה שהכי דחוף', '#2563eb')}${view.suspects.map((s) => chip(s.id, `${s.emoji} ${s.short}`, s.color)).join('')}</div>
-        <p class="hint-text">הרמז יופיע בשני הטלפונים, ומספר הרמזים נספר בסיכום. הראשון עדין, בקשה נוספת על אותו נושא ברורה יותר.</p>
+        <p class="hint-text">הרמז יופיע בשני הטלפונים, ומספר הרמזים נספר בסיכום. הרמז הראשון עדין. בקשה נוספת באותו נושא תיתן רמז ברור יותר.</p>
         <div class="row"><button class="btn primary" data-act="hint">כן, רמז</button><button class="btn ghost" data-act="hint-cancel">לא עכשיו</button></div></div>`
-    : `<button class="btn primary" data-act="hint-ask">💡 בקש רמז</button>`;
+    : `<button class="btn primary" data-act="hint-ask">💡 לבקש רמז</button>`;
   return `${list || '<div class="empty">עוד לא ביקשתם רמזים. כל הכבוד.<br>אפשר לבקש רמז כללי או רמז על חשוד מסוים.</div>'}${ask}`;
 }
 
@@ -370,7 +370,7 @@ export function panelAction(act, d, env) {
       const list = ui.acc.proof[d.key];
       const i = list.indexOf(d.ev);
       if (i >= 0) list.splice(i, 1);
-      else if (list.length >= 2) return toast('אפשר להצמיד עד שתי ראיות לכל טענה'), true;
+      else if (list.length >= 2) return toast('אפשר להצמיד עד שתי ראיות לכל סעיף'), true;
       else list.push(d.ev);
       return rerender(), true;
     }
@@ -414,8 +414,8 @@ export function panelAction(act, d, env) {
 export function pinButton(pin) {
   if (!pin) return '';
   return pin.pinned
-    ? `<button class="pin done" data-act="unpin" data-ev="${esc(pin.id)}" aria-pressed="true">📌 על הלוח · הסר</button>`
-    : `<button class="pin" data-act="pin" data-ev="${esc(pin.id)}" aria-pressed="false">📌 סמן ללוח</button>`;
+    ? `<button class="pin done" data-act="unpin" data-ev="${esc(pin.id)}" aria-pressed="true">📌 על הלוח · להסיר</button>`
+    : `<button class="pin" data-act="pin" data-ev="${esc(pin.id)}" aria-pressed="false">📌 לסמן ללוח</button>`;
 }
 
 /** סיכה קטנה ולא בולטת, לכל הודעה / משפט. שטח הלחיצה 44px */
@@ -436,7 +436,7 @@ export function lockHTML(id, lock, now) {
         ? `<p class="caution" data-lock-wait>יותר מדי ניסיונות. אפשר לנסות שוב בעוד <b data-until="${lock.until}"></b></p>`
         : '<p class="hint-text">הקוד יכול להיות מספר או מילה. שלושה ניסיונות שגויים חוסמים לדקה.</p>'
     }</div>
-    <button class="btn primary" data-act="unlock" data-id="${esc(id)}" ${wait ? 'disabled' : ''}>פתח</button>
+    <button class="btn primary" data-act="unlock" data-id="${esc(id)}" ${wait ? 'disabled' : ''}>לפתוח</button>
   </div>`;
 }
 

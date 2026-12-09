@@ -193,7 +193,7 @@ function handleAction(cl, a) {
   } catch (e) {
     game.state = before;
     console.error('שגיאה בפעולה', a?.a, e);
-    return send(cl, { t: 'error', text: 'שגיאה פנימית' });
+    return send(cl, { t: 'error', text: 'משהו השתבש. נסו שוב' });
   }
   if (r.error) return send(cl, { t: 'error', text: r.error });
   if (r.toast) send(cl, { t: 'toast', text: r.toast });

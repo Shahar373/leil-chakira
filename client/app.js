@@ -2,8 +2,8 @@
 import { connect, sfx, keepAwake, tts, toast, esc, store, textSize } from './shared/util.js';
 
 const ROLES = {
-  tv: { icon: '📺', name: 'טלוויזיה', desc: 'לוח החקירה. תצוגה בלבד.' },
-  victim: { icon: '📱', name: 'הטלפון של הקורבן', desc: 'צ׳אטים, גלריה, פתקים.' },
+  tv: { icon: '📺', name: 'טלוויזיה', desc: 'חשודים, ציר זמן ולוח הראיות. תצוגה בלבד.' },
+  victim: { icon: '📱', name: 'הטלפון של הקורבן', desc: 'הודעות, גלריה, פתקים.' },
   police: { icon: '🗂️', name: 'תיק המשטרה', desc: 'עדויות, מסמכים, חקירות.' },
 };
 const root = document.getElementById('root');
@@ -14,14 +14,14 @@ function renderEntry() {
   root.innerHTML = `<div class="entry">
     <div class="entry-logo">🔍</div>
     <h1>ליל חקירה</h1>
-    <p>מי המכשיר הזה?</p>
+    <p>איזה מכשיר זה?</p>
     <div class="entry-roles">${Object.entries(ROLES)
       .map(
         ([id, r]) =>
           `<button class="entry-role ${role === id ? 'sel' : ''}" data-role="${id}"><span>${r.icon}</span><b>${esc(r.name)}</b><small>${esc(r.desc)}</small></button>`,
       )
       .join('')}</div>
-    <button class="btn primary big" id="go" ${role ? '' : 'disabled'}>התחל</button>
+    <button class="btn primary big" id="go" ${role ? '' : 'disabled'}>כניסה</button>
     <a class="entry-admin" href="/admin/">ניהול משחק</a>
   </div>`;
   root.querySelectorAll('[data-role]').forEach((b) => (b.onclick = () => ((role = b.dataset.role), renderEntry())));

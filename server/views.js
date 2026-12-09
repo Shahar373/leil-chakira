@@ -33,6 +33,7 @@ function common(c, idx, s, present, env) {
       id: x.id,
       name: x.name,
       short: x.short || x.name,
+      gender: x.gender === 'm' || x.gender === 'f' ? x.gender : null,
       role: x.role || '',
       desc: x.desc || '',
       emoji: x.emoji || '👤',
@@ -93,7 +94,7 @@ const pinInfo = (idx, s, itemId) => {
   return ev ? { id: ev, pinned: s.pinned.some((p) => p.ev === ev) } : undefined;
 };
 const art = (x) => (x ? { svg: x.svg, emoji: x.emoji, bg: x.bg, caption: x.caption } : undefined);
-const lockInfo = (x, s) => ({ prompt: x.lock.prompt || 'הזינו קוד', until: s.lockUntil[x.id] || 0 });
+const lockInfo = (x, s) => ({ prompt: x.lock.prompt || 'הקלידו את הקוד', until: s.lockUntil[x.id] || 0 });
 
 function victimView(c, idx, s) {
   const P = c.victim;

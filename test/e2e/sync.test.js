@@ -143,7 +143,7 @@ test('נעילה בטלפון הקורבן נפתחת בקוד שנמצא בתי
   await vic.click('[data-id=n_secret]');
   await vic.fill('[data-lock-input]', '0000');
   await vic.click('[data-act=unlock]');
-  await seeText(vic, 'קוד שגוי');
+  await seeText(vic, 'זה לא הקוד');
   await vic.fill('[data-lock-input]', '1987');
   await vic.click('[data-act=unlock]');
   await seeText(vic, 'מחברת המתכונים');

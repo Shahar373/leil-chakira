@@ -6,12 +6,26 @@ export const esc = (s) =>
 /** טקסט מרובה שורות -> HTML בטוח */
 export const para = (s) => esc(s).replace(/\n/g, '<br>');
 
+/** "רמז אחד" / "3 רמזים" */
+export const plural = (n, one, many) => (n === 1 ? one : `${n} ${many}`);
+
+/** ניסוח לפי מגדר החשוד (gender: 'm' | 'f'). בלי מגדר: הנוסח הניטרלי */
+export const byGender = (s, m, f, neutral) => (s?.gender === 'm' ? m : s?.gender === 'f' ? f : neutral);
+
+/** קיפול לחיפוש: גרש/גרשיים עבריים ומירכאות מעוצבות כמו ' ו-", מקף עליון וקווים מפרידים כמו -. אורך המחרוזת נשמר */
+const fold = (s) =>
+  String(s ?? '')
+    .toLowerCase()
+    .replace(/[\u05F3\u2018\u2019`]/g, "'")
+    .replace(/[\u05F4\u201C\u201D]/g, '"')
+    .replace(/[\u05BE\u2010-\u2015]/g, '-');
+
 /** כמו para, אבל מסמן מופעים של מחרוזת החיפוש ב-<mark> */
 export function markText(s, q) {
   const str = String(s ?? '');
-  const needle = (q || '').trim().toLowerCase();
+  const needle = fold((q || '').trim());
   if (needle.length < 2) return para(str);
-  const low = str.toLowerCase();
+  const low = fold(str);
   let out = '';
   let i = 0;
   for (;;) {
@@ -26,8 +40,8 @@ export function markText(s, q) {
 /** קטע קצר סביב ההתאמה הראשונה, לתוצאות חיפוש. מחזיר null אם אין התאמה */
 export function snippet(s, q, span = 34) {
   const str = String(s ?? '').replace(/\s+/g, ' ');
-  const needle = (q || '').trim().toLowerCase();
-  const j = str.toLowerCase().indexOf(needle);
+  const needle = fold((q || '').trim());
+  const j = fold(str).indexOf(needle);
   if (j < 0) return null;
   const a = Math.max(0, j - span);
   const b = Math.min(str.length, j + needle.length + span);
@@ -300,7 +314,7 @@ export function makeNotifier(role, onOpen) {
       };
       document.body.appendChild(bell);
     }
-    bell.setAttribute('aria-label', `${n} התראות שלא נפתחו`);
+    bell.setAttribute('aria-label', plural(n, 'התראה אחת שלא נפתחה', 'התראות שלא נפתחו'));
     bell.innerHTML = `🔔<i class="badge">${n}</i>`;
   };
   const kLast = () => `lc:notif:${role}:${gameId}`;

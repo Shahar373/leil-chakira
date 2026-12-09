@@ -76,6 +76,10 @@ export function buildIndex(c) {
   const claims = {}; // claimId -> { suspect, version, claim }
   const questions = {}; // questionId -> { suspect, version|null, q }
   const authored = Object.fromEntries((c.evidence || []).map((e) => [e.id, e]));
+  const susClaims = (sid) => {
+    const s = c.suspects.find((x) => x.id === sid);
+    return s?.gender === 'm' ? `${s.name} טוען` : s?.gender === 'f' ? `${s.name} טוענת` : `הגרסה של ${susName(sid)}`;
+  };
   const susName = (sid) => c.suspects.find((s) => s.id === sid)?.name || sid;
   const contacts = c.victim.contacts || {};
 
@@ -157,7 +161,7 @@ export function buildIndex(c) {
         claims[cl.id] = { suspect: sid, version: v.id, claim: cl };
         add(
           { id: cl.id, owner: 'police', kind: 'claim', evidence: cl.evidence, text: cl.text, visible: reached },
-          { title: `${susName(sid)} טוען/ת`, short: cl.text },
+          { title: susClaims(sid), short: cl.text },
         );
       }
       for (const q of v.questions || []) addQ(q, v.id);

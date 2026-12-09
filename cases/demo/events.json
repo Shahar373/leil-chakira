@@ -1,5 +1,5 @@
 [
-  { "id": "e_neighbor", "when": { "act": 1, "after": 40 }, "to": "victim", "icon": "💬", "title": "ציפורה השכנה", "body": "רחל'ה, הכול בסדר אצלכם? שמעתי…", "open": { "app": "chat", "id": "c_tzipora" } },
+  { "id": "e_neighbor", "when": { "act": 1, "after": 40 }, "to": "victim", "icon": "💬", "title": "ציפורה השכנה", "body": "רחל׳ה, הכול בסדר אצלכם? שמעתי…", "open": { "app": "chat", "id": "c_tzipora" } },
   { "id": "e_door", "when": { "act": 2, "after": 15 }, "to": "victim", "icon": "📷", "title": "מצלמת הדלת", "body": "זוהתה תנועה בלילה. צילום חדש בגלריה.", "open": { "app": "gallery", "id": "g_door" }, "feed": "התקבל צילום ממצלמת הדלת" },
   { "id": "e_flyer", "when": { "act": 2, "after": 5 }, "to": "police", "icon": "📄", "title": "מוצג חדש בתיק", "body": "התקבל מסמך מהמשרד של אחד החשודים.", "open": { "app": "doc", "id": "doc_flyer" } }
 ]

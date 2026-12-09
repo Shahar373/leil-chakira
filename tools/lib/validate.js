@@ -68,6 +68,7 @@ export function validateCase(c) {
   (c.suspects || []).forEach((s, i) => {
     need(s, `suspects.json [${i}]`, ['id', 'name']);
     claim(s.id, `suspects.json [${i}]`);
+    if (s.gender !== undefined && s.gender !== 'm' && s.gender !== 'f') err(`suspects.json [${i}]`, 'gender חייב להיות "m" או "f" (או להישמט)');
     suspectIds.add(s.id);
   });
 

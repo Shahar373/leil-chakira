@@ -1,5 +1,5 @@
 // תיק המשטרה: מסמכים, חקירות (שאלות והטחת ראיות במשפטים), חיפוש ומטה החקירה.
-import { esc, markText, snippet, sfx, toast, store, makeClock, makeNotifier, makeFeedWatch, makeRouter, makeSeenTracker, renderKeepScroll, tickTimers, bindHold, forgetScroll } from '../shared/util.js';
+import { esc, plural, byGender, markText, snippet, sfx, toast, store, makeClock, makeNotifier, makeFeedWatch, makeRouter, makeSeenTracker, renderKeepScroll, tickTimers, bindHold, forgetScroll } from '../shared/util.js';
 import { newPanelState, fixPanelState, panelHTML, panelAction, panelBadge, lobbyHTML, overlayHTML, endingHTML, pinButton, miniPin, pauseButton, lockHTML, unlockAction } from '../shared/panel.js';
 
 const KIND = { report: 'דוח', testimony: 'עדות', document: 'מסמך', lab: 'מעבדה', photo: 'צילום' };
@@ -8,8 +8,8 @@ const PARENT = { doc: 'docs', suspect: 'suspects' };
 const UI_KEY = 'lc:ui:police';
 const RESULT = {
   break: ['💥 הגרסה נשברה', ''],
-  react: ['💬 תגובה', 'לא עלה כלום'],
-  early: ['⏳ מוקדם מדי', 'לא עלה כלום. שווה לנסות שוב בהמשך'],
+  react: ['💬 תגובה', 'לא ירדה שאלה'],
+  early: ['⏳ מוקדם מדי', 'לא ירדה שאלה. שווה לנסות שוב בהמשך'],
   miss: ['✗ לא קשור', 'הטחה שגויה'],
 };
 
@@ -85,7 +85,7 @@ export function mount(root, ctx) {
     const cur = PARENT[ui.tab] || ui.tab;
     const b = (id, icon, label, badge) =>
       `<button class="${cur === id ? 'sel' : ''}" data-act="tab" data-tab="${id}" ${cur === id ? 'aria-current="page"' : ''}><span>${icon}${badge ? `<i class="badge">${badge}</i>` : ''}</span>${label}</button>`;
-    return `<nav class="tabs" aria-label="ניווט">${b('docs', '📄', 'מסמכים', unread)}${b('suspects', '🎙️', 'חקירות', fresh)}${b('search', '🔎', 'חיפוש', 0)}${b('panel', '🔍', 'המטה', panelBadge(view, notifier))}</nav>`;
+    return `<nav class="tabs" aria-label="ניווט">${b('docs', '📄', 'מסמכים', unread)}${b('suspects', '🎙️', 'חקירות', fresh)}${b('search', '🔎', 'חיפוש', 0)}${b('panel', '🕵️', 'המטה', panelBadge(view, notifier))}</nav>`;
   }
 
   function docs() {
@@ -97,7 +97,7 @@ export function mount(root, ctx) {
           ${d.isNew ? '<i class="dot" aria-label="חדש"></i>' : ''}${d.pin?.pinned ? '<span>📌</span>' : ''}
         </button>`,
       )
-      .join('') || '<div class="empty">התיק ריק בינתיים.</div>'}</div>`;
+      .join('') || '<div class="empty">אין עדיין מסמכים בתיק המשטרה.</div>'}</div>`;
   }
 
   function doc() {
@@ -119,7 +119,7 @@ export function mount(root, ctx) {
 
   function suspects() {
     return `${top('חדר חקירות')}<div class="body" data-scroll>
-      <div class="budget">שאלות שנותרו: <b data-budget>${view.budgetLeft}</b><small>הטחה נכונה לא עולה כלום. הטחה שגויה עולה שאלה, ובלי שאלות היא משתיקה את החשוד לזמן מה.</small></div>
+      <div class="budget">שאלות שנשארו: <b data-budget>${view.budgetLeft}</b><small>הטחה נכונה לא עולה שאלה. הטחה שגויה עולה שאלה אחת, וכשנגמרות השאלות היא משתיקה את החשוד לזמן מה.</small></div>
       ${view.suspects
         .map((s) => {
           const it = view.file.suspects.find((x) => x.id === s.id);
@@ -128,8 +128,8 @@ export function mount(root, ctx) {
           return `<button class="sus-row" data-act="go" data-tab="suspect" data-id="${esc(s.id)}">
           <span class="avatar" style="background:${esc(s.color)}">${esc(s.emoji)}</span>
           <span class="doc-main"><b dir="auto">${esc(s.name)}${it.isNew ? ' <i class="dot" data-new aria-label="גרסה חדשה"></i>' : ''}</b><small dir="auto">${esc(s.role)}</small>
-            <span class="sus-meta">${cooling(it) ? `<span class="tag mute">🤐 שותק עוד <b data-until="${it.cooldownUntil}"></b></span>` : ''}<span class="tag" data-qcount="${n}">❓ ${n ? `${n} שאלות פתוחות` : 'אין שאלות חדשות'}</span>${it.isNew ? '<span class="tag new">גרסה חדשה</span>' : ''}</span></span>
-          ${s.breaks ? `<span class="broke">נשבר ×${s.breaks}</span>` : ''}
+            <span class="sus-meta">${cooling(it) ? `<span class="tag mute">🤐 ${byGender(s, 'שותק עוד', 'שותקת עוד', 'שתיקה · עוד')} <b data-until="${it.cooldownUntil}"></b></span>` : ''}<span class="tag" data-qcount="${n}">❓ ${n ? plural(n, 'שאלה פתוחה אחת', 'שאלות פתוחות') : 'אין שאלות חדשות'}</span>${it.isNew ? '<span class="tag new">גרסה חדשה</span>' : ''}</span></span>
+          ${s.breaks ? `<span class="broke">💥 ×${s.breaks}</span>` : ''}
         </button>`;
         })
         .join('')}</div>`;
@@ -164,13 +164,13 @@ export function mount(root, ctx) {
       return `<div class="sheet-back" data-act="sheet-close"></div><div class="sheet" role="dialog" aria-label="שאלות" data-sheet="ask">
         <div class="sheet-head"><b>מה לשאול את ${esc(s.short)}?</b><button class="btn small" data-act="sheet-close">ביטול ✕</button></div>
         <div class="sheet-body" data-keepscroll="sheet">
-          ${it.questions.map((x) => `<button class="option ${room.q === x.id ? 'sel' : ''}" data-act="ask-pick" data-q="${esc(x.id)}" dir="auto">❓ ${esc(x.text)}</button>`).join('') || '<p class="hint-text">אין כרגע שאלות חדשות לחשוד הזה. גרסה חדשה או ראיה חדשה יכולות לפתוח שאלות.</p>'}
+          ${it.questions.map((x) => `<button class="option ${room.q === x.id ? 'sel' : ''}" data-act="ask-pick" data-q="${esc(x.id)}" dir="auto">❓ ${esc(x.text)}</button>`).join('') || '<p class="hint-text">אין כרגע שאלות חדשות. גרסה חדשה או ראיה חדשה יכולות לפתוח שאלות.</p>'}
         </div>
         <div class="sheet-foot">${
           left <= 0
             ? '<p class="caution">נגמרו השאלות למערכה הזו. הטחת ראיות עדיין אפשרית.</p>'
             : q
-              ? `<p dir="auto">לשאול: «${esc(q.text)}»? שאלה אחת מהתקציב. יישארו לכם <b>${left - 1}</b>.</p><button class="btn primary" data-act="ask" data-q="${esc(q.id)}">שאל (נשארו ${left})</button>`
+              ? `<p dir="auto">לשאול: «${esc(q.text)}»? שאלה אחת מהתקציב. יישארו לכם <b>${left - 1}</b>.</p><button class="btn primary" data-act="ask" data-q="${esc(q.id)}">לשאול (נשארו ${left})</button>`
               : `<p class="hint-text">בחרו שאלה. נשארו <b>${left}</b> שאלות במערכה הזו.</p>`
         }</div></div>`;
     }
@@ -178,7 +178,7 @@ export function mount(root, ctx) {
     const list = [...view.pinned].sort((a, b) => (b.link === s.id) - (a.link === s.id));
     const linked = list.filter((p) => p.link === s.id).length;
     const ev = view.pinned.find((p) => p.id === room.ev);
-    const cost = view.budgetLeft > 0 ? `הטחה שגויה עולה שאלה אחת (נשארו ${view.budgetLeft}).` : `אין שאלות בתקציב: הטחה שגויה משתיקה את החשוד לזמן מה.`;
+    const cost = view.budgetLeft > 0 ? `הטחה שגויה עולה שאלה אחת (נשארו ${view.budgetLeft}).` : `נגמרו השאלות: הטחה שגויה תשתיק את החשוד לזמן מה.`;
     const row = (p) =>
       `<button class="option ev ${room.ev === p.id ? 'sel' : ''}" data-act="confront-pick" data-ev="${esc(p.id)}"><b dir="auto">${p.owner === 'victim' ? '📱' : '🗂️'} ${esc(p.title)}</b><small dir="auto">${esc(p.short)}</small></button>`;
     return `<div class="sheet-back" data-act="sheet-close"></div><div class="sheet" role="dialog" aria-label="הטחת ראיה" data-sheet="confront">
@@ -189,12 +189,12 @@ export function mount(root, ctx) {
           list.length
             ? (linked ? `<div class="ev-label">מקושר ל${esc(s.short)}</div>` : '') +
               list.map((p, i) => (linked && i === linked ? '<div class="ev-label">שאר הלוח</div>' : '') + row(p)).join('')
-            : '<p class="hint-text">אין כלום על הלוח. מסמנים ב-📌 (בשני הטלפונים), ואז אפשר להטיח.</p>'
+            : '<p class="hint-text">הלוח ריק. מסמנים ראיות ב-📌 (בכל אחד מהטלפונים), ואז אפשר להטיח.</p>'
         }
       </div>
       <div class="sheet-foot">${
         ev
-          ? `<p dir="auto">להטיח את «${esc(ev.title)}»?</p><p class="caution" data-cost>${cost}</p><button class="btn danger" data-act="confront" data-ev="${esc(ev.id)}">הטח</button>`
+          ? `<p dir="auto">להטיח את «${esc(ev.title)}»?</p><p class="caution" data-cost>${cost}</p><button class="btn danger" data-act="confront" data-ev="${esc(ev.id)}">להטיח</button>`
           : `<p class="hint-text" data-cost>${list.length ? 'בחרו ראיה. ' + cost : ''}</p>`
       }</div></div>`;
   }
@@ -209,10 +209,10 @@ export function mount(root, ctx) {
     let dock;
     if (cooling(it)) {
       closeSheet();
-      dock = `<div class="cooldown">${esc(s.short)} לא מוכן/ה לדבר עוד <b data-until="${it.cooldownUntil}"></b></div>`;
+      dock = `<div class="cooldown">${esc(s.short)} ${byGender(s, 'לא מוכן לדבר עוד', 'לא מוכנה לדבר עוד', 'לא עונה כרגע. אפשר לנסות שוב בעוד')} <b data-until="${it.cooldownUntil}"></b></div>`;
     } else {
       dock = `${claim ? `<div class="picked"><span dir="auto">נבחר: «${esc(claim.text)}»</span><button class="hdr-btn" data-act="claim" data-claim="${esc(claim.id)}" aria-label="ביטול הבחירה">✕</button></div>` : '<div class="picked none">כדי להטיח ראיה: הקישו על משפט מהגרסה הנוכחית</div>'}
-        <div class="row"><button class="btn two" data-act="ask-open"><span>❓ שאלות (${it.questions.length})</span><small>נותרו ${view.budgetLeft} בתקציב</small></button><button class="btn danger" data-act="confront-open" ${claim ? '' : 'data-dim'}>📌 הטח ראיה</button></div>`;
+        <div class="row"><button class="btn two" data-act="ask-open"><span>❓ שאלות (${it.questions.length})</span><small>נשארו ${view.budgetLeft}</small></button><button class="btn danger" data-act="confront-open" ${claim ? '' : 'data-dim'}>📌 להטיח ראיה</button></div>`;
     }
     return `${top(s.name, 'suspects')}<div class="body room" data-scroll>
       <div class="sus-head"><span class="avatar big" style="background:${esc(s.color)}">${esc(s.emoji)}</span><div><b dir="auto">${esc(s.name)}</b><small dir="auto">${esc(s.role)} · ${esc(s.desc)}</small></div></div>
@@ -222,7 +222,7 @@ export function mount(root, ctx) {
 
   function searchResults() {
     const q = ui.q.trim();
-    if (q.length < 2) return '<div class="empty">מחפשים בכל המסמכים והתמלילים שפתוחים בתיק הזה.<br>לפחות שתי אותיות.</div>';
+    if (q.length < 2) return '<div class="empty">מחפשים בכל המסמכים והתמלילים שפתוחים בתיק המשטרה.<br>הקלידו לפחות שתי אותיות.</div>';
     const out = [];
     const push = (icon, where, text, tab, id, k) => {
       const sn = snippet(text, q);
@@ -247,11 +247,11 @@ export function mount(root, ctx) {
       });
     }
     if (!out.length) return '<div class="empty">לא נמצא כלום. זכרו שהטלפון השני רואה דברים אחרים.</div>';
-    return `<div class="res-count">${out.length >= 60 ? 'מוצגות 60 התוצאות הראשונות' : `${out.length} תוצאות`}</div>${out.join('')}`;
+    return `<div class="res-count">${out.length >= 60 ? 'מוצגות 60 התוצאות הראשונות' : plural(out.length, 'תוצאה אחת', 'תוצאות')}</div>${out.join('')}`;
   }
 
   function search() {
-    return `${top('חיפוש בתיק')}<div class="searchbar"><input type="search" class="search-input" data-keep="search" data-search dir="auto" placeholder="חיפוש במסמכים ובתמלילים" aria-label="חיפוש" value="${esc(ui.q)}" autocomplete="off" enterkeyhint="search"></div>
+    return `${top('חיפוש בתיק המשטרה')}<div class="searchbar"><input type="search" class="search-input" data-keep="search" data-search dir="auto" placeholder="חיפוש במסמכים ובתמלילים" aria-label="חיפוש" value="${esc(ui.q)}" autocomplete="off" enterkeyhint="search"></div>
       <div class="body results" data-scroll><div data-dyn="results">${searchResults()}</div></div>`;
   }
 

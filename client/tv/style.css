@@ -172,7 +172,7 @@ body.role-tv { background: #0b0e13; color: #eef1f6; overflow: hidden; cursor: no
 
 /* ---------- קול, ניתוק, טוסטים ---------- */
 .tv-sound-chip { position: absolute; bottom: .5rem; left: .6rem; z-index: 9; cursor: pointer; font: inherit; font-size: 1.32rem; color: #eef1f6; background: rgba(27, 34, 48, .92); border: .1rem solid #3a4558; border-radius: 999px; padding: .2rem 1rem; opacity: .85; }
-body.role-tv.offline::after { content: "⚠ אין חיבור לשרת · מתחבר מחדש…"; position: fixed; top: calc(var(--tv-sy) + .8rem); left: 50%; right: auto; bottom: auto; transform: translateX(-50%); width: max-content;
+body.role-tv.offline::after { content: "⚠ אין חיבור · מתחברים מחדש…"; position: fixed; top: calc(var(--tv-sy) + .8rem); left: 50%; right: auto; bottom: auto; transform: translateX(-50%); width: max-content;
   background: #b45309; color: #fff; font-size: 1.7rem; font-weight: 700; padding: .4rem 1.6rem; border-radius: 999px; box-shadow: 0 .5rem 2rem rgba(0, 0, 0, .6); z-index: 100; }
 body.role-tv #toasts { bottom: calc(var(--tv-sy) + 4.5rem); }
 body.role-tv #toasts .toast { font-size: 1.6rem; padding: .5rem 1.6rem; max-width: 80vw; }

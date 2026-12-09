@@ -10,6 +10,11 @@ const DOSSIER_HOLD_MS = 180000; // תיק חשוד נשאר עד שהסבב חו
 const TL_PAGE_MS = 12000; // דפדוף ציר הזמן
 const TL_NEW_MS = 60000; // הדגשת רשומה חדשה בציר הזמן
 const CORK_PAGE_MS = 15000; // דפדוף לוח הראיות
+const ORDINAL = ['ראשונה', 'שנייה', 'שלישית', 'רביעית', 'חמישית'];
+/** להקראה: "מערכה 2" -> "מערכה שנייה" (מנוע הדיבור קורא ספרות במגדר שגוי) */
+const spokenAct = (title) => String(title || '').replace(/מערכה (\d+)/, (m, d) => (ORDINAL[d - 1] ? `מערכה ${ORDINAL[d - 1]}` : m));
+const plural = (n, one, many) => (n === 1 ? one : `${n} ${many}`);
+const byGender = (s, m, f, neutral) => (s?.gender === 'm' ? m : s?.gender === 'f' ? f : neutral);
 const PHONE = { victim: '📱 הטלפון של הקורבן', police: '🗂️ תיק המשטרה' };
 
 const esc = (s) =>
@@ -163,7 +168,7 @@ export function mount(root) {
       <div class="tv-over" data-slot="paused"></div>
       <div class="tv-over" data-slot="banner"></div>
     </div>
-    <button type="button" class="tv-sound-chip">🔊 לחצו כאן או על מקש כלשהו להפעלת קול</button>
+    <button type="button" class="tv-sound-chip">🔊 לחצו כאן או על מקש כלשהו להפעלת הקול</button>
   </div>`;
   const stage = root.querySelector('.tv-stage');
   const slot = (n) => root.querySelector(`[data-slot=${n}]`);
@@ -246,7 +251,7 @@ export function mount(root) {
     put(
       $('[data-r=next]'),
       !both
-        ? 'כל טלפון סורק קוד אחד ולוחץ ״התחל״'
+        ? 'כל טלפון סורק קוד אחד ולוחץ ״כניסה״'
         : view.votes.victim || view.votes.police
           ? 'מחכים לטלפון השני…'
           : 'שניכם מחוברים. לחצו ״מוכנים להתחיל״ בשני הטלפונים',
@@ -285,7 +290,7 @@ export function mount(root) {
           return `<div class="sus tv-sus ${mode === 'suspect' && dossier === s.id ? 'tv-sus-on' : ''}" data-suspect="${esc(s.id)}" style="--c:${esc(s.color)}">
             <div class="tv-face">${esc(s.emoji)}</div>
             <div class="tv-sus-info"><b class="tv-sus-name">${esc(many ? s.short : s.name)}</b>${many ? '' : `<span class="tv-sus-role">${esc(s.role)}</span>`}
-              <div class="tv-sus-cnt">${pins ? `<span class="tv-pins" data-n="${pins}">📌${pins}</span>` : ''}${s.breaks ? `<span class="tv-breaks" data-n="${s.breaks}">שקר${many ? '' : ' '}×${s.breaks}</span>` : ''}</div>
+              <div class="tv-sus-cnt">${pins ? `<span class="tv-pins" data-n="${pins}">📌${pins}</span>` : ''}${s.breaks ? `<span class="tv-breaks" data-n="${s.breaks}">💥${many ? '' : ' '}×${s.breaks}</span>` : ''}</div>
             </div></div>`;
         })
         .join(''),
@@ -296,7 +301,7 @@ export function mount(root) {
   const tlRow = (t, now) => {
     const s = susOf(t.suspect);
     const fresh = (tlNew[t.id] || 0) > now;
-    return `<div class="tv-tl ${t.claim ? 'tv-claim' : ''} ${fresh ? 'tv-new' : ''}" data-id="${esc(t.id)}" style="${s ? `--c:${esc(s.color)}` : ''}"><time>${esc(t.time)}</time><span class="tv-tl-text">${fresh ? '<em class="tv-new-mark">חדש</em> ' : ''}${esc(t.text)}${t.place ? ` <span class="tv-place">📍 ${esc(t.place)}</span>` : ''}${t.claim ? ` <span class="tv-claim-mark">לפי דברי ${s ? esc(s.short) : 'החשוד/ה'}</span>` : ''}</span></div>`;
+    return `<div class="tv-tl ${t.claim ? 'tv-claim' : ''} ${fresh ? 'tv-new' : ''}" data-id="${esc(t.id)}" style="${s ? `--c:${esc(s.color)}` : ''}"><time>${esc(t.time)}</time><span class="tv-tl-text">${fresh ? '<em class="tv-new-mark">חדש</em> ' : ''}${esc(t.text)}${t.place ? ` <span class="tv-place">📍 ${esc(t.place)}</span>` : ''}${t.claim ? ` <span class="tv-claim-mark">${s ? `לפי דברי ${esc(s.short)}` : 'לפי הגרסה'}</span>` : ''}</span></div>`;
   };
   const tlDay = (d, cont) => `<div class="tv-tl-day">${esc(view.dayLabels[d] || '')}${cont ? ' · המשך' : ''}</div>`;
 
@@ -438,17 +443,17 @@ export function mount(root) {
       const claims = (view.statements && view.statements[s.id]) || [];
       const ev = view.pinned.filter((p) => p.link === s.id);
       html = `<div class="tv-spot tv-dossier" data-mode="suspect" data-suspect="${esc(s.id)}" style="--c:${esc(s.color)}">
-        <div class="tv-dossier-head"><div class="tv-face">${esc(s.emoji)}</div><div class="tv-dossier-id"><div class="tv-kicker">תיק חשוד</div><h3>${esc(s.name)}</h3><span class="tv-dossier-role">${esc(s.role)}</span></div></div>
+        <div class="tv-dossier-head"><div class="tv-face">${esc(s.emoji)}</div><div class="tv-dossier-id"><div class="tv-kicker">כרטיס חשוד</div><h3>${esc(s.name)}</h3><span class="tv-dossier-role">${esc(s.role)}</span></div></div>
         <div class="tv-dossier-sub"><span>הגרסה הנוכחית</span>${s.breaks ? `<span class="tv-breaks" data-n="${s.breaks}">גרסה נשברה ×${s.breaks}</span>` : ''}</div>
-        <ul class="tv-claims">${claims.map((t) => `<li>${esc(t)}</li>`).join('') || '<li class="tv-muted">עוד לא נחקר/ה.</li>'}</ul>
+        <ul class="tv-claims">${claims.map((t) => `<li>${esc(t)}</li>`).join('') || `<li class="tv-muted">${byGender(s, 'עוד לא נחקר.', 'עוד לא נחקרה.', 'אין עדיין גרסה.')}</li>`}</ul>
         ${ev.length ? `<div class="tv-dossier-sub"><span>ראיות שקישרתם · ${ev.length}</span></div><ul class="tv-dossier-ev">${ev.map((p) => `<li data-ev="${esc(p.id)}">📌 ${esc(p.title)}</li>`).join('')}</ul>` : ''}
       </div>`;
     } else {
       const sp = pinOf(spot);
       const s = sp && susOf(sp.link);
       html = sp
-        ? `<div class="tv-spot spot-card" data-mode="evidence" data-ev="${esc(sp.id)}"><div class="tv-kicker">${sp.owner === 'victim' ? '📱 מהטלפון של הקורבן' : '🗂️ מתיק המשטרה'}</div><h3>${esc(sp.title)}</h3><p class="tv-spot-body">${para(sp.detail || sp.short)}</p>${s ? `<span class="tv-linked" style="--c:${esc(s.color)}">קשור ל: ${esc(s.emoji)} ${esc(s.name)}</span>` : ''}</div>`
-        : `<div class="tv-spot tv-spot-empty" data-mode="empty"><div class="tv-kicker">בפוקוס</div><p>מה שתסמנו בטלפונים יופיע כאן.</p></div>`;
+        ? `<div class="tv-spot spot-card" data-mode="evidence" data-ev="${esc(sp.id)}"><div class="tv-kicker">${sp.owner === 'victim' ? '📱 מהטלפון של הקורבן' : '🗂️ מתיק המשטרה'}</div><h3>${esc(sp.title)}</h3><p class="tv-spot-body">${para(sp.detail || sp.short)}</p>${s ? `<span class="tv-linked" style="--c:${esc(s.color)}">מקושר: ${esc(s.emoji)} ${esc(s.name)}</span>` : ''}</div>`
+        : `<div class="tv-spot tv-spot-empty" data-mode="empty"><div class="tv-kicker">בזרקור</div><p>מה שתסמנו בטלפונים יופיע כאן.</p></div>`;
     }
     const mapOk = !!view.map && !(mode === 'suspect' && susOf(dossier));
     const mapEl = $('[data-r=map]');
@@ -504,7 +509,7 @@ export function mount(root) {
       }
     };
     trim(card.querySelector('.tv-dossier-ev'), 1, (n) => `ועוד ${n}…`);
-    trim(card.querySelector('.tv-claims'), 2, (n) => `ועוד ${n} משפטים, בטלפון…`);
+    trim(card.querySelector('.tv-claims'), 2, (n) => (n === 1 ? 'ועוד משפט אחד, בטלפון…' : `ועוד ${n} משפטים, בטלפון…`));
   }
 
   function fillBoard() {
@@ -523,7 +528,7 @@ export function mount(root) {
     const votes = (view.votes.victim ? 1 : 0) + (view.votes.police ? 1 : 0);
     put(
       $('[data-r=status]'),
-      `${votes && !view.isLastAct ? `<span class="tv-votes" data-n="${votes}">🍽️ מוכנים למערכה הבאה: ${votes}/2</span>` : ''}<span class="tv-budget" data-n="${view.budgetLeft}">❓ שאלות שנותרו: ${view.budgetLeft}</span>`,
+      `${votes && !view.isLastAct ? `<span class="tv-votes" data-n="${votes}">🍽️ מוכנים למערכה הבאה: ${votes}/2</span>` : ''}<span class="tv-budget" data-n="${view.budgetLeft}">❓ שאלות שנשארו: ${view.budgetLeft}</span>`,
     );
   }
 
@@ -550,7 +555,7 @@ export function mount(root) {
             ${row('motive', 'מניע', esc(acc.motives.find((m) => m.id === p.motive)?.text || ''))}
             ${row('method', 'איך', esc(acc.methods.find((m) => m.id === p.method)?.text || ''))}
           </div>
-          <div class="tv-acc-wait">הוגשה מ${PHONE[p.by] || ''}. ${PHONE[other] || ''}: מאשרים או דוחים בטלפון.</div>
+          <div class="tv-acc-wait">הגיש: ${PHONE[p.by] || ''}. ${PHONE[other] || ''} צריך לאשר או לדחות.</div>
         </div></div>`,
       )
     )
@@ -600,7 +605,7 @@ export function mount(root) {
     add(
       'verdict',
       `<div class="tv-kicker">ההאשמה שלכם</div><div class="tv-verdicts">${v('culprit', 'מי')}${v('motive', 'מניע')}${v('method', 'איך')}</div>
-       <div class="tv-scoreline">${stars} · ${r.score}/3 נכונים${r.proofScore !== undefined ? ` · ${r.proofScore}/3 הוכחות` : ''}</div>`,
+       <div class="tv-scoreline">${stars} · ${r.score}/3 תשובות נכונות${r.proofScore !== undefined ? ` · ${r.proofScore}/3 הוכחות` : ''}</div>`,
       `${r.guess.culprit} ${r.guess.motive} ${r.guess.method} x x x x x x`,
     );
     // 3. מה באמת קרה
@@ -635,7 +640,7 @@ export function mount(root) {
       w += n;
     }
     if (g.length) groups.push(g);
-    const stats = `<div class="tv-stats">⏱ ${fmtClock(r.stats.clock)} · 💡 ${r.stats.hints} רמזים · ❓ ${r.stats.questions} שאלות · 📌 ${r.stats.pinned} על הלוח</div>`;
+    const stats = `<div class="tv-stats">⏱ ${fmtClock(r.stats.clock)} · 💡 ${plural(r.stats.hints, 'רמז אחד', 'רמזים')} · ❓ ${plural(r.stats.questions, 'שאלה אחת', 'שאלות')} · 📌 ${r.stats.pinned} על הלוח</div>`;
     groups.forEach((grp, i) =>
       add(
         'secrets',
@@ -846,7 +851,7 @@ export function mount(root) {
           if (big && v.phase === 'play') {
             const newAct = big.kind === 'act' && v.act !== prev.act;
             showBanner(big, newAct ? v.actIntro : '');
-            if (newAct && v.actIntro) setTimeout(() => sound.say(`${v.acts[v.act - 1]?.title || ''}. ${v.actIntro}`), 900);
+            if (newAct && v.actIntro) setTimeout(() => sound.say(`${spokenAct(v.acts[v.act - 1]?.title)}. ${v.actIntro}`), 900);
           }
         }
       }

@@ -4,6 +4,13 @@ import { met, normCode } from './caseLoader.js';
 
 export const PHONES = ['victim', 'police'];
 const other = (role) => (role === 'victim' ? 'police' : 'victim');
+/** שגיאת "החשוד בשתיקה": בשם ובמגדר כשיש, ובנוסח ניטרלי כשאין */
+const silent = (c, sid) => {
+  const s = c.suspects.find((x) => x.id === sid);
+  if (s?.gender === 'm') return `${s.name} מסרב לדבר כרגע`;
+  if (s?.gender === 'f') return `${s.name} מסרבת לדבר כרגע`;
+  return 'אין תשובה כרגע. נסו שוב בעוד רגע';
+};
 const LOCK_TRIES = 3;
 const LOCK_WAIT_MS = 60000;
 
@@ -164,7 +171,7 @@ export function applyAction(c, idx, state, role, a) {
       return changed ? { ok: true } : { ok: true, silent: true };
     }
     case 'pause': {
-      if (!playing) return { error: 'המשחק לא פעיל' };
+      if (!playing) return { error: 'המשחק עוד לא התחיל או שכבר הסתיים' };
       state.paused = !!a.on;
       return { ok: true };
     }
@@ -183,13 +190,13 @@ export function applyAction(c, idx, state, role, a) {
       return { ok: true, undoable: true };
     }
     case 'pin': {
-      if (!playing) return { error: 'המשחק לא פעיל' };
+      if (!playing) return { error: 'המשחק עוד לא התחיל או שכבר הסתיים' };
       const e = idx.ev[a.ev];
       if (!e) return { error: 'פריט לא קיים' };
       if (e.owner !== role || !idx.items[e.container].visible(state)) return { error: 'הפריט לא זמין' };
       if (isPinned(a.ev)) return { ok: true, silent: true };
       if (state.pinned.filter((p) => p.by === role).length >= boardSlots(c))
-        return { error: `הלוח שלך מלא (${boardSlots(c)} מקומות). הסירו משהו כדי לפנות מקום` };
+        return { error: `כל ${boardSlots(c)} המקומות שלך על הלוח תפוסים. כדי לסמן עוד, מסירים פריט` };
       state.pinned.push({ ev: a.ev, by: role });
       setFlag(state, `pin:${a.ev}`);
       state.focus = a.ev;
@@ -200,7 +207,7 @@ export function applyAction(c, idx, state, role, a) {
       return { ok: true, undoable: true };
     }
     case 'unpin': {
-      if (!playing) return { error: 'המשחק לא פעיל' };
+      if (!playing) return { error: 'המשחק עוד לא התחיל או שכבר הסתיים' };
       const i = state.pinned.findIndex((p) => p.ev === a.ev);
       if (i < 0) return { ok: true, silent: true };
       state.pinned.splice(i, 1);
@@ -209,8 +216,8 @@ export function applyAction(c, idx, state, role, a) {
       return { ok: true, undoable: true };
     }
     case 'link': {
-      if (!playing) return { error: 'המשחק לא פעיל' };
-      if (!isPinned(a.ev)) return { error: 'הפריט לא על הלוח' };
+      if (!playing) return { error: 'המשחק עוד לא התחיל או שכבר הסתיים' };
+      if (!isPinned(a.ev)) return { error: 'הפריט כבר לא על הלוח' };
       if (a.suspect && !c.suspects.some((s) => s.id === a.suspect)) return { error: 'חשוד לא קיים' };
       if (a.suspect) state.links[a.ev] = a.suspect;
       else delete state.links[a.ev];
@@ -223,7 +230,7 @@ export function applyAction(c, idx, state, role, a) {
         if (state.focusSuspect === a.suspect) return { ok: true, silent: true };
         state.focusSuspect = a.suspect;
       } else {
-        if (!isPinned(a.ev)) return { error: 'הפריט לא על הלוח' };
+        if (!isPinned(a.ev)) return { error: 'הפריט כבר לא על הלוח' };
         state.focus = a.ev;
         state.focusSuspect = null;
       }
@@ -231,7 +238,7 @@ export function applyAction(c, idx, state, role, a) {
       return { ok: true };
     }
     case 'unlock': {
-      if (!playing) return { error: 'המשחק לא פעיל' };
+      if (!playing) return { error: 'המשחק עוד לא התחיל או שכבר הסתיים' };
       const it = idx.items[a.id];
       if (!it || !it.lock || it.owner !== role || !it.listed(state)) return { error: 'אין מה לפתוח' };
       if (`unlock:${a.id}` in state.flags) return { ok: true, silent: true };
@@ -240,7 +247,7 @@ export function applyAction(c, idx, state, role, a) {
       if (!codes.includes(normCode(a.code))) {
         state.lockTries[a.id] = (state.lockTries[a.id] || 0) + 1;
         if (state.lockTries[a.id] % LOCK_TRIES === 0) state.lockUntil[a.id] = state.clock + LOCK_WAIT_MS;
-        return { ok: true, toast: 'קוד שגוי' };
+        return { ok: true, toast: 'זה לא הקוד. נסו שוב' };
       }
       setFlag(state, `unlock:${a.id}`);
       progress(state);
@@ -248,14 +255,14 @@ export function applyAction(c, idx, state, role, a) {
       return { ok: true, undoable: true, toast: 'נפתח! 🔓' };
     }
     case 'ask': {
-      if (!playing) return { error: 'המשחק לא פעיל' };
+      if (!playing) return { error: 'המשחק עוד לא התחיל או שכבר הסתיים' };
       if (role !== 'police') return { error: 'רק תיק המשטרה מנהל חקירות' };
       const qi = idx.questions[a.q];
       if (!qi) return { error: 'שאלה לא קיימת' };
       const sid = qi.suspect;
       if (state.asked[a.q]) return { ok: true, silent: true };
       if (!askable(c, state, sid).some((q) => q.id === a.q)) return { error: 'השאלה לא זמינה' };
-      if ((state.cooldown[sid] || 0) > state.clock) return { error: 'החשוד מסרב לדבר כרגע' };
+      if ((state.cooldown[sid] || 0) > state.clock) return { error: silent(c, sid) };
       if (state.budgetLeft <= 0) return { error: 'נגמרו השאלות למערכה הזו' };
       state.budgetLeft -= 1;
       state.asked[a.q] = true;
@@ -266,7 +273,7 @@ export function applyAction(c, idx, state, role, a) {
     }
     case 'confront': {
       // מטיחים ראיה מהלוח במשפט מסוים בגרסה הנוכחית של החשוד
-      if (!playing) return { error: 'המשחק לא פעיל' };
+      if (!playing) return { error: 'המשחק עוד לא התחיל או שכבר הסתיים' };
       if (role !== 'police') return { error: 'רק תיק המשטרה מנהל חקירות' };
       const sid = a.suspect;
       const sus = c.interrogations.suspects[sid];
@@ -275,7 +282,7 @@ export function applyAction(c, idx, state, role, a) {
       const claim = (cur.claims || []).find((x) => x.id === a.claim);
       if (!claim) return { error: 'בחרו משפט מהגרסה הנוכחית' };
       if (!isPinned(a.ev)) return { error: 'אפשר להטיח רק מה שעל הלוח' };
-      if ((state.cooldown[sid] || 0) > state.clock) return { error: 'החשוד מסרב לדבר כרגע' };
+      if ((state.cooldown[sid] || 0) > state.clock) return { error: silent(c, sid) };
       const bi = (claim.breaks || []).findIndex((b) => b.evidence === a.ev);
       if (bi >= 0) {
         const br = claim.breaks[bi];
@@ -310,7 +317,7 @@ export function applyAction(c, idx, state, role, a) {
       return { ok: true, undoable: true };
     }
     case 'hint': {
-      if (!playing) return { error: 'המשחק לא פעיל' };
+      if (!playing) return { error: 'המשחק עוד לא התחיל או שכבר הסתיים' };
       const h = (c.hints || []).find(
         (h) =>
           (!a.suspect || h.suspect === a.suspect) &&
@@ -318,13 +325,13 @@ export function applyAction(c, idx, state, role, a) {
           !met(h.done, state) &&
           (state.hints[h.id] || 0) < h.levels.length,
       );
-      if (!h) return { error: a.suspect ? 'אין כרגע רמז חדש על החשוד הזה' : 'אין כרגע רמז חדש. נסו להצליב את מה שכבר יש לכם' };
+      if (!h) return { error: a.suspect ? 'אין כרגע רמז חדש בכיוון הזה. נסו ״מה שהכי דחוף״' : 'אין כרגע רמז חדש. נסו להצליב את מה שכבר יש לכם' };
       state.hints[h.id] = (state.hints[h.id] || 0) + 1;
       if (!state.hintOrder.includes(h.id)) state.hintOrder.push(h.id);
       return { ok: true, undoable: true };
     }
     case 'propose': {
-      if (!playing) return { error: 'המשחק לא פעיל' };
+      if (!playing) return { error: 'המשחק עוד לא התחיל או שכבר הסתיים' };
       if (state.act < lastAct(c)) return { error: 'האשמה אפשרית רק במערכה האחרונה' };
       const acc = c.meta.accusation;
       if (
@@ -332,15 +339,15 @@ export function applyAction(c, idx, state, role, a) {
         !acc.motives.some((m) => m.id === a.motive) ||
         !acc.methods.some((m) => m.id === a.method)
       )
-        return { error: 'יש לבחור מי, מניע ואיך' };
+        return { error: 'בחרו מי, מניע ואיך' };
       const proof = {};
       for (const k of ['culprit', 'motive', 'method']) {
         const list = Array.isArray(a.proof?.[k]) ? [...new Set(a.proof[k])] : [];
-        if (list.length < 1 || list.length > 2 || !list.every(isPinned)) return { error: 'לכל טענה מצמידים ראיה אחת או שתיים מהלוח' };
+        if (list.length < 1 || list.length > 2 || !list.every(isPinned)) return { error: 'לכל סעיף מצמידים ראיה אחת או שתיים מהלוח' };
         proof[k] = list;
       }
       state.proposal = { by: role, culprit: a.culprit, motive: a.motive, method: a.method, proof };
-      notify(state, [other(role)], { icon: '⚖️', title: 'האשמה ממתינה לאישורך', body: 'הטלפון השני הגיש האשמה סופית.', open: { app: 'panel', tab: 'act' } });
+      notify(state, [other(role)], { icon: '⚖️', title: 'האשמה ממתינה לאישור', body: 'הטלפון השני הגיש האשמה סופית.', open: { app: 'panel', tab: 'act' } });
       return { ok: true, undoable: true };
     }
     case 'reject': {
@@ -360,7 +367,7 @@ export function applyAction(c, idx, state, role, a) {
       return { ok: true, undoable: true };
     }
   }
-  return { error: 'פעולה לא מוכרת' };
+  return { error: 'משהו השתבש. רעננו את הדף ונסו שוב' };
 }
 
 /** מקדם את שעון המשחק ומפעיל אירועים מתוזמנים. מחזיר true אם משהו השתנה. */

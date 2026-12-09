@@ -1,5 +1,5 @@
 // הטלפון של הקורבן: מסך בית, הודעות, גלריה, פתקים, חיפוש ומטה החקירה.
-import { esc, markText, snippet, tts, sfx, toast, store, makeClock, makeNotifier, makeFeedWatch, makeRouter, makeSeenTracker, renderKeepScroll, tickTimers, bindHold, forgetScroll } from '../shared/util.js';
+import { esc, plural, markText, snippet, tts, sfx, toast, store, makeClock, makeNotifier, makeFeedWatch, makeRouter, makeSeenTracker, renderKeepScroll, tickTimers, bindHold, forgetScroll } from '../shared/util.js';
 import { newPanelState, fixPanelState, panelHTML, panelAction, panelBadge, lobbyHTML, overlayHTML, endingHTML, pinButton, miniPin, pauseButton, lockHTML, unlockAction } from '../shared/panel.js';
 
 const PARENT = { chat: 'chats', photo: 'gallery', note: 'notes' };
@@ -73,7 +73,7 @@ export function mount(root, ctx) {
     const cur = PARENT[ui.screen] || ui.screen;
     const b = (screen, icon, label, badge) =>
       `<button class="${cur === screen ? 'sel' : ''}" data-act="go" data-screen="${screen}" ${cur === screen ? 'aria-current="page"' : ''}><span>${icon}${badge ? `<i class="badge">${badge}</i>` : ''}</span>${label}</button>`;
-    return `<nav class="vnav" aria-label="ניווט">${b('chats', '💬', 'הודעות', c.chats)}${b('gallery', '🖼️', 'גלריה', c.gallery)}${b('notes', '📝', 'פתקים', c.notes)}${b('search', '🔎', 'חיפוש', 0)}${b('panel', '🔍', 'המטה', c.panel)}</nav>`;
+    return `<nav class="vnav" aria-label="ניווט">${b('chats', '💬', 'הודעות', c.chats)}${b('gallery', '🖼️', 'גלריה', c.gallery)}${b('notes', '📝', 'פתקים', c.notes)}${b('search', '🔎', 'חיפוש', 0)}${b('panel', '🕵️', 'המטה', c.panel)}</nav>`;
   }
 
   function home(p) {
@@ -90,7 +90,7 @@ export function mount(root, ctx) {
         ${app('chats', '💬', 'הודעות', c.chats, 'wa')}
         ${app('gallery', '🖼️', 'גלריה', c.gallery, 'gal')}
         ${app('notes', '📝', 'פתקים', c.notes, 'nt')}
-        ${app('panel', '🔍', 'מטה החקירה', c.panel, 'hq')}
+        ${app('panel', '🕵️', 'מטה החקירה', c.panel, 'hq')}
       </div>
     </div>`;
   }
@@ -126,7 +126,7 @@ export function mount(root, ctx) {
       if (m.kind === 'voice') {
         const open = transcripts[m.id] || (t.mark && m.transcript);
         inner += `<div class="voice ${playing === m.id ? 'playing' : ''}"><button class="voice-play" data-act="voice" data-id="${esc(m.id)}" aria-label="${playing === m.id ? 'עצירה' : 'השמעת ההודעה הקולית'}">${playing === m.id ? '⏸' : '▶'}</button><span class="wave"></span><small>${esc(m.duration || '')}</small></div>
-          ${open ? `<div class="transcript" dir="auto">${tx(m.transcript)}</div>` : `<button class="linkbtn" data-act="transcript" data-id="${esc(m.id)}">הצג תמלול</button>`}`;
+          ${open ? `<div class="transcript" dir="auto">${tx(m.transcript)}</div>` : `<button class="linkbtn" data-act="transcript" data-id="${esc(m.id)}">לקרוא תמלול</button>`}`;
       }
       if (m.text) inner += `<span dir="auto">${tx(m.text)}</span>`;
     }
@@ -175,7 +175,7 @@ export function mount(root, ctx) {
   function gallery(p) {
     const normal = p.gallery.filter((g) => !g.deleted);
     const del = p.gallery.filter((g) => g.deleted);
-    return `${statusBar()}${header('גלריה', `${normal.length} פריטים`)}<div class="gallery" data-scroll>
+    return `${statusBar()}${header('גלריה', plural(normal.length, 'פריט אחד', 'פריטים'))}<div class="gallery" data-scroll>
       <div class="grid">${normal.map(thumb).join('')}</div>
       ${del.length ? `<h4>נמחקו לאחרונה</h4><div class="grid">${del.map(thumb).join('')}</div>` : ''}
     </div>`;
@@ -212,7 +212,7 @@ export function mount(root, ctx) {
 
   function searchResults(p) {
     const q = ui.q.trim();
-    if (q.length < 2) return '<div class="empty">מחפשים בכל ההודעות, הפתקים והתמונות שפתוחים בטלפון הזה.<br>לפחות שתי אותיות.</div>';
+    if (q.length < 2) return '<div class="empty">מחפשים בכל ההודעות, הפתקים והתמונות שפתוחים בטלפון הזה.<br>הקלידו לפחות שתי אותיות.</div>';
     const out = [];
     const push = (icon, where, text, screen, id, k) => {
       const sn = snippet(text, q);
@@ -238,7 +238,7 @@ export function mount(root, ctx) {
       else push('🖼️', 'גלריה', g.title, 'photo', g.id);
     }
     if (!out.length) return '<div class="empty">לא נמצא כלום. זכרו שהטלפון השני רואה דברים אחרים.</div>';
-    return `<div class="res-count">${out.length >= 60 ? 'מוצגות 60 התוצאות הראשונות' : `${out.length} תוצאות`}</div>${out.join('')}`;
+    return `<div class="res-count">${out.length >= 60 ? 'מוצגות 60 התוצאות הראשונות' : plural(out.length, 'תוצאה אחת', 'תוצאות')}</div>${out.join('')}`;
   }
 
   function search(p) {
