@@ -278,3 +278,340 @@ None is blocking. Everything above is expressible today. Nice-to-have, in order 
 1. A way to mark a TV timeline entry as **superseded** once a flag is set (the 23:10 sighting should be visibly struck out after the turn). Workaround: author it as `kind: "claim"` that is never confirmed, and add a new factual entry on `ver:` Din v3.
 2. Pinnable **system lines** (missed call, "3 unread messages"). Workaround: they stay unpinnable and the adjacent real message carries the evidence.
 3. When a confronted item is a legitimate refuter of the chosen claim but the version is not yet the one that breaks on it, the reply is the generic "early" line. Authors should write the per-suspect `early` text so that it does not sound like a miss.
+
+---
+
+# CASE 2: "החתונה של השנה"
+
+## 2(a) Verdict
+
+1. The core (the DJ, a pre-timed stage effect, aimed at the guest singer, hitting the producer because the clock went back and there were two 01:30s) is original and stays. **No core solution element changes.**
+2. The clock device is under-specified exactly where it matters: every auto-updating source inside the repeated hour is ambiguous as written, so the fall time and four alibis are not well-defined.
+3. Culprit uniqueness leans on "only he could" and on what the others did **not** know. Innocents need positive clearing.
+4. Both twists are dumped at the end of act 2, the culprit confesses in full, and act 3 is bookkeeping. The motive list has no wrong motive that fits the culprit, so picking him picks the motive.
+5. Fixed below: a strict clock protocol, a presence test at the minute the trap was written, reveals re-ordered across three acts (alone → trap → two clocks → wrong target), and near-miss distractors. The second twist is of a different kind from case 1 (identity of the **target**, not of a witness's sighting) and bigger.
+
+## 2(b) Problems and fixes
+
+**P1**
+
+1. **Ambiguous stamps in the repeated hour.** The fitness log "01:40", Shiran's call "01:32–01:52", Tzipi's selfie "01:41", the drone log, the toll charge: all from auto-updating devices, all inside 01:00–02:00, so each could be K or H. *Fix, the clock protocol:*
+   - Exactly three sources never update and are internally unambiguous: **gate system, time-lapse camera, DJ laptop + effects controller.** Nothing in the game ever says so.
+   - Chat messages are disambiguated by **order** only (the suppliers' group reads 01:52, 01:58, 01:03, 01:11).
+   - Exactly two police exports from auto-updating devices carry a UTC offset, as real exports do: the fitness log ("01:40:02 +03:00") and the bride's call log ("+03:00"). The singer's taxi invoice in act 3 carries "+02:00". Nobody comments on it.
+   - Everything else that would fall inside the repeated hour is moved out of it or anchored to a time-lapse frame (Tzipi's selfie shows the white flash behind her; the drone log is replaced by drone **video** in which the flash is visible).
+2. **Uniqueness of the culprit.** "Only he can embed a cue" plus "the others did not know about the slot" is absence of evidence. *Fix:* the cue was written at **22:14** on the booth laptop (show-file metadata [B]). The gate log [B] shows that at 22:14 only the producer, the DJ and the gardener were on the grounds: the photographer left at 21:35, the chef arrived 23:40, the best man 23:55, the groom's mother 00:05, the bride 00:10. Time-lapse frame 22:14 [A]: one man at the booth, laptop open. Every innocent is cleared positively by being elsewhere at the minute that matters.
+3. **Reveals and confession.** `notes.md` ends act 2 with "the trap fired at the wrong hour and she was not the target" and gives the culprit a truthful v4. *Fix:* four reveals over three acts (see 2(e)); the culprit's last version admits a cue and lies about its purpose ("an entrance effect she ordered; I tested it when she said the stage was hers"). The players must prove the real target.
+4. **Checker model.** The culprit is not at the scene at 01:40, and messages with non-monotonic displayed times fail the chronology check. *Fix:* (i) author `solution.crime` as the **writing of the cue**: Saturday 22:10–22:20, place "booth". Culprit there, everyone else covered elsewhere (which is fix 2 anyway). (ii) Use three `day` indices: 0 = Saturday until midnight, 1 = Sunday 00:00–01:59 K, 2 = Sunday from 01:00 H. See 2(h) for the one small engine change this needs.
+5. **Motive list leaks.** All wrong motives belong to other suspects. *Fix:* two wrong motives that fit the DJ: "she was about to expose that his sets are bought playback" and "revenge on her for taking him off stage at 23:00". The second is the near miss; it is refuted by the content of the cue and by his 01:45 message.
+6. **The act-2 turn hangs on one item** (the photographer's phone photo, which exists only after his v3). *Fix:* three more independent routes to "two 01:35s": gate exit 02:15 [B] against her taxi receipt 01:20 [A]; the message order in the suppliers' group [A]; the singer's manager's statement [B] ("sound check 01:30 to 01:50, your producer never showed") against frames 01:30–01:40 [A] that show only the producer on a ladder.
+
+**P2**
+
+7. **Voice notes at 21:50 and 22:05 state the motive outright,** and `notes.md` opens them in act 2. *Fix:* the producer answered the DJ's question by **phone** (a system line "שיחה יוצאת, 3 דקות"). What is visible from act 1 is only her text at 22:06: "ושלא אראה אותך ליד הבמה ב-01:30." Reads as: he knew she would be there. The two voice notes are "restored" in act 3.
+8. **The groom's day.** He wakes in Eilat at dawn and first writes in the evening; "near Sapir" then "jam at Mitzpe Ramon" is not one road. *Fix:* night bus leaves Tel Aviv 01:45 H, he wakes at the Eilat terminal at 07:10, tries his own number all day (the best man has his phone on silent: 31 missed calls, a gag for the epilogue), falls asleep on a beach chair until 15:00 (sunburnt on exactly one half of his face), finds the save-the-date magnet with the producer's number in his jacket at about 20:30. Route: Ketura junction, road 40, Mitzpe Ramon.
+9. **Dry-ice residue** does not survive five hours and CO2 jets leave none. *Fix:* the cue also fires the confetti cannon. Scene report: white confetti on the ladder rungs and in her hair, although the cannons were loaded for the next evening.
+10. **"Cue 18"** in the perfect ending turns a fool into a repeat offender. **CHANGE:** dropped. Stakes in act 3 are social (he volunteers to "take the evening to the end") and comic (the groom), not a second attack.
+11. **Photographer v2 is circular** (broken by a photo he hands over only in v3). *Fix:* v2 is broken by the gap in his own frames or by the producer's instruction to him; the photo is a document gated on his v3.
+12. **Bride v3 leaks "after the clock change" in act 1.** *Fix:* her v2 breaks only on the deposit receipt, a [B] document of act 2.
+13. **Why is this a murder inquiry, and why is there a wedding?** State both in the opening documents: the ladder was found standing neatly four metres from the body; and "חוק 1 של מיקי: האירוע מתקיים. תמיד." All six suspects are at the reception, which is why they can be questioned between courses.
+14. **The 01:50 frame** (the DJ picking up the ladder) would put him in the spotlight in act 1. *Fix:* it arrives in act 2, after the controller log, and plays as a `reaction`.
+15. **Smartwatch with fall detection would have called for help.** *Fix:* a cheap fitness band: step count stops at 01:40 (14,203 steps that night).
+16. **How the gate log names people.** *Fix:* personal gate codes ("חוק 3: כל אחד והקוד שלו"); the full export shows code and owner.
+
+**P3**
+
+17. Staging: the body lies upstage, behind an opaque flower wall, which is why a sound check can happen on the same stage. Say it once, drily, on the map.
+18. Nobody reacted to the effect at 01:40 because the automatic test set had been flashing since 00:30. The chef in the group at 01:52: "מי משחק עם האורות? המשגיח התעורר."
+19. The DJ learns of the death from the venue manager's 07:20 message; he deletes the cue at 07:50.
+20. Table 23 ("חברים של מיקי מהעבודה הקודמת" are her parents): keep it out of the investigation and pay it off in the epilogue only.
+21. Documents: cap at 16 (list in 2(e)).
+22. Spelling: use "טראס" consistently for the lighting truss, and show it on the map.
+
+## 2(c) Master timeline (truth)
+
+Columns: real order top to bottom; "shown as" is what the source prints.
+
+| Real time | Shown as | Event | Source, phone |
+|---|---|---|---|
+| Sat 19:02 | 19:02 | producer sends seating plan v8 | chat [A] |
+| 20:31 | 20:31 | producer enters | gate [B] |
+| 21:05–21:35 | same | photographer in, sets time-lapse (first frame 21:15), out | gate [B] |
+| 21:20 | 21:20 | DJ enters | gate [B] |
+| 21:50 | 21:50 | DJ voice note: what is "א"א" in tomorrow's running order? | [A] act 3 |
+| 21:58 | – | producer phones him, 3 min | system line [A] |
+| 22:06 | 22:06 | producer text: "ושלא אראה אותך ליד הבמה ב-01:30." DJ: "אסי מבין. אסי תמיד מבין. 🙌" | [A] act 1 |
+| 22:12 | 22:12 | bride to producer: surprise for the groom closed? bringing the cash tonight | [A] |
+| **22:14** | 22:14 | **cue 17 added to the show file.** Frame 22:14: one man at the booth | metadata [B], frame [A] |
+| 22:10–22:20 | – | bride at her parents'; groom's mother at home (22:15 message about table 2); chef at the factory dock (delivery note 22:10); photographer on the road; best man and groom at the groom's flat (22:18 group selfie to the producer) | chats [A], delivery note [B] |
+| 23:00 | 23:00 | producer to suppliers: clocks change tonight, whoever is late tomorrow never works with her again | [A] |
+| 23:40 | 23:40 | chef in, with truck | gate |
+| 23:55 | 23:55 | best man, groom, two friends in | gate |
+| Sun 00:05 / 00:10 | same | groom's mother in / bride in (taxi) | gate |
+| 00:20 | 00:20 | frame: chef unloading frozen cartons | [A] |
+| 00:30 | 00:30 | DJ starts the automatic "test set" | controller [B] |
+| 00:50 | 00:50 | bride in a white robe eats standing by the smoker | chef v3 |
+| 01:13 | 01:13 | frame: three men carry a figure with a sack over its head | [A] |
+| 01:15 | 01:15 | best man's car out | gate [B] |
+| 01:20 | – | DJ walks to the smoker | chef v2 |
+| 01:22 | 01:22 | photographer in; flies the drone from the car park to about 01:47 | gate; drone video |
+| 01:30 K | 01:30 | producer up the ladder at the left truss, as her running order says | frame [A] |
+| 01:32–01:52 K | 01:32 +03:00 | bride on a video call with her sister, bridal suite | call log [B] |
+| 01:36 K | 01:36 | frame: a figure in white passes the stage (groom's mother, trying on her suit, on her way to the seating board) | [A] |
+| 01:38 K | 01:38 | chef's voice note to the group; behind him the DJ asks for another cut, and the music changes by itself | [A] |
+| 01:39:30 K | 01:39 | frame: producer alone on the ladder | [A] |
+| **01:40:00 K** | 01:40 | **cue 17 fires:** CO2 jets, strobe, monitor feedback, confetti, 20 s blackout, LED text. Frames: white, black, then a ladder on the floor | controller [B], frames [A] |
+| 01:40 K | 01:40:02 +03:00 | steps stop | fitness log [B] |
+| 01:41 K | 01:41 | groom's mother's selfie with the corrected board; white flash far behind her | [B] |
+| 01:45 K | 01:45 | DJ to producer: "נו? איפה האמן האורח שלך? במה ריקה. הבריז?" | [A] |
+| 01:50 K | 01:50 | frame: DJ lifts the fallen ladder and stands it at the side. He cannot see behind the flower wall | [A] act 2 |
+| 01:52, 01:58 K | same | suppliers' group chatter | [A] |
+| 02:00 K = 01:00 H | | **clock goes back** | |
+| 01:03, 01:11 H | 01:03, 01:11 | suppliers' group chatter (appears after 01:58) | [A] |
+| 01:04 H | 02:04 | groom's mother out | gate |
+| 01:05 H | 02:05 | singer's van in | gate |
+| 01:10 H | – | bride pays the manager cash in the car park (receipt) | [B] act 2 |
+| 01:15 H | 02:15 | bride out | gate |
+| 01:20 H | 01:20 | her taxi pickup; she forwards the receipt to the producer | [A] |
+| 01:25 H | frames stop at 02:25 | photographer switches the time-lapse off, as instructed | frames [A] |
+| 01:30–01:50 H | – | sound check. DJ at the booth, sulking. Manager: "the producer never showed" | manager's statement [B] |
+| 01:35 H | 01:35 | photographer's phone photo through the hedge: singer at the mic, same spot, no ladder | [B] after his v3 |
+| 01:45 H | – | night bus leaves Tel Aviv with the groom asleep | – |
+| 01:55 H | frames resume 02:55 | time-lapse on again | frames [A] |
+| 01:58 H / 02:10 H / 02:20 H | 02:58 / 03:10 / 03:20 | singer out / DJ out / photographer out | gate |
+| 06:30 | 06:30 | the gardener finds her | – |
+| 07:10 | – | groom wakes in Eilat | – |
+| 07:20 | 07:20 | venue manager tells the suppliers' group | [A] |
+| 07:50 | 07:50 | cue 17 deleted from the show file; the controller keeps its own log | metadata [B] |
+| Sun evening | live | reception; play time. Act 1 ≈ 19:30–20:30, act 2 ≈ 20:30–21:45, act 3 ≈ 21:45–22:50; singer due 23:00 | events |
+
+**Who knew what about the 01:30 slot.** Producer: both. Bride: the real one ("after they move the clock, that's what she said"). Photographer: the real one (told to switch off "ב-01:25 החדשה"). DJ: one "01:30", no idea there were two. Chef, groom's mother, best man: nothing.
+
+**Can an innocent be "proved" guilty?** The photographer is the dangerous one (controls time stamps, switched the camera off, was threatened by the victim). Closed by: off the grounds 21:35–01:22 (gate), so not at the laptop at 22:14; his gap is at the instructed time; he knew the correct hour. **Unique proof of the culprit:** (i) metadata 22:14 + gate presence + frame 22:14; (ii) his 01:45 message, which only someone waiting for the singer at the first 01:30 would send; (iii) deletion at 07:50, half an hour after the news; (iv) controller log: source "timecode, DJ line".
+
+## 2(d) Suspect table
+
+| Suspect | Version: lie | Broken by | Phone | Act | Next version says | Finally cleared by |
+|---|---|---|---|---|---|---|
+| **Bride** | v1: "Asleep at my parents' from eleven." | gate log, in 00:10 | B | 1 | v2: "Came to check the chuppah flowers, fifteen minutes." | gate: off the grounds at 22:14; call log; knew the real slot |
+| | v2: "Fifteen minutes." | deposit receipt of the singer's company | B | 2 | v3 truth: the surprise singer, the cash, the kubbeh. "אחרי שמזיזים את השעון, ככה מיקי אמרה." | |
+| **Groom's mother** | v1: "At home. Who goes out the night before her son's wedding?" | gate log, in 00:05 | B | 1 | v2: "I brought the last cheque." | gate at 22:14; selfie with the flash behind her |
+| | v2: "Only the cheque." | the printed seating board with her handwriting (against plan v8 [A]) | B | 2 | v3 truth: re-seating, the white suit, the loan from aunt Bracha (now at table 31) | |
+| | R: bounced cheque | producer's note: instalments already agreed | B / A | 2 | "היא הסכימה. היא רק רצתה שאבקש יפה." | |
+| **Chef** | v1: "Alone at the smoker all night. Saw nobody." | his own 01:38 voice note | A | 1 | v2: "The DJ was with me from 01:20. He asked me not to say he left the booth." Still: "everything is hand-made." | gate: arrived 23:40; voice note |
+| | v2: "Hand-made." | factory delivery note (against the 00:20 frame [A]) | B | 2 | v3 truth: frozen starters; the bride ate at his station. Gated question: "ב-01:39 הוא אמר לי: בוא תראה משהו יפה." | |
+| **Photographer** | v1: "Set the time-lapse at nine and went home. It runs by itself." | gate log, in 01:22 (or the drone video) | B | 1–2 | v2: "A drone reel for my portfolio. I never touched the time-lapse." | gate: out 21:35–01:22 |
+| | v2: "Never touched it." | the gap in the frames (02:25–02:55) **or** the producer's instruction in their chat | A | 2 | v3 truth: switched it off "ב-01:25 החדשה, כמו שביקשה"; sells pictures to a gossip site; hands over the 01:35 photo | |
+| | R: producer's threat "תמונה אחת באתר הזה ואתה גמור" | – | A | 2 | "היא איימה על כולם. זה היה סימן שהיא סופרת אותך." | |
+| **Best man** | v1: "With the groom at his place. Football, sleep." | gate log 01:15 **or** frame 01:13 | B / A | 1 | v2: "A small stag do at the bar. We took him home. He's getting dressed." | gate at 22:14; toll charge |
+| | v2: "He's getting dressed." | the groom's message from Eilat (event, act 2) | A | 2 | v3 truth: the prank; the phone and wallet "for safekeeping"; six bottles | |
+| **DJ** | v1: "At home. Asi needs eight hours before an event." | gate log, in 21:20 | B | 1 | v2: "At the booth all night. Live lighting check, hands on the mixer. Saw nothing." | **not cleared** |
+| | v2: "Hands on the mixer." | chef's 01:38 voice note **or** chef's v2 claim | A / B | 1–2 | v3: "The set is pre-recorded. All of Asi's sets are. Don't tell. I ate at the smoker. Whatever happened on stage, I touched nothing and nothing was programmed." | |
+| | v3: "Nothing was programmed." | effects-controller log (lock L3) **or** show-file metadata | B | 2 | v4 (last): "There was a cue. An entrance effect she asked for. I tested it at the hour she said the stage was hers, so she could see it. I didn't know she'd be on a ladder." | |
+| | v4: "She ordered it; it was for her to see." (`refutedBy`) | reconstructed content of cue 17 [B, act 3]; his 01:45 message [A]; restored voice notes [A, act 3] | B / A | 3 | – | confession only in the epilogue |
+| | R: frame 01:50 | – | A | 2 | "הרמתי סולם שנפל. מה, להשאיר סולם באמצע במה? חוק 4." | |
+| | R: receipt for purchased sets | – | B | 2 | "כולם קונים. אסי לפחות קונה טוב." | |
+
+## 2(e) Beat sheet and content counts
+
+**Act 1, starter (reception): "כולם ישנו בבית".** Question: who was in the garden last night, and why does every one of them say they were not?
+- Texture: phone A is running a wedding. Suppliers who do not know keep asking her things.
+- Mid-act turn (minute 9): the gate log. All six were there.
+- Red herrings land: a figure in white near the stage (01:36); three men carrying a body-shaped thing with a sack on its head (01:13); the bride "left half an hour after".
+- End-of-act reveal (minute 44): fitness log and frames arrive together. At 01:39:30 she is alone on the ladder. At 01:40 she falls. Nobody is within eighty metres. An impossible murder.
+- Cliffhanger: and the groom is not answering his phone.
+- Ready condition: any two v2 reached.
+
+**Act 2, main: "הכול הפקה".** Question: how do you knock a woman off a ladder from the other side of the garden?
+- Minute 3: an unknown number: the groom is in Eilat. Phone A now knows something phone B's best man is lying about.
+- Mid-act turn: lock L3 opens the controller log. 01:40:00, cue 17, source: timecode from the DJ line. It was a machine. And the booth was empty (chef's voice note).
+- Counter-beat (minute 20): the venue manager's statement: without her the DJ does not go on; she was the only one who wanted him. Why would he hurt his patron?
+- The culprit retreats twice: playback confession (his "secret", a decoy), then "a cue she ordered".
+- End-of-act reveal: the photographer's photo. Same spot, same "01:35", a singer at a microphone and no ladder. Two frames of one place at one time that cannot both be true. There were two 01:35s last night.
+- Cliffhanger: so who was supposed to be standing there?
+- Ready condition: `ver:` DJ v4 **and** (`pin:` the 01:35 photo **or** `ver:` bride v3).
+
+**Act 3, dessert: "למי זה היה מיועד".** Question: who was the target?
+- Minute 2: cue 17 reconstructed. Jets aimed at the microphone position, feedback in the vocalist's monitor, LED text: "הבמה הזאת תפוסה".
+- Minute 8: voice notes restored: 21:50 and the producer's answer he never forgave: "מחר אתה עד אחת עשרה ואז יורד. תתמודד."
+- Lock L4: the producer's chat with the singer's manager: "01:30, אחרי הזזת השעון. במה סגורה. בלי ספקים, בלי מצלמות."
+- Final "aha", earned: the running order was in front of them from the first minute. Two lines say 01:30. He aimed at the first one.
+- Live pressure: the manager asks who replaces the producer at 23:00; the DJ offers to "take the evening to the end"; the groom reaches the gate.
+
+**Counts**
+
+| | [A] messages | [A] gallery | [A] notes | [B] documents | [B] versions opened |
+|---|---|---|---|---|---|
+| Act 1 | 92 (suppliers' group 40, six suspect chats 40, live 12) | 12 (set-up photos 6, frames 6) | 4 (running order, rules, seating v8, locked commissions) | 6 | 6 × v1, up to 6 breaks |
+| Act 2 | +36 (groom 8, bride 4, live 14, venue manager chat 6, photographer chat 4) | +8 frames (01:50, the gap, 22:14) | +2 (private running order behind L1, instalments) | +7 | up to 8 breaks |
+| Act 3 | +20 (voice notes 4, L4 chat 8, live 8) | +1 | +0 | +3 | last lie only |
+| Total | ~148 | 21 | 6 | 16 | 20 versions |
+
+[B] documents (16). Act 1: opening report (with rule 1 and the ladder); scene report I; official event sheet (with order number); gate log (event); scene report II (ladder moved, confetti) (event); fitness log (event). Act 2: full gate export with codes; controller log (locked, L3); show-file metadata; printed seating board; factory delivery note; deposit receipt; venue manager's and singer's manager's statements (one document); bride's call log; the 01:35 photo (conditional). That is 9: merge call log into the deposit-receipt bundle and the two statements stay one → 7. Act 3: cue 17 reconstruction; singer's contract and rider (with taxi invoice "+02:00"); pathology.
+
+**Timed events**
+- Act 1: 3' [A] the rabbi: where do I park, and what time is the chuppah; 9' [B] gate log; 16' [A] an aunt who arrived an hour early: "אין פה אף אחד. זה בגלל השעון?"; 22' [A] shared album syncs: frames 00:20, 01:13, 01:36; 30' [A] venue manager: who confirms 550 portions; 36' [B] scene report II; 44' [both] fitness log [B] and frames 01:39–01:41 [A].
+- Act 2: 3' [A] the groom; 8' [B] full gate export; 12' [A] bride: why isn't he answering, the best man says he has been in the shower for two hours; 20' [B] the two statements; 26' [A] groom: a cucumber lorry, near Ketura; 32' [A] rabbi: twenty more minutes; chef: fifth round of mini-burgers; 38' [A] frames 01:50 and the gap; `ver:` photographer v3 + 10 s [B] the 01:35 photo.
+- Act 3: 2' [B] cue 17 reconstructed; 8' [A] voice notes restored; 14' [A] groom: jam at Mitzpe Ramon, the driver asks if there is room for one more; 20' [A] singer's manager: in the car park, on at 23:00, who replaces her; 26' [A] DJ in the group: "אסי מוכן לקחת את הערב עד הסוף אם האורח לא מסתדר. רק אומר."; 34' [A] groom: at the gate.
+
+**Locks**
+
+| Lock | On | Act | Prompt | Code hides in |
+|---|---|---|---|---|
+| L1 note "עמלות" | A | 1 | "מספר ההזמנה בגן" | [B] official event sheet |
+| L2 note "לו"ז פרטי, מיקי בלבד" | A | 2 | "כמו הקוד שלי לשער" | [B] full gate export (code column) |
+| L3 effects-controller log | B | 2 | "קוד ארון הבקרה" | [A] venue manager to the producer: "הקוד של הארון 2580. אל תיתני לדי-ג'יי." |
+| L4 chat with the singer's manager | A | 3 | "מספר הקבלה" | [B] deposit receipt |
+
+L2 holds "23:00: א"א עולה. אסי יורד. (להגיד לו בעדינות. או לא.)" It reads as a motive against her, which is what the near-miss distractor needs.
+
+**Cross-phone moments**
+- Act 1 (7): gate log ↔ six "I was at home" chats; order number → L1; taxi receipt 01:20 ↔ gate exit 02:15; frame 01:13 ↔ gate 01:15; chef's voice note → confront chef, then DJ; ladder "standing four metres away" ↔ frames of her on it; fitness log ↔ frame 01:39:30.
+- Act 2 (10): cabinet code → L3; controller 01:40:00 ↔ white frame; gate code → L2; groom's message → confront best man; plan v8 ↔ printed board; 00:20 frame ↔ delivery note; frame gap ↔ photographer; venue manager's statement ↔ DJ chat; metadata 22:14 ↔ 22:06 text and frame 22:14; the 01:35 photo ↔ frame 01:35.
+- Act 3 (5): receipt number → L4; cue content ↔ 01:45 message; rider ↔ running order's second 01:30; restored voice notes → `refutedBy` of the last lie; manager's live question ↔ contract.
+
+## 2(f) Accusation options
+
+**Motive** (shuffle). Correct: m5.
+
+| # | Option | Fits | Refuted by |
+|---|---|---|---|
+| m1 | She took secret commissions and threatened to expose a supplier | chef | commissions note (L1): she earns from the secret |
+| m2 | She was about to tell the bride what happened to the groom | best man | she never knew: his first message arrives after her death |
+| m3 | She padded the invoices and the paying family found out | groom's mother | instalments note: the family owes her |
+| m4 | She threatened to end the career of whoever leaked pictures | photographer | true threat; he was off the grounds at 22:14 |
+| **m5** | **The sabotage was meant for someone else who was due to stand on that spot at that "hour". She was hit by mistake.** | DJ | **proof:** cue 17 content [B]; 01:45 message [A]; restored voice note [A]; L4 chat [A] |
+| m6 | She was about to reveal that his sets are bought playback | DJ | her rule 12; her chat: "אני יודעת שזה פלייבק, מאמי. בגלל זה אתה אף פעם לא מפספס מעבר." |
+| m7 | Revenge on her for taking him off stage at 23:00 | DJ (near miss) | cue aimed at a microphone and a vocalist's monitor, text addressed to a performer; at 01:45 he asks where the artist is |
+| m8 | To get the wedding called off | groom's mother, bride | their v3 |
+| m9 | She caught a theft from the event stock | best man | her message: "תחזיר שלושה ואני לא ראיתי." |
+
+**Method** (shuffle). Correct: h3.
+
+| # | Option | Refuted by |
+|---|---|---|
+| h1 | Pushed off the ladder | frame 01:39:30 |
+| h2 | Ladder tampered with in advance | scene report II: ladder intact, locks engaged |
+| **h3** | **A stage effect timed in advance, embedded in the set's timecode** | **proof:** controller log [B]; frames 01:40 white/black [A]; scene report II (confetti) [B] |
+| h4 | A stage effect fired by hand from the booth | chef's voice note (booth empty); log source "timecode" |
+| h5 | A blow with a champagne magnum | pathology: fall |
+| h6 | A frozen cut of meat, later smoked and served | the mashgiach's count: forty cuts in, forty out |
+| h7 | Something in the midnight tasting | pathology |
+
+**Culprit proof list:** show-file metadata; frame 22:14; controller log; his v4 claim.
+
+## 2(g) Moments worth writing
+
+1. The running order note, long and funny, with the three lines sitting in it from minute one: "01:30 · מיקי: פרחים, טראס שמאל (סולם!)", "02:00 = 01:00 ⏰ להזיז שעון", "01:30 · 🤫 סאונד-צ'ק א"א, במה שמאל. לכבות טיימלפס."
+2. "חוקי מיקי", numbered, quoted with awe by suppliers. Rule 1: "האירוע מתקיים. תמיד." Rule 7: "כלה לא רואה בעיות. כלה רואה פתרונות." Rule 12: "די-ג'יי לא צריך לנגן. הוא צריך להרים ידיים."
+3. The DJ at 01:45, which reads as sulking the first time and as the whole case the second.
+4. The suppliers' group in the small hours: 01:52, 01:58, 01:03, 01:11. Nobody in the group notices.
+5. The chef's voice note transcript: "[ברקע: 'בני, עוד נתח אחד לאסי'] [המוזיקה מתחלפת]".
+6. The aunt who arrived an hour early and has been sitting alone at table 31 since.
+7. The mashgiach, asleep in every frame of the time-lapse but one (01:40, bolt upright).
+8. Groom's mother: "זה שמנת." Producer: "זה לבן, ציפי."
+9. The groom, borrowed phone: "מיקי זה עומר. אל תגידי לשירן. אני יודע רק שהמספר שלה נגמר ב-7."
+10. Best man's speech draft sent for approval; she returns it with 80 per cent struck out and one comment: "את החלק על אילת להוריד." (Written two weeks earlier. About a different trip.)
+11. Fitness log, last line: "14,203 צעדים. יעד יומי הושג."
+12. Cue 17, reconstructed, line by line like a recipe, ending: "מסך לד: הבמה הזאת תפוסה."
+13. The DJ's last version, third person dropping for the first time: "אני לא ידעתי שהיא על סולם."
+14. Venue manager, three times through the evening, each more desperate: "מי מאשר לי 550 מנות?"
+15. The wall clock in the venue office, in a set-up photo from act 1: an hour ahead of every phone in the picture.
+
+## 2(h) Engine needs
+
+1. **Needed (small): a repeated clock hour inside one chat.** The story requires messages displayed as 01:52, 01:58, 01:03 in that order. With the current schema this is done by raising `day` (index 2 after the shift), which satisfies the chronology check and sorts the TV timeline correctly, but the phone then prints a day separator in the middle of the night, which announces the trick. Request: do not print the separator when the new day's label is identical to the previous one (or is empty). Two day indices can then share one label. No schema change; one condition in the chat renderer and the same in the TV timeline header.
+2. Nice-to-have: a day label that can change after a flag (so the TV timeline can head the second block "after the clock change" once the players have found it).
+3. Nice-to-have: an ending condition on a specific wrong component (right culprit and method, wrong motive), so the near-miss gets its own text. Today endings select by counts only.
+4. Not needed, documented instead: the culprit-absent crime is modelled by authoring `solution.crime` as the preparation window (2(b) fix 4).
+
+---
+
+# CROSS-CASE CHECKS
+
+**Twist kinds.** Case 1: a witness's identification is wrong (who was the man in the vest), so the death moves earlier and the best alibi in the building evaporates. Case 2: nothing moves and every alibi is real; what falls is the assumption that the killer had to be present, and then the assumption about who the victim was meant to be. A pair who played case 1 will look for a shifted time of death in case 2 and will find the clock change, which is a trap for exactly that reflex: it does not move the death, it moves the target.
+
+**Shared mechanics to keep apart.** Case 1 uses a habit broken once (nightly photo, the approval ritual) and a private abbreviation split across phones. Case 2 uses device clocks and message order. Do not use a fitness tracker, a device log with UTC offsets, or a "who was on the premises at minute X" test in case 1; do not use a "habit broken once" clue or an abbreviation that needs the other phone in case 2 (the guest's initials are decoded by a receipt, which is a name, not a habit).
+
+**Foreshadowing audit (at least three, invisible first time).**
+- Case 1, the vest: the old lady greeting a courier as the chairman; the roof tenant's rent "credit"; only one bin out and a clean vest on its hook; no lift ride home; no nightly photo. The culprit: the knee and the one-floor lift ride; "לא עכשיו"; minutes posted unapproved; lemons watered at six.
+- Case 2, two clocks: the running order; her 23:00 warning; the early aunt; group message order; gate against taxi; the office wall clock; "+03:00". Wrong target: "א"א" in tomorrow's order; "אסי לא מחמם לאף אחד"; LED test slides "הבמה של אסי"; the 01:45 message.
+
+**Characters: voice, want, flaw, unrelated secret** (one line each; authors expand)
+
+Case 1
+- Tzvika (victim): signs every message "בברכה, צביקה, יו"ר הוועד", including "כן". Wants order. Petty, never cruel. Likeable through the album and the sweater.
+- Shmulik: short, warm, slightly dull, apologises for long messages of two lines. Wants quiet. Secret: pays the non-payers' dues.
+- Riki: capitals and exclamation marks in the group, lower case and dry in private. Wants to be chosen in daylight. Flaw: cannot lose an argument.
+- Pnina: ends everything with "בינתיים." Wants to be asked. Secret: she cannot see, she hears.
+- Ido: voice notes, out of breath, starts with "תקשיבו". Wants to finish the renovation before anyone notices the wall. Secret: the ring.
+- Noa: precise, lists, one emoji. Wants to tell him properly. Secret: the test.
+- Din: lower case, no punctuation, says "סבבה" to the chairman. Wants a lease. Secret: 40 thousand followers watching sketches about all of them.
+- The developer: brochure nouns. "ערך. קהילה. מעלית." Wants a first project. Secret: the "office" is his mother's flat.
+
+Case 2
+- Miki (victim): numbered rules, "מאמי", no question marks. Wants the event to happen. Takes a cut from everyone and remembers every child's allergy. Soft spot: table 23.
+- Bride: three messages where one would do, then "סליחה". Wants one surprise that is hers. Secret: half a tray of kubbeh.
+- Groom's mother: "אני לא מתערבת" before intervening. Wants table 2. Secret: the loan.
+- Chef: every dish is "עבודת יד, סבתא שלי". Wants the season to end. Secret: the factory.
+- Photographer: sends only pictures and "?" Wants out of weddings. Secret: the gossip site.
+- Best man: "אחי" to everyone, including the rabbi. Wants to be legendary. Secret: he has lost the groom.
+- DJ: third person, "ידיים למעלה!" in text. Wants one night as the main act. Secret: he has never mixed a set.
+
+**Endings and final images**
+
+Case 1
+- Perfect: he is not led away. He is found in the garden, watering, the binder on the bench. He says it himself, including "לא עכשיו". The project is postponed, the garden stays, flat 4 gets a retroactive permit and a ring back from the municipal lost property, Riki is elected chair and signs her first message "בברכה, ריקי, יו"ר הוועד". Final image for the TV: "הפרוטוקול של האסיפה הבאה נכתב, בפעם הראשונה מזה 19 שנה, בכתב יד אחר. מישהו תיקן בו פסיק. אף אחד לא מודה."
+- Right on all three, weak proof: the same, but his lawyer (a nephew) says "he slipped" in court for a year.
+- Right culprit only: he corrects the players gently on the rest, in the tone of a man reading minutes.
+- Wrong: the signing goes ahead at 09:00. The ramp is poured in spring. In the group: "מישהו ראה את שמוליק? הלימונים יבשים. בינתיים."
+
+Case 2
+- Perfect: he is walked away from the booth in the middle of a song. **The set keeps playing. Nobody on the dance floor notices the DJ is gone.** The groom walks in wearing the lorry driver's shirt, sunburnt on one half of his face; chuppah at 23:40; the singer sings; aunt Bracha is back at table 2; at table 23 an elderly couple nobody knows cry through the whole thing. Final image: "בשתיים בלילה מישהו שם לב שהשעון במשרד של הגן עדיין מראה שעון קיץ. אף אחד לא תיקן אותו. מיקי הייתה מתקנת."
+- Right on all three, weak proof: the same arrest, but he is back at a bar mitzvah in Hadera within a month.
+- Right culprit only: "נגד מיקי?! מיקי זה אמא שלי בתעשייה!" He explains the rest himself, offended.
+- Wrong: the wedding happens. The DJ plays until morning. Best set of his life. He did not touch a thing.
+
+---
+
+# DECISIONS (follow these when writing the JSON)
+
+**Both cases**
+1. One breakable lie per version. Side lies are `reactions` or carry `refutedBy` only.
+2. The culprit's last version contains one lie with `refutedBy` and no `breaks`. The confession text lives in `epilogue.reveal` and the perfect ending.
+3. Never gate a break; gate its evidence (event, lock, `recover.requires`, or another suspect's claim used as evidence).
+4. `solution.proof` lists only items obtainable without questions. Question-gated answers are redundancy, never proof.
+5. Every combination inference gets its break keyed on the item from **phone A** where possible, so the police holder has to ask for a pin.
+6. Each act: at least five cross-phone moments, at least one lock, and a ready condition tied to that act's reveal.
+7. Suggested `interrogations.budget`: case 1 [8, 8, 4]; case 2 [7, 8, 4]. `boardSlots`: 10.
+8. Hints: one topic per suspect chain, one per lock, one each for culprit, motive, method (required by the checker), plus in case 1 "what time did he really die" and in case 2 "which 01:30".
+9. Write a per-suspect `early` line that sounds like stalling, not like a miss.
+
+**Case 1**
+10. Culprit, motive, method, twist: as in `notes.md` alternative A. Unchanged.
+11. Death at 22:26, pinned by: 22:23 photo (event, act 2), cut-off draft note 22:25 (lock L3, act 2), Pnina's 22:26 group post (act 1, unremarked), unread divider from 22:31 (act 1), carton in his hand (scene report, act 1).
+12. `solution.crime`: day 0, 22:22–22:34, garbage room. Truth rows for the six others must cover that window elsewhere (table in 1(c)).
+13. Lift log: about 20 rows from 21:31 to 06:41 as in 1(c). Passenger trips only. No −1→4 row. Not in `solution.proof`.
+14. Weapon release: act 1 "small metal part, sent to the lab"; act 2 pathology; act 3 lab report and seizure list.
+15. Flat 4: second absences (ring 23:21–00:04; bathroom, then the walk 23:53–00:16). False confession refuted by the supplement clip or the developer's 23:34 message.
+16. Versions: Riki 3, developer 3, Din 3, Pnina 3, Ido 3, Noa 3, Shmulik 4 (table 1(d)). Shmulik v1's lie is broken by Din's v3 claim.
+17. "Moti" chat: he writes to her in the masculine throughout; she is gender-neutral until 22:50. Chat `sub` = phone number; the same number on her statement form. No message after his death.
+18. Old history (cataract message, full Din chat, the approval ritual, "תרשום לילד זיכוי") is gated on the act-2 event "הגיבוי המלא שוחזר".
+19. "ש.פ." message says "עם הציוד", not "עם האפוד". The ledger explains both.
+20. Garden year 1986 everywhere. Locks L1–L4 as in 1(e).
+21. Motives m1–m9 and methods h1–h6 as in 1(f). The culprit signed the agreement first.
+22. Documents: 17. Messages: about 148. Events as listed.
+
+**Case 2**
+23. Culprit, motive, method, both twists: as in `notes.md` alternative A. Unchanged. Removed: "cue 18", dry ice. Added: confetti, the 22:14 presence test, the last lie.
+24. Clock protocol (2(b) fix 1) is law. Three non-updating sources only. Offsets on exactly three documents. No text anywhere says a device was not updated.
+25. `day` indices: 0 Saturday, 1 Sunday before the shift, 2 Sunday after. Labels for 1 and 2 identical (needs engine request 2(h).1; until then, expect a visible separator).
+26. `solution.crime`: day 0, 22:10–22:20, place "booth". Truth rows for the five others at 22:10–22:20 as in 2(c).
+27. Reveal order: act 1 alone on the ladder; act 2 mid the controller log; act 2 end two 01:35s; act 3 the target.
+28. Visible from act 1: the running order with both 01:30 lines; her 22:06 text; his 01:45 message; the group order. Act 2: L2, the 01:50 frame, the statements. Act 3: voice notes, cue content, L4.
+29. Versions: bride 3, groom's mother 3, chef 3, photographer 3, best man 3, DJ 4 (table 2(d)).
+30. Bride v2 breaks only on the deposit receipt (act 2). Photographer v2 breaks on the frame gap or the instruction; the 01:35 photo is a document gated on his v3.
+31. Motives m1–m9 (with m6 and m7 fitting the culprit) and methods h1–h7 (with h4 as the near miss) as in 2(f).
+32. Groom: Eilat terminal 07:10, beach chair until 15:00, magnet at about 20:30, Ketura, road 40, Mitzpe Ramon, gate in act 3.
+33. Fitness band, not a smartwatch. Personal gate codes. Body upstage behind an opaque flower wall.
+34. Documents: 16. Messages: about 148. Events and locks L1–L4 as in 2(e).
