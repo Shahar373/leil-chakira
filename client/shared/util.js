@@ -283,7 +283,8 @@ export const tts = {
 };
 
 // ---------- טוסט ----------
-export function toast(text, kind = '') {
+/** action (רשות): { label, run } = כפתור אחד בתוך הטוסט, והטוסט נשאר קצת יותר זמן */
+export function toast(text, kind = '', action = null) {
   let box = document.getElementById('toasts');
   if (!box) {
     box = document.createElement('div');
@@ -296,10 +297,22 @@ export function toast(text, kind = '') {
   el.className = `toast ${kind}`;
   el.dir = 'auto';
   el.textContent = text;
+  const life = action ? 7000 : 3200;
+  if (action) {
+    const b = document.createElement('button');
+    b.className = 'toast-act';
+    b.textContent = action.label;
+    b.addEventListener('click', () => {
+      el.remove();
+      action.run();
+    });
+    el.append(' ', b);
+    el.classList.add('has-act');
+  }
   box.appendChild(el);
   while (box.children.length > 3) box.firstChild.remove();
-  setTimeout(() => el.classList.add('out'), 3200);
-  setTimeout(() => el.remove(), 3700);
+  setTimeout(() => el.classList.add('out'), life);
+  setTimeout(() => el.remove(), life + 500);
 }
 
 // ---------- התראות נכנסות ----------

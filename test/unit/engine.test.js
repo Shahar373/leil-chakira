@@ -327,3 +327,8 @@ test('אירוע עם טריגרים חלופיים יורה לפי המוקדם
   tick(c2, slow, 2000);
   assert.ok(slow.fired.e_neighbor, 'הגיבוי המתוזמן יורה גם בלי התקדמות');
 });
+
+test('גודל הלוח לפי התיק: boardSlots נשלח לכל הטלפונים', () => {
+  const s = started();
+  assert.equal(buildView('police', c, idx, s, PRESENT).boardSlots, c.meta.boardSlots ?? 10);
+});

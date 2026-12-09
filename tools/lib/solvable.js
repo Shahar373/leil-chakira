@@ -9,8 +9,9 @@ const HOUR = 3600 * 1000;
  * סימולציה "חמדנית": פותחת, מסמנת ומטיחה כל מה שמקדם, עד נקודת שבת, בכל מערכה.
  * strict=true: בלי לשאול אף שאלה (כך שתקציב השאלות לעולם לא יוצר מבוי סתום).
  * הלוח בסימולציה לא מוגבל במקום; מגבלת המקומות נבדקת בנפרד.
+ * zeroLast=true: במערכה האחרונה השעון לא מתקדם (רק מה שזמין מיד, בלי לחכות לאירועים מתוזמנים).
  */
-function simulate(c0, { strict }) {
+function simulate(c0, { strict, zeroLast = false }) {
   const c = { ...c0, meta: { ...c0.meta, boardSlots: 9999 } };
   const idx = buildIndex(c);
   const s = newState(c);
@@ -25,7 +26,7 @@ function simulate(c0, { strict }) {
     let progress = true;
     while (progress) {
       const before = Object.keys(s.flags).length + Object.keys(itemAct).length;
-      tick(c, s, HOUR);
+      tick(c, s, zeroLast && s.act === nActs ? 0 : HOUR);
       for (const it of Object.values(idx.items)) {
         // נעילות: פותחים רק אם הקוד מופיע בתוכן שכבר גלוי בטלפון השני
         if (it.lock && it.listed(s) && !(`unlock:${it.id}` in s.flags)) {
@@ -177,6 +178,10 @@ export function checkSolvable(c) {
   // 1. כל ראיה שהפתרון נשען עליה ניתנת להשגה בלי אף שאלה
   const required = new Set(Object.values(sol.proof).flat());
   for (const ev of required) if (!(ev in strict.firstSeen)) fail('ראיה נדרשת לא ניתנת להשגה', ev);
+
+  // 1ב. כל ראיה בהוכחה זמינה כבר בתחילת המערכה האחרונה (כשאפשר להאשים), בלי לחכות לאירוע מתוזמן
+  const atAccuse = simulate(c, { strict: true, zeroLast: true });
+  for (const ev of required) if (!(ev in atAccuse.firstSeen)) fail('ראיה בהוכחה שלא זמינה בתחילת המערכה האחרונה', ev);
 
   // 2. שרשרת ההסקה: כל צעד נשען על דברים שניתן להשיג בלי שאלות, והיא חוצה את שני הטלפונים
   const chainEv = new Set();

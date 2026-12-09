@@ -443,8 +443,22 @@ export function panelAction(act, d, env) {
       return true;
     case 'unpin':
       return ctx.act({ a: 'unpin', ev: d.ev }), true;
-    case 'pin':
+    case 'pin': {
+      // הלוח מלא בטלפון הזה: מציעים בלחיצה אחת להסיר את הראיה הוותיקה ביותר שלי ולסמן את החדשה
+      const mine = (view?.pinned || []).filter((p) => p.owner === ctx.role);
+      if (view && mine.length >= view.boardSlots && mine[0]) {
+        const old = mine[0];
+        toast(`כל המקומות שלך על הלוח תפוסים. הוותיקה ביותר: «${old.title.length > 40 ? old.title.slice(0, 39) + '…' : old.title}»`, 'err', {
+          label: 'להסיר אותה ולסמן',
+          run: () => {
+            ctx.act({ a: 'unpin', ev: old.id });
+            ctx.act({ a: 'pin', ev: d.ev });
+          },
+        });
+        return true;
+      }
       return ctx.act({ a: 'pin', ev: d.ev }), true;
+    }
     case 'vote':
       return ctx.act({ a: 'vote', on: d.on === '1' }), true;
     case 'pause-ask':

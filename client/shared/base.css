@@ -314,6 +314,7 @@ svg.ic { width: 1.5em; height: 1.5em; flex: none; display: block; }
 #toasts { position: fixed; top: calc(var(--notice-top, 64px) + var(--banners-h, 0px)); inset-inline: 0; display: flex; flex-direction: column; align-items: center; gap: 8px; z-index: 80; pointer-events: none; transition: top .2s; }
 .toast { background: #23262d; color: #fff; padding: 11px 20px; border-radius: 22px; box-shadow: 0 6px 20px rgba(0,0,0,.4); border: 1px solid rgba(255,255,255,.16); transition: opacity .4s, transform .4s; max-width: 88vw; text-align: center; font-size: .9375rem; animation: toast-in .25s var(--ease) both; }
 .toast.err { background: #a32b20; } .toast.out { opacity: 0; transform: translateY(-10px); }
+.toast.has-act { pointer-events: auto; } .toast-act { margin-inline-start: 8px; padding: 6px 12px; border-radius: 16px; border: 1px solid rgba(255,255,255,.5); background: rgba(255,255,255,.16); color: inherit; font: inherit; font-weight: 700; cursor: pointer; }
 @keyframes toast-in { from { opacity: 0; transform: translateY(-8px) scale(.96); } }
 /* הבאנרים יושבים מתחת לכותרת, כדי לא לכסות את כפתור החזרה ואת ההשהיה. מראה של התראה קופצת באנדרואיד */
 #banners { position: fixed; top: var(--notice-top, 64px); inset-inline: 8px; display: flex; flex-direction: column; gap: 8px; z-index: 55; pointer-events: none; }

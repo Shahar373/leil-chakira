@@ -122,3 +122,11 @@ test('בודק הפתירות תופס תוכן שמחכה להמתנה ארוכ
   const r = checkSolvable(c);
   assert.ok(!r.ok && r.problems.some((p) => p.includes('e_neighbor')));
 });
+
+test('בודק הפתירות תופס ראיה בהוכחה שמגיעה רק אחרי תחילת המערכה האחרונה', () => {
+  const c = demo();
+  c.events.push({ id: 'e_late', when: { act: c.meta.acts.length, after: 30 }, to: 'victim' });
+  c.victim.gallery.find((g) => g.id === 'g_door').requires = { all: ['event:e_late'] };
+  const r = checkSolvable(c);
+  assert.ok(!r.ok && r.problems.some((p) => p.includes('ev_door')));
+});
