@@ -35,6 +35,12 @@ test('הוולידטור תופס דגל שמפנה למזהה שלא קיים',
   assert.ok(validateCase(c).errors.length > 0);
 });
 
+test('הוולידטור תופס disprovedBy שמפנה למזהה שלא קיים', () => {
+  const c = demo();
+  c.timeline[0].disprovedBy = { all: ['pin:ev_nope'] };
+  assert.ok(validateCase(c).errors.length > 0);
+});
+
 test('בודק הפתירות תופס ראיה נדרשת שנעולה מאחורי שאלה', () => {
   const c = demo();
   c.police.documents.find((d) => d.id === 'doc_scene').requires = { all: ['asked:q11'] };

@@ -371,7 +371,7 @@ export function mount(root) {
   const tlRow = (t, now) => {
     const s = susOf(t.suspect);
     const fresh = (tlNew[t.id] || 0) > now;
-    return `<div class="tv-tl ${t.claim ? 'tv-claim' : ''} ${fresh ? 'tv-new' : ''}" data-id="${esc(t.id)}" style="${s ? `--c:${esc(s.color)}` : ''}"><time>${esc(t.time)}</time><span class="tv-tl-text">${fresh ? '<em class="tv-new-mark">חדש</em> ' : ''}${esc(t.text)}${t.place ? ` <span class="tv-place">📍 ${esc(t.place)}</span>` : ''}${t.claim ? ` <span class="tv-claim-mark">${s ? `לפי דברי ${esc(s.short)}` : 'לפי הגרסה'}</span>` : ''}</span></div>`;
+    return `<div class="tv-tl ${t.claim ? 'tv-claim' : ''} ${t.disproved ? 'tv-disproved' : ''} ${fresh ? 'tv-new' : ''}" data-id="${esc(t.id)}" style="${s ? `--c:${esc(s.color)}` : ''}"><time>${esc(t.time)}</time><span class="tv-tl-text">${fresh ? '<em class="tv-new-mark">חדש</em> ' : ''}${esc(t.text)}${t.place ? ` <span class="tv-place">📍 ${esc(t.place)}</span>` : ''}${t.claim ? ` <span class="tv-claim-mark">${s ? `לפי דברי ${esc(s.short)}` : 'לפי הגרסה'}</span>` : ''}${t.disproved ? ' <span class="tv-disproved-mark">הופרך</span>' : ''}</span></div>`;
   };
   const tlDay = (d, cont) => `<div class="tv-tl-day">${esc(dayLabel(d))}${cont ? ' · המשך' : ''}</div>`;
 
@@ -435,8 +435,8 @@ export function mount(root) {
     const cur = {};
     let firstNew = null;
     for (const t of view.timeline) {
-      cur[t.id] = `${t.claim ? 1 : 0}`;
-      // חדשה, או טענה שאומתה זה עתה
+      cur[t.id] = `${t.claim ? 1 : 0}${t.disproved ? 1 : 0}`;
+      // חדשה, טענה שאומתה זה עתה, או רשומה שהופרכה זה עתה
       if (tlKnown && tlKnown[t.id] !== cur[t.id]) {
         tlNew[t.id] = now + TL_NEW_MS;
         firstNew ??= t.id;

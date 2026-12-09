@@ -269,7 +269,10 @@ function tvView(c, idx, s, view) {
       place: t.place || null,
       // "claim" = לפי דברי חשוד, עד שמתקבל אימות
       claim: (t.kind === 'claim' && !(t.confirmedBy && met(t.confirmedBy, s))) || undefined,
+      // "disproved" = ראיה מאוחרת הפריכה את הרשומה. נשארת על הציר, מחוקה בקו
+      disproved: (t.disprovedBy && met(t.disprovedBy, s)) || undefined,
     }))
+    .map((t) => (t.disproved ? { ...t, claim: undefined } : t))
     .sort((a, b) => a.day - b.day || a.time.localeCompare(b.time));
   view.map = c.meta.map || null;
   // תיק חשוד לתצוגה משותפת: הגרסה הנוכחית שלו גלויה לשני השחקנים על המסך

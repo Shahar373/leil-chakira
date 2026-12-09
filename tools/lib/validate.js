@@ -257,6 +257,7 @@ export function validateCase(c) {
     if (t.suspect && !suspectIds.has(t.suspect)) err(w, 'חשוד לא מוכר');
     if (t.kind !== undefined && !['fact', 'claim'].includes(t.kind)) err(w, 'kind חייב להיות fact או claim');
     checkReq(t.confirmedBy, w + ' confirmedBy');
+    checkReq(t.disprovedBy, w + ' disprovedBy');
     if (t.place !== undefined && places && !places.has(t.place)) err(w, `מקום לא מוכר "${t.place}"`);
   });
 

@@ -227,6 +227,7 @@ export function checkSolvable(c) {
     }
   }
   for (const t of c.timeline || []) if (!met(t.requires, loose.s)) fail('רשומת ציר זמן שלא נחשפת', t.id);
+  for (const t of c.timeline || []) if (t.disprovedBy && !met(t.disprovedBy, loose.s)) fail('רשומת ציר זמן שההפרכה שלה לא ניתנת להשגה', t.id);
 
   // 11. איזון: בכל מערכה שני הטלפונים מקבלים תוכן חדש
   const balance = Array.from({ length: nActs }, () => ({ victim: 0, police: 0 }));

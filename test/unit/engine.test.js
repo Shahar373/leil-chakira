@@ -230,3 +230,20 @@ test('האשמה: מערכה אחרונה, ראיות מוצמדות, אישור
   assert.equal(new Set([perfect, lucky, partial, wrong].map((r) => r.ending.title)).size, 4);
   assert.ok(perfect.reveal && perfect.secrets.length === c.suspects.length && perfect.truth.proof.culprit.length);
 });
+
+test('רשומת ציר זמן שהופרכה נשארת על הציר, מסומנת disproved ולא כטענה', () => {
+  const c2 = structuredClone(c);
+  const t = c2.timeline.find((x) => x.id === 'tl1');
+  t.kind = 'claim';
+  t.disprovedBy = { all: ['pin:ev_car'] };
+  const idx2 = buildIndex(c2);
+  const s = newState(c2);
+  applyAction(c2, idx2, s, 'victim', { a: 'vote', on: true });
+  applyAction(c2, idx2, s, 'police', { a: 'vote', on: true });
+  const row = () => buildView('tv', c2, idx2, s, PRESENT).timeline.find((x) => x.id === 'tl1');
+  assert.equal(row().claim, true);
+  assert.equal(row().disproved, undefined);
+  assert.ok(applyAction(c2, idx2, s, 'victim', { a: 'pin', ev: 'ev_car' }).ok);
+  assert.equal(row().disproved, true);
+  assert.equal(row().claim, undefined, 'רשומה שהופרכה כבר לא מוצגת כטענה פתוחה');
+});

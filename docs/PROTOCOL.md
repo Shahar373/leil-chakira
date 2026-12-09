@@ -35,7 +35,7 @@ WebSocket יחיד. הלקוח שולח `{t:'hello', role}` ואז `{t:'act', a:
 רשומות התמליל: `{k:'s', current, claims[{id,text,pin}]}`, `{k:'q', text, answer, pin}`, `{k:'c', ev, claim, r, text}`.
 `suspects[].isNew` נכבה כששולחים `seen` עם `versionKey`.
 
-טלוויזיה: `pinned[].detail`, `pinned[].sub` (שורת מקור קטנה, כשיש), `pinned[].kind` (סוג הפריט המקורי: `message|gallery|note|doc|answer|claim`), `pinned[].art` (`{svg,emoji,bg}` לפריט מצולם, כשיש), `timeline[{id,day,time,text,suspect,place,claim?}]`, `map{title,svg}`, `statements{suspectId: [text]}` (הגרסה הנוכחית של כל חשוד),
+טלוויזיה: `pinned[].detail`, `pinned[].sub` (שורת מקור קטנה, כשיש), `pinned[].kind` (סוג הפריט המקורי: `message|gallery|note|doc|answer|claim`), `pinned[].art` (`{svg,emoji,bg}` לפריט מצולם, כשיש), `timeline[{id,day,time,text,suspect,place,claim?,disproved?}]`, `map{title,svg}`, `statements{suspectId: [text]}` (הגרסה הנוכחית של כל חשוד),
 `interro{suspectId: {n, silentUntil, q, c}}`: הרגע האחרון בחקירה של כל חשוד, כדי שגם מי שמחזיק את הטלפון של הקורבן יעקוב מהטלוויזיה.
 `n` = מספר הרשומות בתמליל (גדל בכל שאלה או הטחה), `silentUntil` = `cooldownUntil` של החשוד, `q` = `{at, text, answer}` (השאלה האחרונה) או `null`,
 `c` = `{at, r, ev, evId, claim, claimId, text}` (ההטחה האחרונה: כותרת הראיה, המשפט, התוצאה `break|react|early|miss` והתגובה) או `null`. `at` = המיקום בתמליל, לסדר בין השניים.
@@ -50,3 +50,9 @@ WebSocket יחיד. הלקוח שולח `{t:'hello', role}` ואז `{t:'act', a:
 
 `lock` = `{prompt, until}`. פריט נעול מגיע בלי התוכן שלו.
 התראות: `{id, title, body, icon, open:{app: chat|gallery|note|doc|suspect|panel, id?, tab?}}`.
+
+### ציר הזמן: טענה, אימות והפרכה
+
+ב-`timeline.json` לכל רשומה שדות רשות: `kind: "claim"` (לפי דברי מישהו; מוצגת כטענה עד ש-`confirmedBy` מתקיים)
+ו-`disprovedBy` (תנאי בפורמט של `requires`). כשהתנאי מתקיים, הרשומה נשלחת עם `disproved: true` (ובלי `claim`),
+והטלוויזיה מציגה אותה מחוקה בקו עם הסימון ״הופרך״. הרשומה לא נעלמת, כדי שאפשר יהיה לראות מה חשבו קודם.
