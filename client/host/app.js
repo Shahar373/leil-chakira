@@ -416,19 +416,22 @@ const SOUND_TEXT = {
   idle: 'לוחצים ומקשיבים: צליל קצר, ואחריו משפט בעברית',
   wait: 'בודקים אם יש במחשב קול עברי…',
   ok: '✓ שמעתם צליל ומשפט? זה הקול שיקריא כל פתיח ואת הסיום',
-  novoice: 'הצליל עובד, אבל אין במחשב הזה קול עברי. הפתיחים והסיום יוצגו על המסך כטקסט, בלי הקראה',
+  novoice: 'שמעתם צליל? מצוין, הצלילים עובדים',
   off: 'הדפדפן עוד חוסם קול. לוחצים שוב על הכפתור',
 };
 const soundRes = () => (st.sound === 'ok' ? 'ok' : st.sound === 'novoice' || st.sound === 'off' ? 'warn' : 'idle');
 function checkHtml(kind) {
   const L = st.info.launcher;
   if (kind === 'sound') {
-    const voiceMissing = sound.voiceOk === false;
-    return `<h2>🔊 קול<span class="h-mark" data-res="${soundRes()}">${st.sound === 'ok' ? 'עובד ✓' : st.sound === 'novoice' ? 'בלי הקראה' : 'עוד לא נבדק'}</span></h2>
-      <p>הטלוויזיה משמיעה אפקטים ומקריאה את פתיח כל מערכה ואת הסיום. בודקים שהקול יוצא מהטלוויזיה, ולא מהרמקול של המחשב.</p>
-      ${voiceMissing && st.sound !== 'novoice' ? '<p class="h-warn" data-voice="missing">אין במחשב הזה קול עברי, אז ההקראות יוצגו כטקסט על המסך. הצלילים יעבדו כרגיל.</p>' : ''}
-      ${st.sound === 'novoice' ? `<p class="h-warn" data-voice="missing">${WINDOWS ? 'להוספת קול עברי: הגדרות ← זמן ושפה ← דיבור ← הוספת קולות ← עברית, ואז פותחים מחדש את המשחק.' : 'אפשר להוסיף קול עברי בהגדרות הדיבור של המחשב, ואז לפתוח מחדש את המשחק.'}</p>` : ''}
-      <div class="h-check-row"><button class="h-btn h-small ${st.sound === 'ok' ? 'h-line' : 'h-primary'}" data-a="sound">להשמיע בדיקה</button><span class="h-res" data-res="${soundRes()}" data-sound="${st.sound}">${SOUND_TEXT[st.sound]}</span></div>`;
+    const noVoice = st.sound === 'novoice' || (sound.voiceOk === false && st.sound !== 'ok');
+    const how = WINDOWS ? ' להוספת קול עברי: הגדרות ← זמן ושפה ← דיבור ← הוספת קולות ← עברית, ואז פותחים מחדש את המשחק.' : ' אפשר להוסיף קול עברי בהגדרות הדיבור של המחשב.';
+    return `<h2>🔊 קול<span class="h-mark" data-res="${soundRes()}">${st.sound === 'ok' ? 'עובד ✓' : noVoice ? 'בלי הקראה' : 'עוד לא נבדק'}</span></h2>
+      ${
+        noVoice
+          ? `<p class="h-warn" data-voice="missing">אין במחשב הזה קול עברי. הצלילים יעבדו כרגיל, והפתיחים והסיום יוצגו על המסך כטקסט, בלי הקראה.${how}</p>`
+          : '<p>הטלוויזיה משמיעה צלילים ומקריאה את פתיח כל מערכה ואת הסיום. בודקים שהקול יוצא מהטלוויזיה, ולא מהרמקול של המחשב.</p>'
+      }
+      <div class="h-check-row"><button class="h-btn h-small ${st.sound === 'ok' || st.sound === 'novoice' ? 'h-line' : 'h-primary'}" data-a="sound">להשמיע בדיקה</button><span class="h-res" data-res="${soundRes()}" data-sound="${st.sound}">${SOUND_TEXT[st.sound]}</span></div>`;
   }
   if (kind === 'screen') {
     const full = isFull();

@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
 import qrcode from 'qrcode-generator';
 import { loadCase, listCases, buildIndex } from './caseLoader.js';
-import { newState, applyAction, applyAdmin } from './engine.js';
+import { newState, applyAction, applyAdmin, undoMerge, sanitizeState } from './engine.js';
 import { buildView, adminExtras } from './views.js';
 import { createStore } from './store.js';
 import { startScheduler } from './scheduler.js';
@@ -53,7 +53,19 @@ function boot() {
   if (saved?.state?.caseId) {
     try {
       const { c, idx } = openCase(saved.state.caseId);
-      game = { c, idx, state: saved.state, undo: saved.undo || [] };
+      // התיק יכול להשתנות אחרי שהמשחק נשמר (עריכה, עדכון): מנקים הפניות למזהים שכבר לא קיימים
+      const fixes = sanitizeState(c, idx, saved.state);
+      if (fixes) console.error(`המצב השמור לא תאם את התיק: ${fixes} תיקונים`);
+      const undo = [];
+      for (const u of Array.isArray(saved.undo) ? saved.undo : []) {
+        try {
+          if (!u || typeof u !== 'object') continue;
+          sanitizeState(c, idx, u);
+          undo.push(u);
+        } catch {}
+      }
+      game = { c, idx, state: saved.state, undo };
+      restoreSeqs(saved.seqs);
       return;
     } catch (e) {
       console.error('לא ניתן לשחזר מצב שמור, מתחיל משחק חדש:', e.message);
@@ -62,7 +74,9 @@ function boot() {
   freshGame(DEFAULT_CASE);
 }
 
-const persist = () => store.save({ state: game.state, undo: game.undo });
+// seqs: הטבלה של פעולות שכבר טופלו נשמרת יחד עם המצב, כדי ששליחה חוזרת אחרי ריסטרט לא תוחל פעמיים
+const snapshot = () => ({ state: game.state, undo: game.undo, seqs: dumpSeqs() });
+const persist = () => store.save(snapshot());
 
 // ---------- HTTP ----------
 const MIME = {
@@ -247,12 +261,19 @@ function broadcast() {
   for (const cl of clients) {
     if (!cl.role) continue;
     if (!cache[cl.role]) {
-      const view =
-        cl.role === 'admin' ? adminView() : buildView(cl.role, game.c, game.idx, game.state, pres, ENV);
-      cache[cl.role] = { view };
+      // תצוגה שנכשלת (מצב שלא תואם לתיק וכו׳) לא מפילה את השרת ולא עוצרת את שאר התפקידים
+      try {
+        const view =
+          cl.role === 'admin' ? adminView() : buildView(cl.role, game.c, game.idx, game.state, pres, ENV);
+        cache[cl.role] = { view };
+      } catch (e) {
+        console.error('שגיאה בבניית התצוגה של', cl.role, e);
+        cache[cl.role] = { failed: true };
+      }
     }
     // לא שולחים שוב תצוגה זהה (למשל: הטלוויזיה לא מתרנדרת כשטלפון רק סימן הודעה כנקראה)
     const entry = cache[cl.role];
+    if (entry.failed) continue;
     if (!entry.json) {
       const { clock, ...rest } = entry.view; // השעון לבדו לא מצדיק שליחה: הלקוח מקדם אותו בעצמו
       entry.key = JSON.stringify(rest);
@@ -279,10 +300,8 @@ function handleAdmin(cl, a) {
     case 'undo': {
       const prev = game.undo.pop();
       if (!prev) return send(cl, { t: 'error', text: 'אין מה לבטל' });
-      // מונים רצים לא חוזרים אחורה, כדי שהתראות חדשות לא ייבלעו בלקוחות
-      prev.notifSeq = Math.max(prev.notifSeq, game.state.notifSeq);
-      prev.feedSeq = Math.max(prev.feedSeq, game.state.feedSeq);
-      game.state = prev;
+      // רק החלטות השחקנים חוזרות אחורה. השעון, אירועים שירו, מה שנקרא, התראות, השהיה והטלוויזיה נשארים
+      game.state = undoMerge(prev, game.state);
       toastAll('הפעולה האחרונה בוטלה');
       break;
     }
@@ -342,6 +361,19 @@ function seenSeq(cl, seq) {
   if (h.order.length > SEQ_KEEP) h.set.delete(h.order.shift());
   return false;
 }
+/** הטבלה לשמירה עם המצב: { 'role:cid': [seq...] } (רק לקוחות עם מזהה לשונית) */
+function dumpSeqs() {
+  return Object.fromEntries([...handled].map(([k, h]) => [k, h.order]));
+}
+function restoreSeqs(saved) {
+  handled.clear();
+  if (!saved || typeof saved !== 'object') return;
+  for (const [k, order] of Object.entries(saved).slice(-32)) {
+    if (!Array.isArray(order)) continue;
+    const o = order.filter(Number.isSafeInteger).slice(-SEQ_KEEP);
+    handled.set(k, { set: new Set(o), order: o });
+  }
+}
 
 function onMessage(cl, m) {
   if (m.t === 'hello' && ROLES.includes(m.role)) {
@@ -356,6 +388,8 @@ function onMessage(cl, m) {
     return checkIdle();
   }
   if (m.t === 'act' && cl.role && m.a && typeof m.a === 'object') {
+    // טלפון שפועל נחשב נוכח להשהיה האוטומטית, גם אם מעולם לא שלח vis או שהחיבור קצר (למשל לקוח טקסט)
+    if (cl.role in lastActBy) lastActBy[cl.role] = performance.now();
     const seq = Number.isSafeInteger(m.seq) ? m.seq : null;
     if (seq !== null && seenSeq(cl, seq)) return send(cl, { t: 'ack', seq, dup: true });
     try {
@@ -388,9 +422,15 @@ wss.on('connection', (ws, req) => {
     }
   });
   ws.on('close', () => {
-    clients.delete(cl);
-    if (cl.role) broadcast();
-    checkIdle();
+    // אסור שסגירת חיבור תזרוק החוצה (uncaughtException מפיל את השרת)
+    try {
+      clients.delete(cl);
+      releaseRole(cl.role);
+      if (cl.role) broadcast();
+      checkIdle();
+    } catch (e) {
+      console.error('שגיאה בסגירת חיבור', e);
+    }
   });
   ws.on('error', () => {});
 });
@@ -414,17 +454,30 @@ setInterval(() => {
   checkIdle();
 }, BEAT_MS);
 
+// הטלפון האחרון של תפקיד התנתק: מי שהחזיק את כפתור האישור או ניסח האשמה כבר לא עושה את זה
+function releaseRole(role) {
+  if (!game || (role !== 'victim' && role !== 'police')) return;
+  if ([...clients].some((c) => c.role === role && c.ws.readyState <= 1)) return;
+  const s = game.state;
+  let changed = false;
+  for (const k of ['holding', 'drafting']) if (s[k] === role) (s[k] = null), (changed = true);
+  if (changed) persist();
+}
+
 // השהיה אוטומטית: אף טלפון לא מחובר ומוצג במשך AUTO_PAUSE_MS. בלי חידוש אוטומטי: טלפון ממשיך כרגיל
 let idleSince = null;
+const lastActBy = { victim: -Infinity, police: -Infinity }; // מתי כל טלפון שלח פעולה לאחרונה
 function checkIdle() {
   if (!game) return;
-  const active = [...clients].some((cl) => (cl.role === 'victim' || cl.role === 'police') && !cl.hidden && cl.ws.readyState === 1);
+  const now = performance.now();
+  const active =
+    [...clients].some((cl) => (cl.role === 'victim' || cl.role === 'police') && !cl.hidden && cl.ws.readyState === 1) ||
+    Object.values(lastActBy).some((t) => now - t < AUTO_PAUSE_MS);
   const s = game.state;
   if (active || s.phase !== 'play' || s.paused) {
     idleSince = null;
     return;
   }
-  const now = performance.now();
   if (idleSince === null) idleSince = now;
   if (now - idleSince < AUTO_PAUSE_MS) return;
   idleSince = null;
@@ -465,7 +518,7 @@ const sched = startScheduler({
 });
 
 function shutdown() {
-  store.save({ state: game.state, undo: game.undo });
+  store.save(snapshot());
   store.flush();
   process.exit(0);
 }
@@ -482,7 +535,7 @@ function crash(kind, e) {
   console.error(kind, e);
   try {
     if (game) {
-      store.save({ state: game.state, undo: game.undo });
+      store.save(snapshot());
       store.flush();
     }
   } catch (e2) {

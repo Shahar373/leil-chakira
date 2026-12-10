@@ -635,6 +635,8 @@ export function mount(root, ctx) {
         router.replace(route());
         t.enter = true;
       }
+      // ביטול מעמוד הניהול: פריט שכבר דווח כנקרא יכול לחזור להיות חדש, אז מדווחים שוב
+      if (prev && prev.gameId === v.gameId && (prev.undoSeq || 0) !== (v.undoSeq || 0)) seen.reset();
       if (v.phase === 'ended' && prev?.phase === 'play') sfx.drama();
       const b = (x) => x?.suspects.reduce((n, s) => n + s.breaks, 0) || 0;
       const bs = (x, sid) => x?.suspects.find((s) => s.id === sid)?.breaks || 0;

@@ -952,7 +952,9 @@ export function tickTimers(root, now, rerender) {
  */
 export function makeSeenTracker(send) {
   const pending = new Set();
-  const sent = new Set();
+  // מפתח -> מתי נשלח. אם הפריט עדיין מוצג כחדש זמן רב אחרי השליחה (הפעולה אבדה בתור, או בוטלה בשרת), שולחים שוב
+  const sent = new Map();
+  const RESEND_MS = 20000;
   let io = null;
   let timer = null;
   const flush = () => {
@@ -961,11 +963,13 @@ export function makeSeenTracker(send) {
     const ids = [...pending];
     if (send(ids)) {
       pending.clear();
-      ids.forEach((k) => sent.add(k));
+      const now = Date.now();
+      ids.forEach((k) => sent.set(k, now));
     } else timer = setTimeout(flush, 2000);
   };
   const add = (keys) => {
-    for (const k of keys) if (k && !sent.has(k)) pending.add(k);
+    const now = Date.now();
+    for (const k of keys) if (k && !(now - (sent.get(k) ?? -Infinity) < RESEND_MS)) pending.add(k);
     // אצווה כל ~1.5 שניות: כל seen גורם לשרת לשלוח תצוגה חדשה ולרינדור מחדש של המסך
     if (pending.size && !timer) timer = setTimeout(flush, 1500);
   };

@@ -239,7 +239,7 @@ export function makeCoach({ role, root, steps }) {
     }
   }
 
-  return {
+  const api = {
     get active() {
       return active;
     },
@@ -290,4 +290,7 @@ export function makeCoach({ role, root, steps }) {
       begin(0);
     },
   };
+  // רינדור שנדחה (בזמן גלילה או לחיצה) מוחל מאוחר יותר בלי לעבור דרך render של הטלפון: מסנכרנים גם אז
+  root?.addEventListener('lc:render', () => view && api.sync(view));
+  return api;
 }

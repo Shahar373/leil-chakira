@@ -134,7 +134,7 @@ button { font: inherit; color: inherit; }
 .h-side .h-btn { align-self: flex-start; margin-top: auto; }
 
 /* ---------- שלב 3: בודקים מסך וקול ---------- */
-.h-checks { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: minmax(0, 1fr); gap: 1.3rem 1.6rem; height: 100%; padding-top: .7rem; }
+.h-checks { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: minmax(min-content, 1fr); gap: 1.2rem 1.6rem; height: 100%; padding-top: .7rem; }
 .h-check { position: relative; min-height: 0; display: flex; flex-direction: column; gap: .55rem; padding: 1rem 1.4rem 1rem; background: #fff; border-radius: .25rem; box-shadow: .1rem .25rem .6rem rgba(0, 0, 0, .25), 0 0 0 .08rem #d9d1b8; }
 .h-check h2 { display: flex; align-items: center; gap: .7rem; font-family: var(--serif); font-size: 2rem; font-weight: 700; line-height: 1.15; }
 .h-check p { font-size: 1.42rem; color: var(--ink2); line-height: 1.35; }
