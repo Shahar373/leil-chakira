@@ -17,7 +17,7 @@ button { font: inherit; color: inherit; }
 [hidden] { display: none !important; }
 
 /* ---------- השולחן ---------- */
-.h-desk { position: fixed; inset: 0; display: grid; grid-template-rows: auto minmax(0, 1fr); padding: 1.3rem 3rem 2rem; overflow: hidden;
+.h-desk { position: fixed; inset: 0; display: grid; grid-template-rows: auto minmax(0, 1fr); padding: 1rem 3rem 1.5rem; overflow: hidden;
   background: var(--tex-wood) 0 0 / 46rem 23rem, linear-gradient(180deg, #4a2e19, #38210f 55%, #2a180a); }
 .h-desk::after { content: ""; position: absolute; inset: 0; pointer-events: none; z-index: 0;
   background: radial-gradient(75% 65% at 58% -8%, rgba(255, 220, 150, .17), transparent 62%), radial-gradient(125% 125% at 50% 42%, transparent 58%, rgba(0, 0, 0, .36) 100%); }
@@ -25,7 +25,7 @@ button { font: inherit; color: inherit; }
 .h-boot { align-self: center; justify-self: center; grid-row: 1 / -1; font-family: var(--hand); font-size: 3rem; color: #e3d6b8; }
 
 /* ---------- שורה עליונה ---------- */
-.h-top { display: flex; align-items: center; gap: 1.4rem; min-height: 4.4rem; padding-bottom: .5rem; }
+.h-top { display: flex; align-items: center; gap: 1.4rem; min-height: 3.7rem; padding-bottom: .3rem; }
 .h-brand { font-family: var(--hand); font-size: 2.5rem; line-height: 1; color: #3a2f1e; padding: .4rem 1.8rem .22rem; background: var(--tape); transform: rotate(-1.4deg); box-shadow: 0 .15rem .4rem rgba(0, 0, 0, .4);
   clip-path: polygon(0 0, 100% 0, 99% 18%, 100% 36%, 99% 55%, 100% 76%, 99% 100%, 1% 100%, 0 82%, 1% 62%, 0 42%, 1% 22%); }
 .h-top-sub { font-family: var(--type); font-size: 1.4rem; letter-spacing: .08em; color: var(--gold); font-weight: 700; }
@@ -57,19 +57,19 @@ button { font: inherit; color: inherit; }
 .h-tab[aria-current=step] b { background: var(--red); color: #fff; }
 .h-tab.h-done b { background: var(--green); color: #fff; }
 .h-tab[disabled] { cursor: default; opacity: .75; }
-.h-body { position: relative; min-height: 0; display: grid; grid-template-rows: minmax(0, 1fr) auto; gap: 1rem; padding: 1.4rem 1.6rem 1.2rem; border-radius: .5rem 0 .6rem .6rem;
+.h-body { position: relative; min-height: 0; display: grid; grid-template-rows: minmax(0, 1fr) auto; gap: .9rem; padding: 1.3rem 1.6rem 1rem; border-radius: .5rem 0 .6rem .6rem;
   background: linear-gradient(180deg, var(--manila), var(--manila2)); box-shadow: .4rem .9rem 2.2rem rgba(0, 0, 0, .6), inset 0 0 0 .08rem rgba(255, 255, 255, .25); }
-.h-page { position: relative; min-height: 0; overflow: hidden; display: grid; grid-template-rows: auto minmax(0, 1fr); gap: 1.1rem; padding: 1.5rem 2.2rem 1.4rem; background: var(--paper); color: var(--ink); box-shadow: .1rem .3rem .8rem rgba(0, 0, 0, .35); }
+.h-page { position: relative; min-height: 0; overflow: hidden; display: grid; grid-template-rows: auto minmax(0, 1fr); gap: .8rem; padding: 1.1rem 2.2rem 1.2rem; background: var(--paper); color: var(--ink); box-shadow: .1rem .3rem .8rem rgba(0, 0, 0, .35); }
 .h-clip { position: absolute; top: -1rem; left: 4.5rem; width: 1.15rem; height: 4rem; border: .17rem solid #9aa1ab; border-radius: .6rem; z-index: 4; box-shadow: .06rem .1rem .1rem rgba(0, 0, 0, .3); transform: rotate(-5deg); }
 .h-clip::after { content: ""; position: absolute; top: .45rem; left: .12rem; right: .12rem; bottom: -.1rem; border: .15rem solid #b5bbc4; border-bottom: 0; border-radius: .4rem .4rem 0 0; }
-.h-head { display: flex; align-items: baseline; gap: 1.4rem; flex-wrap: wrap; padding-bottom: .8rem; border-bottom: .14rem dashed #b9ae90; }
-.h-head h1 { font-family: var(--serif); font-size: 3rem; font-weight: 700; line-height: 1.1; }
+.h-head { display: flex; align-items: baseline; gap: 1.4rem; flex-wrap: wrap; padding-bottom: .5rem; border-bottom: .14rem dashed #b9ae90; }
+.h-head h1 { font-family: var(--serif); font-size: 2.6rem; font-weight: 700; line-height: 1.1; }
 .h-head p { font-size: 1.55rem; color: var(--ink2); }
 .h-kicker { font-family: var(--type); font-size: 1.3rem; font-weight: 700; letter-spacing: .2em; color: var(--red); border-top: .14rem solid; border-bottom: .14rem solid; padding: .1rem .3rem 0; align-self: center; }
 .h-step { min-height: 0; }
 .h-nav { display: flex; align-items: center; gap: 1.2rem; }
 .h-nav-note { flex: 1; min-width: 0; font-size: 1.45rem; font-weight: 600; color: #4a3812; text-align: center; }
-.h-nav .h-primary, .h-nav .h-go { min-width: 17rem; min-height: 4.2rem; font-size: 1.9rem; }
+.h-nav .h-primary, .h-nav .h-go { min-width: 17rem; min-height: 3.9rem; font-size: 1.85rem; }
 
 /* ---------- אביזרים ---------- */
 .h-pin { position: absolute; top: -.5rem; left: 50%; width: 1.2rem; height: 1.2rem; margin-left: -.6rem; border-radius: 50%; z-index: 3;
@@ -83,8 +83,8 @@ button { font: inherit; color: inherit; }
 @keyframes h-pop { from { transform: scale(.96); opacity: 0; } }
 
 /* ---------- שלב 1: בוחרים תיק ---------- */
-.h-cases { display: grid; grid-template-columns: repeat(auto-fit, minmax(22rem, 1fr)); gap: 1.6rem; align-content: start; padding: 1rem .6rem .6rem; height: 100%; overflow-y: auto; }
-.h-case { position: relative; display: flex; flex-direction: column; gap: .5rem; min-height: 15.5rem; max-width: 34rem; padding: 2rem 1.6rem 1.3rem; border: 0; border-radius: .25rem; cursor: pointer; text-align: start;
+.h-cases { display: flex; flex-wrap: wrap; gap: 2.2rem 2.4rem; justify-content: center; align-content: center; padding: 1.2rem .6rem 1.6rem; height: 100%; overflow-y: auto; }
+.h-case { position: relative; display: flex; flex-direction: column; gap: .5rem; min-height: 16rem; width: 27rem; padding: 2rem 1.6rem 1.3rem; border: 0; border-radius: .25rem; cursor: pointer; text-align: start;
   color: var(--ink); background: linear-gradient(180deg, #f1dca0, #e2c57e); box-shadow: var(--shadow), inset 0 0 0 .08rem rgba(255, 255, 255, .3); transition: transform .15s; }
 .h-case:nth-child(odd) { transform: rotate(-.8deg); } .h-case:nth-child(even) { transform: rotate(.7deg); }
 .h-case:hover { transform: translateY(-.25rem); }
@@ -99,17 +99,18 @@ button { font: inherit; color: inherit; }
 .h-case[aria-checked=true] .h-stamp { opacity: .9; animation: h-pop .25s cubic-bezier(.2, 1.5, .4, 1); }
 
 /* ---------- שלב 2: מחברים טלפונים ---------- */
-.h-phones { display: grid; grid-template-columns: auto auto minmax(0, 1fr); gap: 2.2rem; align-items: start; justify-content: center; height: 100%; padding-top: .9rem; }
-.h-join { position: relative; display: flex; flex-direction: column; align-items: center; gap: .55rem; width: 21.5rem; padding: 0 1.1rem .9rem; background: #fff; color: var(--ink); border-radius: .2rem; box-shadow: var(--shadow), 0 0 0 .08rem #d9d1b8; text-align: center; transform: rotate(-.9deg); }
+.h-phones { display: grid; grid-template-columns: auto auto minmax(0, 1fr); gap: 2.2rem; align-items: start; justify-content: center; height: 100%; padding-top: .8rem; }
+.h-join { position: relative; display: flex; flex-direction: column; align-items: center; gap: .45rem; width: 21.5rem; padding: 0 1.1rem .7rem; background: #fff; color: var(--ink); border-radius: .2rem; box-shadow: var(--shadow), 0 0 0 .08rem #d9d1b8; text-align: center; transform: rotate(-.9deg); }
 .h-join + .h-join { transform: rotate(.8deg); }
-.h-join-head { align-self: stretch; margin: 0 -1.1rem; padding: .8rem .8rem .6rem; display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 0 .7rem; text-align: start; color: #fff; background: #2a4f7c; border-radius: .2rem .2rem 0 0; }
+.h-join-head { align-self: stretch; margin: 0 -1.1rem; padding: .7rem .8rem .5rem; display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 0 .7rem; text-align: start; color: #fff; background: #2a4f7c; border-radius: .2rem .2rem 0 0; }
 .h-join[data-role=police] .h-join-head { background: #6b4a1f; }
 .h-join-ico { grid-row: 1 / 3; font-size: 2.5rem; line-height: 1; }
 .h-join-head b { font-size: 1.75rem; font-weight: 800; line-height: 1.15; white-space: nowrap; }
 .h-join-head small { font-family: var(--type); font-size: 1.3rem; opacity: .92; white-space: nowrap; }
 .h-join img, .h-join .h-noqr { width: 17rem; height: 17rem; display: block; background: #fff; }
 .h-join .h-noqr { display: grid; place-items: center; padding: 1rem; font-size: 1.4rem; font-weight: 600; color: var(--ink2); border: .14rem dashed #b9ae90; }
-.h-join-url { font-family: var(--type); font-size: 1.3rem; direction: ltr; color: var(--blue); overflow-wrap: anywhere; line-height: 1.2; min-height: 1.6rem; }
+.h-join-url { font-family: var(--type); font-size: 1.3rem; direction: ltr; color: var(--blue); overflow-wrap: anywhere; line-height: 1.15; min-height: 3rem; display: flex; flex-direction: column; justify-content: center; }
+.h-join-url b { font-weight: 700; }
 .h-join-st { display: flex; align-items: center; justify-content: center; gap: .6rem; min-height: 2.2rem; font-size: 1.5rem; font-weight: 700; color: var(--ink2); line-height: 1.2; }
 .h-join.h-on .h-join-st { color: var(--green); } .h-join.h-on .h-led { background: #2fbf5b; box-shadow: 0 0 .6rem #2fbf5b; }
 .h-join:not(.h-on) .h-led { animation: h-blink 1.6s ease-in-out infinite; background: #f0a51e; }
@@ -137,8 +138,8 @@ button { font: inherit; color: inherit; }
 .h-check { position: relative; min-height: 0; display: flex; flex-direction: column; gap: .55rem; padding: 1rem 1.4rem 1rem; background: #fff; border-radius: .25rem; box-shadow: .1rem .25rem .6rem rgba(0, 0, 0, .25), 0 0 0 .08rem #d9d1b8; }
 .h-check h2 { display: flex; align-items: center; gap: .7rem; font-family: var(--serif); font-size: 2rem; font-weight: 700; line-height: 1.15; }
 .h-check p { font-size: 1.42rem; color: var(--ink2); line-height: 1.35; }
-.h-check-row { display: flex; align-items: center; gap: 1rem; flex-wrap: wrap; margin-top: auto; }
-.h-res { font-size: 1.42rem; font-weight: 700; line-height: 1.3; }
+.h-check-row { display: flex; align-items: center; gap: 1rem; margin-top: auto; }
+.h-res { flex: 1; min-width: 12rem; font-size: 1.42rem; font-weight: 700; line-height: 1.3; }
 .h-res[data-res=ok] { color: var(--green); } .h-res[data-res=warn] { color: #8a4b00; } .h-res[data-res=idle] { color: var(--ink2); font-weight: 600; }
 .h-mark { margin-inline-start: auto; font-size: 1.3rem; font-weight: 800; padding: .1rem .8rem; border-radius: 99rem; background: #e7e0c8; color: var(--ink2); font-family: "Heebo", sans-serif; white-space: nowrap; }
 .h-mark[data-res=ok] { background: #dff0d3; color: #14532d; } .h-mark[data-res=warn] { background: #fff3c4; color: #7a3a06; }
@@ -156,7 +157,7 @@ button { font: inherit; color: inherit; }
 /* ---------- שלב 4: מתחילים ---------- */
 .h-start { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 2.4rem; height: 100%; padding-top: .8rem; }
 .h-sum { display: flex; flex-direction: column; gap: .15rem; }
-.h-sum li { display: grid; grid-template-columns: 2.4rem 12.5rem minmax(0, 1fr); gap: .9rem; align-items: baseline; padding: .62rem .2rem; border-bottom: .1rem solid #e3dcc4; font-size: 1.55rem; }
+.h-sum li { display: grid; grid-template-columns: 2.4rem 16rem minmax(0, 1fr); gap: .9rem; align-items: baseline; padding: .62rem .2rem; border-bottom: .1rem solid #e3dcc4; font-size: 1.55rem; }
 .h-sum li > i { display: inline-grid; place-items: center; width: 2.2rem; height: 2.2rem; border-radius: 50%; font-weight: 800; font-size: 1.4rem; background: #dff0d3; color: #14532d; align-self: center; }
 .h-sum li[data-ok=false] > i { background: #fff3c4; color: #7a3a06; }
 .h-sum li b { font-weight: 800; } .h-sum li span { color: var(--ink2); min-width: 0; }
@@ -187,7 +188,7 @@ button { font: inherit; color: inherit; }
 .h-modal-btns { display: flex; gap: 1rem; flex-wrap: wrap; margin-top: .4rem; }
 .h-modal-qr { display: grid; grid-template-columns: 13rem minmax(0, 1fr); gap: 1.4rem; align-items: center; }
 .h-modal-qr img { width: 13rem; height: 13rem; background: #fff; box-shadow: 0 0 0 .08rem #d9d1b8; }
-.h-modal-qr .h-join-url { text-align: left; }
+.h-modal-qr .h-join-url { text-align: left; min-height: 0; margin-top: .6rem; }
 
 /* ---------- הלוח (הטלוויזיה) בתוך החלון, ותפריט המארח ---------- */
 .h-board { position: fixed; inset: 0; z-index: 50; width: 100%; height: 100%; border: 0; background: #0a0705; }
