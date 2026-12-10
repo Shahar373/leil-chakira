@@ -64,6 +64,10 @@ export function mount(root, ctx) {
     {
       // כרטיס פתיחת המערכה (או רשימת ״חדש מאז״) פתוח: הבאנרים מחכים עד שסוגרים אותו
       hold: () => introPending(view) || !!ui.panel.since,
+      // הפריט שההתראה מכריזה עליו כבר פתוח: אין צורך בבאנר
+      here: (n) => !!n.open?.id && ((n.open.app === 'doc' && ui.tab === 'doc') || (n.open.app === 'suspect' && ui.tab === 'suspect')) && ui.id === n.open.id,
+      // בזמן ההדרכה ההתראות לא קופצות מעל המסך
+      quiet: () => !!coach?.active,
       // המטה כבר פתוח: מחליפים לשונית במקום באנר שמכסה אותה
       intercept(n) {
         if (n.open?.app !== 'panel' || ui.tab !== 'panel' || view?.phase !== 'play' || ui.panel.proofSheet) return false;
@@ -151,7 +155,7 @@ export function mount(root, ctx) {
   /** תוכן התיק: כל מסמך כשורה במפתח, עם דף ממוזער לפי הסוג */
   function docs() {
     const list = view.file.documents;
-    return `${top(view.title, null, { kicker: 'תיק חקירה' })}<div class="body folder" data-scroll>
+    return `${top(view.title, null, { kicker: 'תיק המשטרה' })}<div class="body folder" data-scroll>
       <div class="folder-tab"><b>תוכן התיק</b><small>${plural(list.length, 'מסמך אחד', 'מסמכים')}</small></div>
       <div class="folder-sheet">${
         list
@@ -306,7 +310,7 @@ export function mount(root, ctx) {
           left <= 0
             ? '<p class="caution">נגמרו השאלות למערכה הזו. הטחת ראיות עדיין אפשרית.</p>'
             : q
-              ? `<p dir="auto">לשאול: «${esc(q.text)}»? שאלה אחת מהתקציב. יישארו לכם <b>${left - 1}</b>.</p><button class="btn primary big" data-act="ask" data-q="${esc(q.id)}">לשאול (נשארו ${left})</button>`
+              ? `<p dir="auto">לשאול: «${esc(q.text)}»? זה עולה שאלה אחת, ויישארו לכם <b>${left - 1}</b>.</p><button class="btn primary big" data-act="ask" data-q="${esc(q.id)}">לשאול (נשארו ${left})</button>`
               : `<p class="hint-text">בחרו שאלה. נשארו <b>${left}</b> שאלות במערכה הזו.</p>`
         }</div></div>`;
     }
@@ -393,7 +397,7 @@ export function mount(root, ctx) {
   function render() {
     if (!view) return;
     // אשף ההאשמה פתוח בטלפון הזה: הטלפון השני והטלוויזיה רואים שמנסחים
-    draftSync(ctx, view, ui.tab === 'panel' && ui.panel.tab === 'act');
+    draftSync(ctx, view, ui.tab === 'panel' && ui.panel.tab === 'act', ui.panel);
     let html;
     let key;
     const opts = {};
@@ -428,6 +432,7 @@ export function mount(root, ctx) {
     }
     store.set('sessionStorage', UI_KEY, { gameId: view.gameId, ui });
     coach.sync(view);
+    notifier.sweep();
   }
 
   // ---------- הדרכה בתחילת המערכה הראשונה ----------
@@ -477,7 +482,7 @@ export function mount(root, ctx) {
       {
         // רק מראים. בלוח ריק אין מה להטיח, אז מדלגים
         title: '💥 מטיחים ראיה',
-        text: 'מקישים על משפט מהגרסה, ובוחרים ראיה מהלוח שסותרת אותו. הטחה נכונה שוברת את הגרסה ולא עולה כלום. שגויה עולה שאלה.',
+        text: 'מקישים על משפט מהגרסה, ובוחרים ראיה מהלוח שסותרת אותו. הטחה נכונה שוברת את הגרסה ולא עולה שאלה. רק הטחה שגויה (״לא קשור״) עולה שאלה אחת.',
         prepare: toRoom,
         skip: () => !view.pinned.length || !curSuspect()?.claims.length,
         target: () => root.querySelector('.line.ver.cur'),

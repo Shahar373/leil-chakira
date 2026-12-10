@@ -10,8 +10,9 @@ const DOSSIER_HOLD_MS = 180000; // תיק חשוד נשאר עד שהסבב חו
 const TL_PAGE_MS = 12000; // דפדוף ציר הזמן
 const TL_NEW_MS = 60000; // הדגשת רשומה חדשה בציר הזמן
 const CORK_PAGE_MS = 15000; // דפדוף לוח הראיות
-const CORK_BIG = 6; // עד כמה ראיות מוצגות בכרטיסים גדולים (עם תקציר ומקור)
+const CORK_BIG = 8; // עד כמה ראיות מוצגות בכרטיסים גדולים (עם תקציר ומקור)
 const IX_NEW_MS = 45000; // הדגשת שאלה או הטחה חדשה בכרטיס החשוד
+const RECAP_AFTER_MS = 90000; // ״בפרק הקודם״ רק אחרי השהיה ארוכה מזו
 const PULSE_MS = 6000; // תוצאת הטחה קצרה ליד כרטיס החשוד
 const BEAT_MS = 3200; // רגע המתח לפני עמודי הסיום
 const RECAP_MS = 25000; // סיכום לפי בקשה
@@ -326,6 +327,7 @@ export function mount(root, ctx = {}) {
   let ixNew = null; // { sid, kind: 'q' | 'c', until }
   let note = null; // { text, kind } מחליף את שורת העדכון עד האירוע הבא
   let pulseTimer = 0;
+  let pausedAt = 0; // מתי ההשהיה האחרונה התחילה
   let recapUntil = 0; // סיכום שהתבקש מטלפון או מעמוד הניהול
   let lastCmd = 0;
 
@@ -411,7 +413,7 @@ export function mount(root, ctx = {}) {
   // ---------- לובי ----------
   function buildLobby() {
     stage.innerHTML = `<div class="tv-lobby">
-      <div class="tv-lobby-file"><i class="tv-file-tab">תיק חקירה</i><i class="tv-clip"></i>
+      <div class="tv-lobby-file"><i class="tv-file-tab">תיק</i><i class="tv-clip"></i>
         <div class="tv-lobby-text"><div class="tv-kicker">ליל חקירה</div><h1 data-r="title"></h1><h2 data-r="sub"></h2><p class="tv-lobby-intro" data-r="intro"></p></div>
         <i class="tv-stamp tv-lobby-stamp">תיק פתוח</i></div>
       <div class="tv-lobby-join"><div class="tv-lobby-how">שני חוקרים, שני טלפונים</div><div class="tv-joins" data-r="joins"></div><div class="tv-lobby-next" data-r="next"></div><div class="tv-url" data-r="url"></div>
@@ -456,7 +458,7 @@ export function mount(root, ctx = {}) {
   // ---------- לוח ----------
   function buildBoard() {
     stage.innerHTML = `<div class="tv-board">
-      <header class="tv-head"><div class="tv-title"><span class="tv-head-k">תיק חקירה</span><b data-r="title"></b></div>
+      <header class="tv-head"><div class="tv-title"><span class="tv-head-k">תיק</span><b data-r="title"></b></div>
         <div class="tv-acts-box"><div class="tv-acts" data-r="acts"></div><span class="tv-clock-sub" data-r="actsub"></span></div>
         <div class="tv-head-budget" data-r="budget"></div>
         <div class="tv-clock"><span class="tv-clock-label">⏱ זמן חקירה</span><b id="clock"></b></div></header>
@@ -599,6 +601,7 @@ export function mount(root, ctx = {}) {
     const n = view.pinned.length;
     const big = n <= CORK_BIG;
     grid.classList.toggle('tv-big', big);
+    grid.style.setProperty('--rows', n <= 6 ? 3 : 4); // לוח דליל: כרטיסים גדולים ממלאים את המקום; עד 8 ראיות בארבע שורות
     put($('[data-r=corkhead]'), `לוח הראיות${n ? ` · ${n}` : ''}`);
     if (!n) {
       put(grid, '<p class="tv-muted">הלוח ריק. מה שתסמנו בטלפונים יופיע כאן.</p>');
@@ -632,7 +635,7 @@ export function mount(root, ctx = {}) {
           const sub = p.sub ? `<span class="tv-card-sub">${esc(p.sub)}</span>` : '';
           const kind = kindOf(p);
           return `<div class="tv-card tv-k-${kind} ${p.sub ? 'tv-has-sub' : ''} ${p.id === spot && mode === 'evidence' ? 'tv-on' : ''}" data-ev="${esc(p.id)}" data-owner="${esc(p.owner)}" data-kind="${kind}" ${s ? `data-link="${esc(s.id)}"` : ''} style="--r:${tilt(p.id) * 0.8}deg;${s ? `--c:${esc(s.color)}` : ''}">
-            <i class="tv-pushpin" data-p="${seed(p.id) % 4}"></i>${picOf(p, 'tv-card-pic')}<div class="tv-card-in"><div class="tv-card-top">${big ? `<span class="tv-card-src">${SRC[p.owner] || ''}</span>` : ''}<b class="tv-card-title">${esc(p.title)}</b>${who}</div>${sub}${big && !sameText(p.title, p.short) ? `<p class="tv-card-short">${esc(p.short)}</p>` : ''}</div></div>`;
+            <i class="tv-pushpin" data-p="${seed(p.id) % 4}"></i>${picOf(p, 'tv-card-pic')}<div class="tv-card-in"><div class="tv-card-top">${big ? `<span class="tv-card-src">${SRC[p.owner] || ''}</span>` : ''}<b class="tv-card-title">${esc(p.title).replace(/ · /g, '\u00a0·\u00a0')}</b>${who}</div>${sub}${big && !sameText(p.title, p.short) ? `<p class="tv-card-short">${esc(p.short)}</p>` : ''}</div></div>`;
         })
         .join('') + (more > 0 ? `<div class="tv-more" data-n="${more}"><i class="tv-pushpin" data-p="1"></i>+${more}<small>נוספות</small></div>` : '');
     if (put(grid, html) && big) {
@@ -646,6 +649,7 @@ export function mount(root, ctx = {}) {
         if (over()) sh.remove();
       });
     }
+    grid.querySelectorAll('.tv-card').forEach((c) => c.classList.toggle('tv-noshort', !c.querySelector('.tv-card-short')));
     put($('[data-r=corkpager]'), corkPages > 1 ? `${corkPage + 1}/${corkPages}` : '');
     stringsSoon();
   }
@@ -1149,14 +1153,14 @@ export function mount(root, ctx = {}) {
     add(
       'poster',
       `<i class="tv-stamp tv-poster-stamp">התיק נסגר</i><div class="tv-kicker">ליל חקירה · ${esc(date)}</div><h1>${esc(view.title)}</h1>${starHTML}<div class="tv-poster-end">${esc(r.ending.title)}</div>
-        <div class="tv-poster-grid"><div data-k="time"><b>${esc(st.evening ? heDur(st.evening) : fmtClock(st.clock || 0))}</b><small>${st.evening ? '⏱ אורך הערב' : '⏱ זמן חקירה'}</small></div><div data-k="breaks"><b>💥 ×${st.breaks || 0}</b><small>גרסאות נשברו</small></div><div data-k="q"><b>${st.questions || 0}</b><small>❓ שאלות</small></div><div data-k="hints"><b>${st.hints || 0}</b><small>💡 רמזים</small></div></div>
+        <div class="tv-poster-grid"><div data-k="time"><b>${esc(fmtClock(st.clock || 0))}</b><small>⏱ זמן חקירה</small></div><div data-k="breaks"><b>💥 ×${st.breaks || 0}</b><small>גרסאות נשברו</small></div><div data-k="q"><b>${st.questions || 0}</b><small>❓ שאלות</small></div><div data-k="hints"><b>${st.hints || 0}</b><small>💡 רמזים</small></div></div>
         <div class="tv-credits">${credit('victim', [pinsLine(v.pins), v.unlocks ? plural(v.unlocks, 'נעילה אחת נפתחה', 'נעילות נפתחו') : ''])}${credit('police', [p.breaks ? `💥 ${plural(p.breaks, 'גרסה אחת נשברה', 'גרסאות נשברו')}` : '', pinsLine(p.pins), p.unlocks ? plural(p.unlocks, 'נעילה אחת נפתחה', 'נעילות נפתחו') : ''])}<div class="tv-credit-top">${top}</div></div>`,
       'התיק נסגר. תודה ששיחקתם.',
     );
     return pages;
   }
   function buildEnd() {
-    stage.innerHTML = `<div class="tv-end"><div class="tv-end-slot"></div><div class="tv-end-nav"><div class="tv-dots"></div><div class="tv-end-help">הבא: ״הבא בטלוויזיה״ באחד הטלפונים</div></div></div>`;
+    stage.innerHTML = `<div class="tv-end"><div class="tv-end-slot"></div><div class="tv-end-nav"><div class="tv-dots"></div><div class="tv-end-help">לעמוד הבא: ״הבא בטלוויזיה״ באחד הטלפונים</div></div></div>`;
     endSig = '';
     endShown = -1;
   }
@@ -1206,7 +1210,7 @@ export function mount(root, ctx = {}) {
     shrinkToFit(slotEl, slotEl.firstElementChild, 1.5);
     $('.tv-dots').innerHTML = endList.map((_, i) => `<i class="${i === endShown ? 'on' : i < endShown ? 'past' : ''}"></i>`).join('');
     const help = $('.tv-end-help');
-    if (help) help.textContent = endShown >= n - 1 ? 'תודה ששיחקתם. משחק חדש מתחילים ממסך הניהול' : 'הבא: ״הבא בטלוויזיה״ באחד הטלפונים';
+    if (help) help.textContent = endShown >= n - 1 ? 'תודה ששיחקתם. משחק חדש מתחילים ממסך הניהול' : 'לעמוד הבא: ״הבא בטלוויזיה״ באחד הטלפונים';
     // גיבוי איטי לדפדוף, אם אף אחד לא לוחץ
     endNext = Date.now() + Math.max(45000, pg.ms * 2.5);
     if (!quiet) {
@@ -1493,9 +1497,10 @@ export function mount(root, ctx = {}) {
         inBeat = false;
         clearTimeout(beatTimer);
       }
-      if (v.paused && !(prev && prev.paused)) sound.hush();
+      if (v.paused && !(prev && prev.paused)) (sound.hush(), (pausedAt = now));
       // חוזרים מהשהיה: ״בפרק הקודם…״ קצר, כדי להיזכר איפה עצרנו
-      const resumed = prev && prev.paused && !v.paused && v.phase === 'play' && !v.proposal;
+      // ורק אחרי הפסקה אמיתית (לא אחרי השהיה של רגע)
+      const resumed = prev && prev.paused && !v.paused && v.phase === 'play' && !v.proposal && now - pausedAt >= RECAP_AFTER_MS;
       // בקשה חד־פעמית מטלפון או מעמוד הניהול
       const cmd = v.tvCmd && v.tvCmd.seq !== lastCmd ? v.tvCmd.k : null;
       if (v.tvCmd) lastCmd = v.tvCmd.seq;

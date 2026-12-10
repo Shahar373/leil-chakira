@@ -46,8 +46,17 @@ export function snippet(s, q, span = 34) {
   const needle = fold((q || '').trim());
   const j = fold(str).indexOf(needle);
   if (j < 0) return null;
-  const a = Math.max(0, j - span);
-  const b = Math.min(str.length, j + needle.length + span);
+  let a = Math.max(0, j - span);
+  let b = Math.min(str.length, j + needle.length + span);
+  // חותכים בגבול מילה: לא באמצע מילה, שעה או מספר
+  if (a > 0 && str[a - 1] !== ' ') {
+    const sp = str.indexOf(' ', a);
+    if (sp >= 0 && sp < j) a = sp + 1;
+  }
+  if (b < str.length && str[b] !== ' ') {
+    const sp = str.lastIndexOf(' ', b);
+    if (sp > j + needle.length) b = sp;
+  }
   return (a > 0 ? '…' : '') + markText(str.slice(a, b), needle) + (b < str.length ? '…' : '');
 }
 
@@ -394,13 +403,14 @@ const toastsLive = new Map(); // `${kind}|${text}` -> { el, n, timers }
 function placeToasts() {
   const box = document.getElementById('toasts');
   if (!box) return;
-  box.style.top = '';
+  box.style.top = box.style.bottom = '';
   const ae = document.activeElement;
   if (!box.children.length || !ae?.matches?.('input, textarea, [contenteditable=""], [contenteditable=true]')) return;
   const r = ae.getBoundingClientRect();
   const b = box.getBoundingClientRect();
   if (!r.height || b.bottom < r.top - 6 || b.top > r.bottom + 6) return;
   const above = r.top - b.height - 12;
+  box.style.bottom = 'auto';
   box.style.top = `${above >= 8 ? above : r.bottom + 12}px`;
 }
 document.addEventListener('focusin', placeToasts);
@@ -417,7 +427,7 @@ export function toast(text, kind = '', action = null) {
     box.setAttribute('aria-live', 'polite');
     document.body.appendChild(box);
   }
-  const life = action ? 7000 : 3200;
+  const life = action ? (kind === 'offer' ? 14000 : 8000) : 3200;
   const id = `${kind}|${text}`;
   let t = toastsLive.get(id);
   const arm = () => {
@@ -517,6 +527,10 @@ export function moment({ icon = '', title, body = '', cls = '', ms = 4500 }) {
  * ואז היא לא מוצגת כבאנר. opts.hold(): מחזיר true כשאסור להציג באנרים עכשיו (כרטיס פתיחת מערכה),
  * וההתראות מחכות לקריאה הבאה ל-update.
  */
+/** התראות זהות ברצף (אותו כותרת וגוף, למשל אותו רמז פעמיים) מוצגות פעם אחת: נשארת העדכנית */
+export function dedupeNotifs(list) {
+  return (list || []).filter((n, i, a) => !(a[i + 1] && a[i + 1].title === n.title && a[i + 1].body === n.body));
+}
 export function makeNotifier(role, onOpen, opts = {}) {
   let gameId = null;
   let last = 0; // המזהה האחרון שהוצג כבאנר
@@ -553,7 +567,7 @@ export function makeNotifier(role, onOpen, opts = {}) {
         for (const id of [...els.keys()]) drop(id);
         reload = true;
       }
-      notifs = view.notifs || [];
+      notifs = dedupeNotifs(view.notifs);
       // כרטיס פתיחת מערכה על המסך: הבאנרים מחכים עד שסוגרים אותו (ואז update נקרא שוב)
       if (view.phase !== 'ended' && opts.hold?.()) return syncBell(), false;
       // המשחק נגמר: מסך הסיום נקי מבאנרים ומהפעמון
@@ -572,8 +586,10 @@ export function makeNotifier(role, onOpen, opts = {}) {
       if (!fresh.length) return syncBell(), false;
       last = Math.max(last, ...fresh.map((n) => n.id));
       store.set('localStorage', kLast(), last);
+      // ההדרכה פעילה: ההתראות לא קופצות מעל המסך. הן נשארות ברשימה ובמונה של ״המטה״
+      if (opts.quiet?.()) return syncBell(), false;
       // התראה שהיעד שלה כבר על המסך: בלי באנר
-      const handled = fresh.filter((n) => opts.intercept?.(n));
+      const handled = fresh.filter((n) => opts.intercept?.(n) || opts.here?.(n));
       if (handled.length) {
         for (const n of handled) acked.add(n.id);
         saveAck();
@@ -610,6 +626,15 @@ export function makeNotifier(role, onOpen, opts = {}) {
       saveAck();
       for (const id of [...els.keys()]) drop(id);
       syncBell();
+    },
+    /** נקרא אחרי כל רינדור: באנר שהפריט שהוא מכריז עליו כבר פתוח נעלם (ונספר כנקרא) */
+    sweep() {
+      let any = false;
+      for (const id of [...els.keys()]) {
+        const n = notifs.find((x) => x.id === id);
+        if (n && opts.here?.(n)) (any = true), ack(id);
+      }
+      return any;
     },
     isAcked: (id) => acked.has(id),
     unacked: () => notifs.filter((n) => !acked.has(n.id)).length,
@@ -917,14 +942,17 @@ export function renderKeepScroll(root, html, key, { bottom = false, anchor = nul
  * גלילה לתחתית. עם content-visibility הגובה של שורות מחוץ למסך משוער, וכשהשורות האחרונות נפרסות באמת
  * scrollHeight משתנה: מתקנים שוב בפריימים הבאים, כל עוד המשתמש לא גלל בעצמו.
  */
-function stickToEnd(el, tries = 3) {
+function stickToEnd(el, tries = 40, still = 0, lastH = -1) {
   const t0 = lastScroll;
   ownScrollUntil = performance.now() + 100;
   el.scrollTop = el.scrollHeight;
   if (tries <= 0) return;
   requestAnimationFrame(() => {
     if (!el.isConnected || lastScroll !== t0) return;
-    if (el.scrollHeight - el.scrollTop - el.clientHeight > 1) stickToEnd(el, tries - 1);
+    const gap = el.scrollHeight - el.scrollTop - el.clientHeight;
+    // מסיימים רק אחרי שהגובה התייצב כמה פריימים ברצף (שורות מחוץ למסך נפרסות באמת רק כשמתקרבים אליהן)
+    const calm = gap <= 1 && el.scrollHeight === lastH ? still + 1 : 0;
+    if (calm < 4) stickToEnd(el, tries - 1, calm, el.scrollHeight);
   });
 }
 
@@ -1096,4 +1124,11 @@ export function placeNotices(root) {
     if (r.height && r.bottom > y && r.bottom < window.innerHeight * 0.5) y = r.bottom;
   }
   document.documentElement.style.setProperty('--notice-top', `${Math.round(y + 6)}px`);
+  // טוסטים יושבים מעל הרצועה התחתונה הגבוהה ביותר (ניווט, שדה הודעה, כפתורי פעולה)
+  let low = window.innerHeight;
+  for (const el of root.querySelectorAll('.sysbar, .tabs, .dock, .composer, .coach')) {
+    const r = el.getBoundingClientRect();
+    if (r.height && r.top > window.innerHeight * 0.45 && r.top < low) low = r.top;
+  }
+  document.documentElement.style.setProperty('--toast-bottom', `${Math.round(window.innerHeight - low)}px`);
 }

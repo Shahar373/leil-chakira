@@ -491,6 +491,7 @@ function checkIdle() {
 // כלב שמירה למצב "אפליקציה" (המפעיל מגדיר HOST_WATCHDOG_MS): כשאף חלון במחשב עצמו לא מחובר זמן ממושך
 // (החלון נסגר), שומרים ויוצאים, כדי ששום דבר לא יישאר לרוץ ברקע. בלי המשתנה (Pi, פיתוח): לא פעיל.
 const WATCHDOG_MS = Number(process.env.HOST_WATCHDOG_MS || 0);
+const WATCHDOG_GRACE_MS = Number(process.env.HOST_WATCHDOG_GRACE_MS || Math.max(WATCHDOG_MS, 120000));
 let localSeen = null; // מתי נראה לאחרונה חלון מקומי
 if (WATCHDOG_MS > 0) {
   const t0 = performance.now();
@@ -498,7 +499,7 @@ if (WATCHDOG_MS > 0) {
     const now = performance.now();
     if ([...clients].some((cl) => cl.local && cl.ws.readyState === 1)) localSeen = now;
     // עד שהחלון הראשון מתחבר נותנים לדפדפן זמן לעלות
-    const idle = localSeen === null ? now - t0 - Math.max(WATCHDOG_MS, 120000) : now - localSeen - WATCHDOG_MS;
+    const idle = localSeen === null ? now - t0 - WATCHDOG_GRACE_MS : now - localSeen - WATCHDOG_MS;
     if (idle < 0) return;
     console.log('חלון המשחק נסגר. שומרים ויוצאים');
     shutdown();

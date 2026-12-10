@@ -41,7 +41,7 @@ function index(v) {
     out('CHATS:');
     for (const c of v.phone.chats) out(`  ${c.id} "${c.name}" msgs=${c.messages?.length ?? 0} unread=${c.unread || 0}${c.lock ? ` LOCKED(${c.lock.prompt})` : ''}`);
     out('GALLERY: ' + v.phone.gallery.map((g) => `${g.id}${g.lock ? '(LOCKED)' : g.gone ? '(gone)' : g.isNew ? '*' : ''}`).join(' '));
-    out('NOTES: ' + v.phone.notes.map((n) => `${n.id} "${n.title || ''}"${n.lock ? `(LOCKED: ${n.lock.prompt})` : n.isNew ? '*' : ''}`).join(' | '));
+    out('NOTES: ' + v.phone.notes.map((n) => (n.gone ? `${n.id} (deleted)` : `${n.id} "${n.title || ''}"${n.lock ? `(LOCKED: ${n.lock.prompt})` : n.isNew ? '*' : ''}`)).join(' | '));
   }
   if (v.file) {
     out('DOCUMENTS:');
@@ -75,9 +75,15 @@ function read(v, id) {
     }
   }
   const g = v.phone?.gallery.find((x) => x.id === id);
-  if (g) { keys.push(g.key); out(g.lock ? `LOCKED: ${g.lock.prompt}` : `PHOTO d${g.day} ${g.time} "${g.title || ''}" ${g.emoji || ''} ${g.caption || ''}${pinTxt(g.pin)}`); }
+  if (g) {
+    if (g.gone) out(`PHOTO d${g.day} ${g.time || ''} [deleted file, not recovered]`);
+    else (keys.push(g.key), out(g.lock ? `LOCKED: ${g.lock.prompt}` : `PHOTO d${g.day} ${g.time} "${g.title || ''}" ${g.emoji || ''} ${g.caption || ''}${pinTxt(g.pin)}`));
+  }
   const n = v.phone?.notes.find((x) => x.id === id);
-  if (n) { keys.push(n.key); out(n.lock ? `LOCKED: ${n.lock.prompt}` : `NOTE "${n.title}" ${n.time || ''}\n${n.body}${pinTxt(n.pin)}`); }
+  if (n) {
+    if (n.gone) out(`NOTE ${n.time || ''} [deleted note, not recovered]`);
+    else (keys.push(n.key), out(n.lock ? `LOCKED: ${n.lock.prompt}` : `NOTE "${n.title}" ${n.time || ''}\n${n.body}${pinTxt(n.pin)}`));
+  }
   const d = v.file?.documents.find((x) => x.id === id);
   if (d) {
     keys.push(d.key);
@@ -98,11 +104,15 @@ function read(v, id) {
     out('ASKABLE QUESTIONS: ' + (s.questions || []).map((q) => `(${q.id}) ${q.text}`).join(' | '));
     out('CURRENT CLAIMS: ' + (s.claims || []).map((c2) => `(${c2.id}) ${c2.text}`).join(' | '));
   }
-  if (!keys.length && !s) out(`no item with id ${id}`);
+  if (!keys.length && !s && !g?.gone && !n?.gone) out(`no item with id ${id}`);
   return keys.filter(Boolean);
 }
 
-ws.on('open', () => ws.send(JSON.stringify({ t: 'hello', role })));
+// כמו טלפון אמיתי: hello ואז vis (המסך מוצג), כדי שהשרת לא יחשוב ששני הטלפונים נעלמו ויפעיל השהיה אוטומטית
+ws.on('open', () => {
+  ws.send(JSON.stringify({ t: 'hello', role }));
+  ws.send(JSON.stringify({ t: 'vis', hidden: false }));
+});
 ws.on('message', (raw) => {
   const m = JSON.parse(raw);
   if (m.t === 'state') view = m.view;

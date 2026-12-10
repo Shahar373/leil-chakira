@@ -40,6 +40,8 @@ svg.ic { width: 1.5em; height: 1.5em; flex: none; display: block; }
 .btn:active:not(:disabled) { transform: scale(.97); filter: brightness(.93); }
 .btn.primary { background: var(--primary); color: var(--primary-ink); box-shadow: 0 2px 0 rgba(0,0,0,.18); }
 .btn.danger { background: var(--danger); color: #fff; box-shadow: 0 2px 0 rgba(0,0,0,.18); }
+/* כפתור שעוד אי אפשר ללחוץ עליו: אפור ניטרלי, לא אדום דהוי שנראה כמו שגיאה */
+.btn.danger:disabled, .btn.primary:disabled { background: #cfd3db; color: #5b6170; box-shadow: none; opacity: 1; }
 .btn[data-dim] { opacity: .5; }
 /* כפתור שקוף יורש את צבע הסביבה, כדי שייראה גם על רקע כהה */
 .btn.ghost { background: transparent; color: inherit; border: 1.5px solid currentColor; opacity: .85; }
@@ -52,6 +54,8 @@ svg.ic { width: 1.5em; height: 1.5em; flex: none; display: block; }
 .card h3 { font-size: 1.0625rem; }
 .hint-text { font-size: .875rem; opacity: .75; }
 .caution { font-size: .9rem; padding: 9px 12px; border-radius: 12px; background: #fff3c4; color: #5c4400; }
+.since-card h2 { text-wrap: balance; }
+.caution.compact { font-size: .8125rem; line-height: 1.4; padding: 6px 10px; margin: 0; } .warns { display: flex; flex-direction: column; gap: 6px; } .ready-row.compact { gap: 6px; } .ready-row.compact .ready { padding-block: 4px; }
 .empty { text-align: center; opacity: .75; padding: 36px 24px; line-height: 1.6; }
 .empty-icon { display: block; font-size: 40px; line-height: 1; margin-bottom: 10px; filter: grayscale(.3); }
 .badge { position: absolute; top: -6px; inset-inline-end: -8px; min-width: 20px; height: 20px; padding: 0 5px; border-radius: 10px; background: #e5383b; color: #fff;
@@ -201,7 +205,7 @@ svg.ic { width: 1.5em; height: 1.5em; flex: none; display: block; }
 .pips { display: flex; gap: 4px; direction: ltr; }
 .pips i { width: 10px; height: 14px; border-radius: 3px; border: 1.5px solid currentColor; opacity: .45; }
 .pips i.on { background: var(--hq-accent); border-color: var(--hq-accent); opacity: 1; }
-.filters { flex-wrap: nowrap; overflow-x: auto; margin-inline: -12px; padding: 0 12px 4px; scrollbar-width: none; } .filters::-webkit-scrollbar { display: none; } .filters .chip { flex: none; }
+.filters { flex-wrap: wrap; row-gap: 6px; } .filters .chip { flex: none; }
 /* ראיה על הלוח: כרטיס נייר עם פס בצבע החשוד שאליו קושרה */
 .ev-card { background: var(--paper); border-radius: 14px; border-inline-start: 6px solid var(--link, #cfcbbd); overflow: hidden; color: #1c1f26; box-shadow: 0 2px 8px rgba(0,0,0,.25); }
 .ev-head { display: flex; align-items: center; gap: 10px; padding: 12px; width: 100%; min-height: 56px; }
@@ -331,11 +335,12 @@ svg.ic { width: 1.5em; height: 1.5em; flex: none; display: block; }
 
 /* ---------- טוסטים והתראות ---------- */
 /* --notice-top: מתחת לכותרת של המסך הנוכחי (כל לקוח קובע). במטה החקירה: מתחת ללשוניות */
-#toasts { position: fixed; top: calc(var(--notice-top, 64px) + var(--banners-h, 0px)); inset-inline: 0; display: flex; flex-direction: column; align-items: center; gap: 8px; z-index: 80; pointer-events: none; transition: top .2s; }
+/* טוסטים: למטה, מעל סרגל הניווט / שדה ההודעה (--toast-bottom נמדד ב-placeNotices), כדי לא לכסות כותרות, לשוניות ותוכן */
+#toasts { position: fixed; bottom: calc(var(--toast-bottom, 84px) + 8px); inset-inline: 0; display: flex; flex-direction: column; align-items: center; gap: 8px; z-index: 80; pointer-events: none; transition: bottom .2s; }
 .toast { background: #23262d; color: #fff; padding: 11px 20px; border-radius: 22px; box-shadow: 0 6px 20px rgba(0,0,0,.4); border: 1px solid rgba(255,255,255,.16); transition: opacity .4s, transform .4s; max-width: 88vw; text-align: center; font-size: .9375rem; animation: toast-in .25s var(--ease) both; }
-.toast.err { background: #a32b20; } .toast.out { opacity: 0; transform: translateY(-10px); }
-.toast.has-act { pointer-events: auto; } .toast-act { margin-inline-start: 8px; padding: 6px 12px; border-radius: 16px; border: 1px solid rgba(255,255,255,.5); background: rgba(255,255,255,.16); color: inherit; font: inherit; font-weight: 700; cursor: pointer; }
-@keyframes toast-in { from { opacity: 0; transform: translateY(-8px) scale(.96); } }
+.toast.err { background: #a32b20; } .toast.offer { background: #2b3550; border-color: rgba(245,179,1,.55); } .toast.out { opacity: 0; transform: translateY(10px); }
+.toast.has-act { pointer-events: auto; } .toast-act { margin-inline-start: 8px; min-height: 44px; min-width: 44px; padding: 8px 14px; border-radius: 16px; border: 1px solid rgba(255,255,255,.5); background: rgba(255,255,255,.16); color: inherit; font: inherit; font-weight: 700; cursor: pointer; }
+@keyframes toast-in { from { opacity: 0; transform: translateY(8px) scale(.96); } }
 /* הבאנרים יושבים מתחת לכותרת, כדי לא לכסות את כפתור החזרה ואת ההשהיה. מראה של התראה קופצת באנדרואיד */
 #banners { position: fixed; top: var(--notice-top, 64px); inset-inline: 8px; display: flex; flex-direction: column; gap: 8px; z-index: 55; pointer-events: none; }
 .banner { pointer-events: auto; display: flex; align-items: stretch; width: 100%; max-width: 464px; margin: 0 auto; border-radius: 22px; background: rgba(252,252,253,.98); color: #1c1f26;
@@ -354,10 +359,11 @@ svg.ic { width: 1.5em; height: 1.5em; flex: none; display: block; }
 .banner.moment.break b { font-size: 1.0625rem; }
 @keyframes thud { 20% { transform: rotate(-1.5deg) scale(1.03); } 50% { transform: rotate(1deg); } 100% { transform: none; } }
 /* שכבת-על פתוחה: הטוסטים עולים לראש המסך כדי לא לכסות את הכרטיס */
-body:has(.overlay) #toasts { top: calc(10px + env(safe-area-inset-top)); }
+body:has(.overlay, .sheet) #toasts { bottom: auto; top: calc(10px + env(safe-area-inset-top)); }
 @keyframes drop { from { transform: translateY(-120%); } to { transform: none; } }
 
-body.offline::after { content: "אין חיבור. מתחברים מחדש…"; position: fixed; top: 0; inset-inline: 0; background: #b45309; color: #fff; text-align: center; font-size: 14px; font-weight: 600; padding: calc(5px + env(safe-area-inset-top)) 4px 5px; z-index: 100; }
+/* ללא חיבור: סרט קטן מתחת לכותרת, כדי לא לכסות את כפתורי החזרה וההשהיה */
+body.offline::after { content: "אין חיבור. מתחברים מחדש…"; position: fixed; top: var(--notice-top, 64px); inset-inline: 0; width: fit-content; max-width: calc(100% - 24px); margin: 0 auto; border-radius: 999px; box-shadow: 0 4px 14px rgba(0,0,0,.4); background: #b45309; color: #fff; text-align: center; font-size: 14px; font-weight: 600; padding: 6px 16px; z-index: 100; pointer-events: none; }
 
 /* ---------- מעטפת טלפון: במסך רחב מציגים כמכשיר ממורכז ---------- */
 .phone { height: 100%; display: flex; flex-direction: column; max-width: 480px; margin: 0 auto; position: relative; overflow: hidden; }
@@ -382,7 +388,9 @@ body.offline::after { content: "אין חיבור. מתחברים מחדש…"; 
 .tv-remote .tv-remote-at { flex: 1 1 100%; font-weight: 700; font-size: .9375rem; }
 .tv-remote .btn.primary { flex: 1; } .tv-remote .btn.ghost { flex: none; }
 .tv-remote.big { width: 100%; max-width: 420px; } .end-intro .tv-remote .tv-remote-at { text-align: center; }
-.ending:not(.end-intro) .tv-remote { position: sticky; bottom: 0; z-index: 2; background: #1d2230; margin-top: 4px; box-shadow: 0 -8px 18px rgba(0,0,0,.35); }
+.ending-wrap { height: 100%; display: flex; flex-direction: column; background: var(--hq-bg); }
+.ending-wrap > .ending { flex: 1; min-height: 0; height: auto; overflow-y: auto; padding-bottom: 16px; }
+.ending-wrap > .tv-remote { flex: none; border-radius: 16px 16px 0 0; background: #1d2230; padding-bottom: calc(10px + env(safe-area-inset-bottom)); box-shadow: 0 -8px 18px rgba(0,0,0,.35); }
 .hint-phone { display: inline-block; margin: -2px 0 4px; font-size: .8125rem; font-weight: 700; color: #5b6170; }
 .card.rejected { background: #fff3c4; color: #5c4400; }
 .card.brief .tv-row { margin-top: 10px; } .card.brief .tv-row .btn { flex: 1 1 140px; }
@@ -406,7 +414,7 @@ body.offline::after { content: "אין חיבור. מתחברים מחדש…"; 
 .cm-dots i.past { background: #9a8a4e; } .cm-dots i.on { width: 18px; border-radius: 4px; background: #c99a00; }
 .cm-count { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
 .cm-next { flex: none; min-width: 88px; }
-.cm-next.ghost { border-color: #8a8778; }
+.cm-next.ghost { background: var(--primary); color: var(--primary-ink); border-color: transparent; box-shadow: 0 2px 0 rgba(0,0,0,.18); } /* ״הבא״ באותו צבע בכל הצעדים */
 .cm-skip { flex: none; align-self: center; font-size: .8125rem; color: #5b6170; padding: 0 6px; }
 .cm-skip[hidden] { display: none; }
 .cm-in { animation: cm-in .25s var(--ease) both; }

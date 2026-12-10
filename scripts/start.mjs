@@ -307,6 +307,10 @@ async function main() {
     if (opts.open && !(await focusExisting())) launchWindow(url)?.proc?.unref();
     return EXIT.ok;
   }
+  // נעילה שנשארה מהפעלה שנקטעה (כיבוי המחשב, תהליך שנהרג)
+  try {
+    fs.unlinkSync(LOCK_FILE);
+  } catch {}
 
   const port = await pickPort(opts.port || Number(process.env.PORT) || 8080);
   if (opts.port && port !== opts.port) log(`פורט ${opts.port} תפוס, עוברים ל-${port}. Port ${opts.port} is busy, using ${port}.`);
@@ -444,7 +448,7 @@ if (direct) {
       const exit = () => process.exit(code ?? 0);
       if (logStream) logStream.end(exit);
       else exit();
-      setTimeout(exit, 1000).unref();
+      setTimeout(exit, 1000);
     },
     (e) => {
       logErr('שגיאה לא צפויה / unexpected error:', e?.stack || String(e));

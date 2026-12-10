@@ -69,6 +69,10 @@ export function mount(root, ctx) {
     {
       // כרטיס פתיחת המערכה (או רשימת ״חדש מאז״) פתוח: הבאנרים מחכים עד שסוגרים אותו
       hold: () => introPending(view) || !!ui.panel.since,
+      // הפריט שההתראה מכריזה עליו כבר פתוח: אין צורך בבאנר
+      here: (n) => !!n.open?.id && ((n.open.app === 'chat' && ui.screen === 'chat') || (n.open.app === 'gallery' && ui.screen === 'photo') || (n.open.app === 'note' && ui.screen === 'note')) && ui.id === n.open.id,
+      // בזמן ההדרכה ההתראות לא קופצות מעל המסך
+      quiet: () => !!coach?.active,
       // המטה כבר פתוח: מחליפים לשונית במקום באנר שמכסה אותה
       intercept(n) {
         if (n.open?.app !== 'panel' || ui.screen !== 'panel' || view?.phase !== 'play' || ui.panel.proofSheet) return false;
@@ -420,7 +424,7 @@ export function mount(root, ctx) {
   function render() {
     if (!view) return;
     // אשף ההאשמה פתוח בטלפון הזה: הטלפון השני והטלוויזיה רואים שמנסחים
-    draftSync(ctx, view, ui.screen === 'panel' && ui.panel.tab === 'act');
+    draftSync(ctx, view, ui.screen === 'panel' && ui.panel.tab === 'act', ui.panel);
     let html;
     let key = ui.screen + ':' + (ui.id || '');
     const opts = {};
@@ -461,6 +465,7 @@ export function mount(root, ctx) {
     }
     store.set('sessionStorage', UI_KEY, { gameId: view.gameId, ui });
     coach.sync(view);
+    notifier.sweep();
   }
 
   // ---------- הדרכה בתחילת המערכה הראשונה ----------
