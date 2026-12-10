@@ -1,13 +1,17 @@
 // שרת: קבצים סטטיים + WebSocket. מקור האמת היחיד למצב המשחק.
 import http from 'node:http';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
+import zlib from 'node:zlib';
+import crypto from 'node:crypto';
+import { performance } from 'node:perf_hooks';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
 import qrcode from 'qrcode-generator';
 import { loadCase, listCases, buildIndex } from './caseLoader.js';
-import { newState, applyAction } from './engine.js';
-import { buildView } from './views.js';
+import { newState, applyAction, applyAdmin } from './engine.js';
+import { buildView, adminExtras } from './views.js';
 import { createStore } from './store.js';
 import { startScheduler } from './scheduler.js';
 
@@ -19,6 +23,14 @@ const DEFAULT_CASE = process.env.CASE || 'demo';
 const TIME_SCALE = Number(process.env.TIME_SCALE || 1);
 const CLIENT_DIR = path.join(ROOT, 'client');
 const UNDO_MAX = 5;
+// דופק לכל לקוח (גם מסנכרן שעון), והשהיה אוטומטית כששני הטלפונים מנותקים או מוסתרים
+const BEAT_MS = Number(process.env.BEAT_MS || 10000);
+const AUTO_PAUSE_MS = Number(process.env.AUTO_PAUSE_MS || 3 * 60 * 1000);
+const SEQ_KEEP = 64; // כמה מספרי פעולה אחרונים זוכרים לכל לקוח, כדי ששליחה חוזרת לא תוחל פעמיים
+// הכתובת שמקודדת ב-QR. PUBLIC_URL (למשל כתובת ה-ts.net) גוברת; אחרת הלקוח משתמש בכתובת שלו,
+// ואם היא localhost (הטלוויזיה רצה על ה-Pi עצמו) נופלים לכתובת ה-LAN.
+const lanIp = Object.values(os.networkInterfaces()).flat().find((n) => n && n.family === 'IPv4' && !n.internal)?.address;
+const ENV = { publicUrl: (process.env.PUBLIC_URL || '').replace(/\/$/, '') || null, lanUrl: lanIp ? `http://${lanIp}:${PORT}` : null, timeScale: TIME_SCALE };
 const ROLES = ['tv', 'victim', 'police', 'admin'];
 
 const store = createStore(path.join(DATA_DIR, 'state.json'));
@@ -56,13 +68,81 @@ const MIME = {
   '.js': 'text/javascript; charset=utf-8',
   '.css': 'text/css; charset=utf-8',
   '.svg': 'image/svg+xml',
+  '.woff2': 'font/woff2',
   '.json': 'application/json',
   '.png': 'image/png',
   '.ico': 'image/x-icon',
   '.webmanifest': 'application/manifest+json',
 };
 
-const server = http.createServer((req, res) => {
+// קבצים סטטיים: מטמון בזיכרון (כולל גרסה דחוסה), ETag/Last-Modified ו-304.
+// HTML/JS/CSS: no-cache (תמיד בודקים מול השרת, כך שעדכון נקלט מיד). גופנים: לשנה.
+const COMPRESSIBLE = new Set(['.html', '.js', '.css', '.svg', '.json', '.webmanifest']);
+const fileCache = new Map(); // file -> { mtimeMs, size, etag, lastMod, body, gz }
+
+function loadFile(file, cb) {
+  fs.stat(file, (err, st) => {
+    if (err || !st.isFile()) return cb(err || new Error('not a file'));
+    const hit = fileCache.get(file);
+    if (hit && hit.mtimeMs === st.mtimeMs && hit.size === st.size) return cb(null, hit);
+    fs.readFile(file, (err2, body) => {
+      if (err2) return cb(err2);
+      const ext = path.extname(file);
+      const ent = {
+        mtimeMs: st.mtimeMs,
+        size: st.size,
+        etag: `W/"${crypto.createHash('sha1').update(body).digest('base64url').slice(0, 20)}"`,
+        lastMod: new Date(Math.floor(st.mtimeMs / 1000) * 1000).toUTCString(),
+        type: MIME[ext] || 'application/octet-stream',
+        body,
+        gz: COMPRESSIBLE.has(ext) && body.length >= 1024 ? zlib.gzipSync(body, { level: 9 }) : null,
+      };
+      fileCache.set(file, ent);
+      cb(null, ent);
+    });
+  });
+}
+
+function notModified(req, ent) {
+  const inm = req.headers['if-none-match'];
+  if (inm) return inm.split(',').some((t) => t.trim().replace(/^W\//, '') === ent.etag.replace(/^W\//, '') || t.trim() === '*');
+  const ims = Date.parse(req.headers['if-modified-since'] || '');
+  return !Number.isNaN(ims) && Math.floor(ent.mtimeMs / 1000) * 1000 <= ims;
+}
+
+function serveFile(req, res, file, pathname) {
+  loadFile(file, (err, ent) => {
+    if (err) {
+      res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
+      return res.end('לא נמצא');
+    }
+    const headers = {
+      'Content-Type': ent.type,
+      'Cache-Control': pathname.startsWith('/fonts/') ? 'public, max-age=31536000, immutable' : 'no-cache',
+      ETag: ent.etag,
+      'Last-Modified': ent.lastMod,
+    };
+    if (ent.gz) headers.Vary = 'Accept-Encoding';
+    if (notModified(req, ent)) {
+      res.writeHead(304, headers);
+      return res.end();
+    }
+    let body = ent.body;
+    if (ent.gz && /\bgzip\b/.test(req.headers['accept-encoding'] || '')) {
+      body = ent.gz;
+      headers['Content-Encoding'] = 'gzip';
+    }
+    headers['Content-Length'] = body.length;
+    res.writeHead(200, headers);
+    res.end(req.method === 'HEAD' ? undefined : body);
+  });
+}
+
+function handleHttp(req, res) {
+  if (req.method !== 'GET' && req.method !== 'HEAD') {
+    res.writeHead(405, { Allow: 'GET, HEAD' });
+    return res.end();
+  }
   const url = new URL(req.url, 'http://x');
   if (url.pathname === '/qr.svg') {
     const t = (url.searchParams.get('t') || '').slice(0, 300);
@@ -72,7 +152,8 @@ const server = http.createServer((req, res) => {
     res.writeHead(200, { 'Content-Type': MIME['.svg'], 'Cache-Control': 'no-cache' });
     return res.end(qr.createSvgTag({ cellSize: 8, margin: 2, scalable: true }));
   }
-  let p = decodeURIComponent(url.pathname);
+  let p = decodeURIComponent(url.pathname); // כתובת פגומה (%E0%A4%A) זורקת URIError -> 400
+  if (p.includes('\0')) throw new URIError('null byte');
   if (p.endsWith('/')) p += 'index.html';
   let file = path.join(CLIENT_DIR, p);
   if (!file.startsWith(CLIENT_DIR + path.sep)) {
@@ -80,19 +161,23 @@ const server = http.createServer((req, res) => {
     return res.end();
   }
   if (!path.extname(file)) file = path.join(file, 'index.html');
-  fs.readFile(file, (err, data) => {
-    if (err) {
-      res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
-      return res.end('לא נמצא');
-    }
-    res.writeHead(200, { 'Content-Type': MIME[path.extname(file)] || 'application/octet-stream', 'Cache-Control': 'no-cache' });
-    res.end(data);
-  });
+  serveFile(req, res, file, p);
+}
+
+const server = http.createServer((req, res) => {
+  try {
+    handleHttp(req, res);
+  } catch (e) {
+    if (!(e instanceof URIError || e instanceof TypeError)) console.error('שגיאה בבקשת HTTP', req.url, e);
+    if (!res.headersSent) res.writeHead(400, { 'Content-Type': 'text/plain; charset=utf-8' });
+    res.end('בקשה לא תקינה');
+  }
 });
 
 // ---------- WebSocket ----------
-const wss = new WebSocketServer({ server, maxPayload: 16 * 1024 });
-const clients = new Set(); // { ws, role }
+// דחיסה: תצוגה מלאה של טלפון היא עשרות KB של JSON חוזר, ודוחסת פי 5-10
+const wss = new WebSocketServer({ server, maxPayload: 16 * 1024, perMessageDeflate: { threshold: 1024 } });
+const clients = new Set(); // { ws, role, cid, hidden, alive, last }
 
 function present() {
   const p = { tv: false, victim: false, police: false };
@@ -113,7 +198,10 @@ function adminView() {
     paused: s.paused,
     clock: Math.round(s.clock),
     undoCount: game.undo.length,
+    joinUrl: ENV.publicUrl,
+    lanUrl: ENV.lanUrl,
     present: present(),
+    ...adminExtras(s),
   };
 }
 
@@ -127,10 +215,20 @@ function broadcast() {
   for (const cl of clients) {
     if (!cl.role) continue;
     if (!cache[cl.role]) {
-      cache[cl.role] =
-        cl.role === 'admin' ? adminView() : buildView(cl.role, game.c, game.idx, game.state, pres);
+      const view =
+        cl.role === 'admin' ? adminView() : buildView(cl.role, game.c, game.idx, game.state, pres, ENV);
+      cache[cl.role] = { view };
     }
-    send(cl, { t: 'state', view: cache[cl.role] });
+    // לא שולחים שוב תצוגה זהה (למשל: הטלוויזיה לא מתרנדרת כשטלפון רק סימן הודעה כנקראה)
+    const entry = cache[cl.role];
+    if (!entry.json) {
+      const { clock, ...rest } = entry.view; // השעון לבדו לא מצדיק שליחה: הלקוח מקדם אותו בעצמו
+      entry.key = JSON.stringify(rest);
+      entry.json = JSON.stringify({ t: 'state', view: entry.view });
+    }
+    if (cl.last === entry.key) continue;
+    cl.last = entry.key;
+    if (cl.ws.readyState === 1) cl.ws.send(entry.json);
   }
 }
 
@@ -160,8 +258,13 @@ function handleAdmin(cl, a) {
       if (game.state.phase === 'play') game.state.paused = !!a.on;
       break;
     }
-    default:
-      return;
+    default: {
+      const r = applyAdmin(game.c, game.idx, game.state, a);
+      if (!r) return;
+      if (r.error) return send(cl, { t: 'error', text: r.error });
+      if (r.toast) send(cl, { t: 'toast', text: r.toast });
+      break;
+    }
   }
   persist();
   broadcast();
@@ -176,9 +279,10 @@ function handleAction(cl, a) {
   } catch (e) {
     game.state = before;
     console.error('שגיאה בפעולה', a?.a, e);
-    return send(cl, { t: 'error', text: 'שגיאה פנימית' });
+    return send(cl, { t: 'error', text: 'משהו השתבש. נסו שוב' });
   }
   if (r.error) return send(cl, { t: 'error', text: r.error });
+  if (r.toast) send(cl, { t: 'toast', text: r.toast });
   if (r.silent) return;
   if (r.undoable) {
     game.undo.push(before);
@@ -188,8 +292,50 @@ function handleAction(cl, a) {
   broadcast();
 }
 
+// מספרי פעולה שכבר טופלו, לכל לקוח (תפקיד + מזהה לשונית). שליחה חוזרת אחרי ניתוק מקבלת ack בלי להיות מוחלת שוב
+const handled = new Map(); // `${role}:${cid}` -> { set, order }
+function seenSeq(cl, seq) {
+  const key = `${cl.role}:${cl.cid || ''}`;
+  let h = cl.cid ? handled.get(key) : cl.seqs;
+  if (!h) {
+    h = { set: new Set(), order: [] };
+    if (cl.cid) {
+      handled.set(key, h);
+      if (handled.size > 32) handled.delete(handled.keys().next().value);
+    } else cl.seqs = h;
+  }
+  if (h.set.has(seq)) return true;
+  h.set.add(seq);
+  h.order.push(seq);
+  if (h.order.length > SEQ_KEEP) h.set.delete(h.order.shift());
+  return false;
+}
+
+function onMessage(cl, m) {
+  if (m.t === 'hello' && ROLES.includes(m.role)) {
+    cl.role = m.role;
+    cl.cid = typeof m.cid === 'string' ? m.cid.slice(0, 40) : null;
+    cl.last = null;
+    return broadcast();
+  }
+  if (m.t === 'ping') return send(cl, { t: 'pong', clock: Math.round(sched.clockNow()) });
+  if (m.t === 'vis') {
+    cl.hidden = !!m.hidden;
+    return checkIdle();
+  }
+  if (m.t === 'act' && cl.role && m.a && typeof m.a === 'object') {
+    const seq = Number.isSafeInteger(m.seq) ? m.seq : null;
+    if (seq !== null && seenSeq(cl, seq)) return send(cl, { t: 'ack', seq, dup: true });
+    try {
+      handleAction(cl, m.a);
+    } finally {
+      if (seq !== null) send(cl, { t: 'ack', seq });
+    }
+  }
+}
+
 wss.on('connection', (ws) => {
-  const cl = { ws, role: null, alive: true };
+  const cl = { ws, role: null, cid: null, hidden: false, alive: true };
   clients.add(cl);
   ws.on('pong', () => (cl.alive = true));
   ws.on('message', (raw) => {
@@ -199,19 +345,24 @@ wss.on('connection', (ws) => {
     } catch {
       return;
     }
-    if (m.t === 'hello' && ROLES.includes(m.role)) {
-      cl.role = m.role;
-      return broadcast();
+    if (!m || typeof m !== 'object') return;
+    cl.alive = true;
+    try {
+      onMessage(cl, m);
+    } catch (e) {
+      console.error('שגיאה בטיפול בהודעה', m.t, e);
+      send(cl, { t: 'error', text: 'משהו השתבש. נסו שוב' });
     }
-    if (m.t === 'act' && cl.role && m.a && typeof m.a === 'object') handleAction(cl, m.a);
   });
   ws.on('close', () => {
     clients.delete(cl);
     if (cl.role) broadcast();
+    checkIdle();
   });
   ws.on('error', () => {});
 });
 
+// ping ברמת WebSocket: מנתק חיבורים מתים בצד השרת
 setInterval(() => {
   for (const cl of clients) {
     if (!cl.alive) {
@@ -223,9 +374,37 @@ setInterval(() => {
   }
 }, 20000);
 
+// דופק: הלקוח יודע שהחיבור חי (ומתחבר מחדש אם הוא שותק ~25 שניות), ומסנכרן את השעון המקומי
+setInterval(() => {
+  const msg = JSON.stringify({ t: 'beat', clock: Math.round(sched.clockNow()) });
+  for (const cl of clients) if (cl.role && cl.ws.readyState === 1) cl.ws.send(msg);
+  checkIdle();
+}, BEAT_MS);
+
+// השהיה אוטומטית: אף טלפון לא מחובר ומוצג במשך AUTO_PAUSE_MS. בלי חידוש אוטומטי: טלפון ממשיך כרגיל
+let idleSince = null;
+function checkIdle() {
+  if (!game) return;
+  const active = [...clients].some((cl) => (cl.role === 'victim' || cl.role === 'police') && !cl.hidden && cl.ws.readyState === 1);
+  const s = game.state;
+  if (active || s.phase !== 'play' || s.paused) {
+    idleSince = null;
+    return;
+  }
+  const now = performance.now();
+  if (idleSince === null) idleSince = now;
+  if (now - idleSince < AUTO_PAUSE_MS) return;
+  idleSince = null;
+  const r = applyAction(game.c, game.idx, s, 'victim', { a: 'pause', on: true });
+  if (r.error) return;
+  console.error('השהיה אוטומטית: שני הטלפונים לא פעילים');
+  persist();
+  broadcast();
+}
+
 // ---------- הפעלה ----------
 boot();
-startScheduler({
+const sched = startScheduler({
   getGame: () => game,
   onChange: () => {
     persist();
@@ -242,6 +421,21 @@ function shutdown() {
 }
 process.on('SIGTERM', shutdown);
 process.on('SIGINT', shutdown);
+// שגיאה לא צפויה: שומרים את המצב ויוצאים. systemd (Restart=on-failure) מעלה את השרת מחדש
+function crash(kind, e) {
+  console.error(kind, e);
+  try {
+    if (game) {
+      store.save({ state: game.state, undo: game.undo });
+      store.flush();
+    }
+  } catch (e2) {
+    console.error('לא ניתן לשמור את המצב', e2);
+  }
+  process.exit(1);
+}
+process.on('uncaughtException', (e) => crash('uncaughtException', e));
+process.on('unhandledRejection', (e) => crash('unhandledRejection', e));
 
 server.listen(PORT, () => {
   console.log(`ליל חקירה: http://localhost:${PORT}  (תיק: ${game.state.caseId})`);

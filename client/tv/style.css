@@ -1,76 +1,464 @@
-/* לוח החקירה לטלוויזיה. יחידות vw/vh כדי שיתאים לכל מסך, גופן גדול לקריאה מהספה. */
-body.role-tv { background: #10141b; color: #eef1f6; overflow: hidden; cursor: none; }
-.tv { width: 100vw; height: 100vh; font-size: 1.25vw; }
-.kicker { font-size: 1.1em; letter-spacing: .12em; color: #f2cf52; font-weight: 700; }
-.muted { opacity: .45; }
-.tag { display: inline-block; padding: .1em .6em; border-radius: .4em; background: var(--c, #3a4558); color: #fff; font-size: .8em; font-weight: 600; }
-.tag.big { font-size: 1em; padding: .25em .8em; }
+/* הטלוויזיה כקיר חקירה: לוח שעם ממוסגר, תצלומי חשודים, ראיות כחפצים (תדפיס הודעה, תצלום, פתק, מסמך משטרתי, קטע תמליל),
+   חוטים אדומים מראיה לחשוד, ציר זמן על רצועת נייר, ותיק פתוח על השולחן. לצפייה מהספה (כ-3 מטר).
+   יחידה: 1rem = 1% מרוחב האזור הבטוח (או 1/56.25 מגובהו, הקטן מביניהם), כך שהכול מתכווץ יחד.
+   רצפת קריאוּת: שום טקסט לקריאה מתחת ל-1.32rem (כ-24px במסך 1080p). טקסט של כרטיסים, ציר הזמן וגוף טקסט: 1.55rem (כ-28px) ומעלה.
+   כתב יד (Gveret Levin) רק לתוויות קצרות. כל המחלקות בקידומת tv-, והקובץ לא נשען על shared/base.css.
+   ביצועים: מרקמים הם אריחי SVG סטטיים; אנימציות רק על transform ו-opacity. */
+@import url("/fonts/fonts.css");
+html.tv-root { --tv-sx: 2.5vw; --tv-sy: 2.5vh;
+  font-size: min(calc((100vw - 2 * var(--tv-sx)) / 100), calc((100vh - 2 * var(--tv-sy)) / 56.25)); }
+body.role-tv { margin: 0; background: #0a0705; color: #f4ecd9; overflow: hidden; cursor: none; font-size: 1.4rem; font-family: "Heebo", "Arial Hebrew", system-ui, sans-serif; }
+.tv { position: fixed; top: var(--tv-sy); bottom: var(--tv-sy); left: var(--tv-sx); right: var(--tv-sx); overflow: hidden; font-size: 1.4rem; line-height: 1.35; font-family: "Heebo", "Arial Hebrew", system-ui, sans-serif;
+  --paper: #fbf6e6; --paper2: #efe7cf; --ink: #211c15; --ink2: #5a5244; --manila: #e6c984; --manila2: #d2ad5f; --red: #b3201a; --blue: #1f4e8c; --green: #1f7a3d; --gold: #f2cf52; --hl: #ffe045; --tape: rgba(238, 226, 178, .9);
+  --serif: "Frank Ruhl Libre", "Heebo", serif; --type: "Miriam Libre", "Heebo", sans-serif; --hand: "Gveret Levin", "Heebo", cursive;
+  --shadow: .18rem .4rem .9rem rgba(0, 0, 0, .45);
+  --tex-cork: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='300' height='300'%3E%3Cfilter id='a' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.55' numOctaves='3' seed='7' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .2 0 0 0 0 .1 0 0 0 0 .03 0 0 0 -2.4 1.3'/%3E%3C/filter%3E%3Cfilter id='b' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.8' numOctaves='2' seed='23' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 .86 0 0 0 0 .62 0 0 0 -2.6 1.05'/%3E%3C/filter%3E%3Crect width='300' height='300' filter='url(%23a)'/%3E%3Crect width='300' height='300' filter='url(%23b)'/%3E%3C/svg%3E");
+  --tex-wood: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='600' height='300'%3E%3Cfilter id='a' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.006 .28' numOctaves='3' seed='11' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .07 0 0 0 0 .03 0 0 0 0 .01 0 0 0 -2 1.35'/%3E%3C/filter%3E%3Crect width='600' height='300' filter='url(%23a)'/%3E%3C/svg%3E");
+  --tex-ink: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='200' height='200'%3E%3Cfilter id='a' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.7' numOctaves='2' seed='5' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 -3.2 2.45'/%3E%3C/filter%3E%3Crect width='200' height='200' filter='url(%23a)'/%3E%3C/svg%3E");
+}
+.tv *, .tv *::before, .tv *::after { box-sizing: border-box; }
+.tv h1, .tv h2, .tv h3, .tv h4, .tv p, .tv ul { margin: 0; padding: 0; } .tv ul { list-style: none; } .tv i { font-style: normal; }
+/* צריבה: הזזה איטית ועדינה של כל התמונה */
+.tv-shift { position: absolute; top: 0; left: 0; right: 0; bottom: 0; animation: tv-shift 720s steps(1) infinite; }
+@keyframes tv-shift { 0% { transform: translate(0, 0); } 12% { transform: translate(.12rem, 0); } 25% { transform: translate(.12rem, .12rem); } 37% { transform: translate(0, .12rem); }
+  50% { transform: translate(-.12rem, .12rem); } 62% { transform: translate(-.12rem, 0); } 75% { transform: translate(-.12rem, -.12rem); } 87% { transform: translate(0, -.12rem); } }
+/* השולחן: עץ כהה. מעליו אור מנורה חם עם הבהוב עדין מאוד והצללה בפינות */
+.tv-stage { position: absolute; top: 0; left: 0; right: 0; bottom: 0; z-index: 0; border-radius: .6rem; overflow: hidden; background: var(--tex-wood) 0 0 / 46rem 23rem, linear-gradient(180deg, #4a2e19, #38210f 55%, #2a180a); }
+.tv-stage::after { content: ""; position: absolute; top: 0; left: 0; right: 0; bottom: 0; pointer-events: none; z-index: 8;
+  background: radial-gradient(75% 65% at 58% -8%, rgba(255, 220, 150, .17), transparent 62%), radial-gradient(125% 125% at 50% 42%, transparent 58%, rgba(0, 0, 0, .36) 100%); }
+/* הבהוב המנורה: חד־פעמי, מופעל מדי פעם מהטיימר של הטלוויזיה (לא לולאה אינסופית) */
+.tv-stage.tv-flicker::after { animation: tv-lamp 1.6s 1; }
+@keyframes tv-lamp { 0%, 20%, 55%, 100% { opacity: 1; } 10% { opacity: .9; } 35% { opacity: .95; } 45% { opacity: .86; } }
+.tv-kicker { font-family: var(--type); font-size: 1.4rem; letter-spacing: .06em; color: var(--gold); font-weight: 700; }
+.tv-muted { opacity: .75; font-size: 1.4rem; }
 
-/* לובי */
-.tv-lobby { height: 100%; display: grid; grid-template-columns: 1.2fr 1fr; align-items: center; gap: 4vw; padding: 6vh 6vw;
-  background: radial-gradient(80% 80% at 20% 10%, #243352 0%, transparent 70%); }
-.tv-lobby h1 { font-size: 5.2vw; line-height: 1.1; margin: 1vh 0; } .tv-lobby h2 { font-size: 2vw; opacity: .7; font-weight: 400; }
-.tv-lobby p { font-size: 2vw; margin-top: 4vh; line-height: 1.5; }
-.url { margin-top: 4vh; font-size: 1.5vw; opacity: .6; direction: ltr; text-align: right; }
-.joins { display: flex; gap: 3vw; justify-content: center; }
-.join { display: flex; flex-direction: column; align-items: center; gap: 1vh; padding: 2vh 1.5vw; border-radius: 1.5vw; background: #1b2230; border: .3vw solid #2c3544; font-size: 1.5vw; }
-.join img { width: 17vw; height: 17vw; border-radius: .8vw; background: #fff; }
-.join span { opacity: .7; } .join.on { border-color: #16a34a; } .join.on span { color: #4ade80; opacity: 1; }
+/* ---------- אביזרים: נעץ, מסמר, אטב, סרט הדבקה, חותמת ---------- */
+.tv-pushpin { position: absolute; top: -.5rem; left: 50%; width: 1.2rem; height: 1.2rem; margin-left: -.6rem; border-radius: 50%; z-index: 3;
+  background: radial-gradient(circle at 34% 30%, #ffb3a8 0 10%, #d9372c 36%, #8c1811 100%); box-shadow: .14rem .3rem .32rem rgba(0, 0, 0, .5), inset -.08rem -.12rem .16rem rgba(0, 0, 0, .3); }
+.tv-pushpin[data-p="1"] { background: radial-gradient(circle at 34% 30%, #fff3b0 0 10%, #e6b422 36%, #94700a 100%); }
+.tv-pushpin[data-p="2"] { background: radial-gradient(circle at 34% 30%, #b9d6ff 0 10%, #2f6fc4 36%, #173f78 100%); }
+.tv-pushpin[data-p="3"] { background: radial-gradient(circle at 34% 30%, #bfeeb9 0 10%, #3f9a45 36%, #1d5c24 100%); }
+.tv-nail { position: absolute; bottom: -.42rem; left: 50%; width: .8rem; height: .8rem; margin-left: -.4rem; border-radius: 50%; z-index: 3;
+  background: radial-gradient(circle at 34% 30%, #fff 0 12%, #a9aeb6 40%, #4d5259 100%); box-shadow: .1rem .22rem .25rem rgba(0, 0, 0, .5); }
+.tv-clip { position: absolute; top: -1.1rem; left: 2.2rem; width: 1.15rem; height: 3.6rem; border: .17rem solid #9aa1ab; border-radius: .6rem; z-index: 4; box-shadow: .06rem .1rem .1rem rgba(0, 0, 0, .3); transform: rotate(-5deg); }
+.tv-clip::after { content: ""; position: absolute; top: .45rem; left: .12rem; right: .12rem; bottom: -.1rem; border: .15rem solid #b5bbc4; border-bottom: 0; border-radius: .4rem .4rem 0 0; }
+.tv-tape { display: inline-block; font-family: var(--hand); font-size: 2rem; font-weight: 400; line-height: 1; color: #3a2f1e; padding: .3rem 1.3rem .15rem; background: var(--tape); transform: rotate(-1.6deg); box-shadow: 0 .1rem .3rem rgba(0, 0, 0, .3);
+  clip-path: polygon(0 0, 100% 0, 99% 18%, 100% 36%, 99% 55%, 100% 76%, 99% 100%, 1% 100%, 0 82%, 1% 62%, 0 42%, 1% 22%); }
+.tv-stamp { display: inline-block; font-family: var(--type); font-weight: 700; color: var(--red); border: .12em solid currentColor; outline: .05em solid currentColor; outline-offset: .1em; border-radius: .18em; padding: .02em .5em; line-height: 1.25; white-space: nowrap; transform: rotate(-8deg);
+  -webkit-mask: var(--tex-ink) 0 0 / 11rem 11rem; mask: var(--tex-ink) 0 0 / 11rem 11rem; }
+.tv-sheet { background: var(--paper); color: var(--ink); box-shadow: var(--shadow); }
 
-/* לוח */
-.tv-board { height: 100%; display: grid; grid-template-rows: 8vh 21vh 1fr 6vh; position: relative; }
-.tv-board header { display: flex; align-items: center; justify-content: space-between; padding: 0 2vw; background: #0b0e13; border-bottom: .3vh solid #c9a227; }
-.tv-title b { font-size: 2.2vw; }
-.tv-acts { display: flex; gap: .8vw; }
-.tv-acts span { padding: .3em 1em; border-radius: 999px; background: #1b2230; opacity: .5; }
-.tv-acts span.cur { background: #c9a227; color: #1a1300; opacity: 1; font-weight: 700; } .tv-acts span.done { opacity: .85; }
-.tv-clock { display: flex; align-items: baseline; gap: 1vw; } .tv-clock b { font-size: 2.2vw; font-variant-numeric: tabular-nums; }
+/* ---------- לובי: פתיחת תיק ---------- */
+.tv-lobby { height: 100%; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 4.2rem; padding: 4.6rem 4.2rem 3.6rem 3.6rem; }
+.tv-lobby-file { position: relative; align-self: stretch; min-height: 0; min-width: 0; display: flex; padding: 1.5rem 1.6rem 1.6rem 2.2rem; border-radius: .3rem 0 .5rem .5rem; transform: rotate(-.7deg);
+  background: linear-gradient(180deg, var(--manila), var(--manila2)); box-shadow: .4rem .9rem 2.2rem rgba(0, 0, 0, .6), inset 0 0 0 .08rem rgba(255, 255, 255, .25); }
+.tv-file-tab { position: absolute; top: -2.5rem; right: 0; height: 2.55rem; padding: .35rem 2.2rem 0; border-radius: .7rem .7rem 0 0; background: var(--manila); font-family: var(--type); font-size: 1.5rem; font-weight: 700; letter-spacing: .06em; color: #5b4520; box-shadow: inset 0 0 0 .08rem rgba(255, 255, 255, .25); }
+.tv-lobby-file > .tv-clip { top: -.6rem; left: 5rem; height: 4.2rem; }
+.tv-lobby-text { flex: 1; min-width: 0; max-height: 100%; overflow: hidden; display: flex; flex-direction: column; justify-content: center; padding: 2.6rem 3.4rem; background: var(--paper); color: var(--ink); transform: rotate(.5deg); box-shadow: .1rem .3rem .8rem rgba(0, 0, 0, .35); }
+.tv-lobby .tv-lobby-text .tv-kicker { align-self: flex-start; flex: none; color: var(--red); font-size: 1.7rem; letter-spacing: .22em; border-top: .16rem solid; border-bottom: .16rem solid; padding: .15rem .3rem .1rem .1rem; }
+.tv-lobby h1 { flex: none; font-family: var(--serif); font-weight: 700; font-size: 5rem; line-height: 1.1; margin: 1.1rem 0 .7rem; }
+.tv-lobby h2 { flex: none; font-family: var(--type); font-size: 1.9rem; font-weight: 400; color: var(--ink2); }
+.tv .tv-lobby-intro { font-size: 2rem; margin-top: 1.6rem; padding-top: 1.5rem; line-height: 1.5; border-top: .14rem dashed #b9ae90; }
+.tv-lobby-stamp { position: absolute; bottom: 3.2rem; left: 4rem; font-size: 2.3rem; color: var(--blue); opacity: .8; transform: rotate(-11deg); }
+.tv-lobby-join { display: flex; flex-direction: column; align-items: center; gap: 1.3rem; }
+.tv-lobby-how { font-family: var(--hand); font-size: 2.3rem; line-height: 1; color: #3a2f1e; padding: .35rem 1.6rem .2rem; background: var(--tape); transform: rotate(-1.2deg); box-shadow: 0 .15rem .4rem rgba(0, 0, 0, .4); }
+.tv-joins { display: flex; gap: 2.2rem; justify-content: center; }
+.tv-join { position: relative; display: flex; flex-direction: column; align-items: center; gap: .7rem; width: 23rem; padding: 0 1.2rem 1rem; background: var(--paper); color: var(--ink); border-radius: .2rem; box-shadow: var(--shadow); font-size: 1.5rem; text-align: center; transform: rotate(-1.1deg); }
+.tv-join + .tv-join { transform: rotate(.9deg); }
+.tv-join-head { align-self: stretch; margin: 0 -1.2rem; padding: .9rem .8rem .7rem; display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 0 .7rem; text-align: start; color: #fff; background: #2a4f7c; border-radius: .2rem .2rem 0 0; }
+.tv-join[data-role=police] .tv-join-head { background: #6b4a1f; }
+.tv-join-ico { grid-row: 1 / 3; font-size: 2.7rem; line-height: 1; }
+.tv-join-head b { font-size: 1.85rem; font-weight: 800; line-height: 1.15; white-space: nowrap; }
+.tv-join-head small { font-family: var(--type); font-size: 1.32rem; opacity: .92; white-space: nowrap; }
+.tv-join img { width: 19.6rem; height: 19.6rem; background: #fff; display: block; border: .1rem solid #d9d1b8; }
+.tv-join-st { display: flex; align-items: center; justify-content: center; gap: .6rem; min-height: 2.1rem; font-weight: 600; color: var(--ink2); line-height: 1.2; }
+.tv-led { flex: none; width: 1rem; height: 1rem; border-radius: 50%; background: #b9b3a2; box-shadow: inset 0 -.1rem .2rem rgba(0, 0, 0, .3); }
+.tv-join.tv-on .tv-join-st { color: #7a4d00; } .tv-join.tv-on .tv-led { background: #f0a51e; box-shadow: 0 0 .6rem #f0a51e; animation: tv-blink 1.6s ease-in-out infinite; }
+.tv-join.tv-ready .tv-join-st { color: var(--green); font-weight: 800; } .tv-join.tv-on.tv-ready .tv-led { background: #2fbf5b; box-shadow: 0 0 .6rem #2fbf5b; animation: none; }
+@keyframes tv-blink { 50% { opacity: .35; } }
+.tv-join-stamp { position: absolute; top: 44%; left: 50%; font-size: 4.6rem; color: var(--green); background: rgba(251, 246, 230, .93); transform: translate(-50%, -50%) rotate(-12deg); animation: tv-stamp-in .35s cubic-bezier(.2, 1.5, .4, 1); -webkit-mask: none; mask: none; }
+@keyframes tv-stamp-in { from { transform: translate(-50%, -50%) rotate(-12deg) scale(2.2); opacity: 0; } }
+.tv-lobby-next { font-size: 1.75rem; font-weight: 600; text-align: center; color: #f4ecd9; text-shadow: 0 .1rem .3rem #000; }
+.tv-url { font-family: var(--type); font-size: 1.4rem; color: #e3d6b8; direction: ltr; text-align: center; text-shadow: 0 .1rem .3rem #000; }
 
-.tv-suspects { display: flex; gap: 1vw; padding: 1.6vh 1.5vw; }
-.sus { flex: 1; min-width: 0; display: flex; gap: 1vw; align-items: center; padding: 1vh 1vw; border-radius: 1vw; background: #1b2230; border-top: .6vh solid var(--c); }
-.sus-face { width: 5.4vw; height: 5.4vw; border-radius: 50%; background: var(--c); display: flex; align-items: center; justify-content: center; font-size: 3.2vw; flex: none; }
-.sus-info { min-width: 0; display: flex; flex-direction: column; } .sus-info b { font-size: 1.7vw; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.sus-tags { display: flex; flex-wrap: wrap; gap: .3vw; margin-top: .4vh; max-height: 6.5vh; overflow: hidden; }
-.sus-tags .tag { font-size: .9vw; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.stamp { font-size: .9vw; font-weight: 800; color: #ff8a7a; border: .15vw solid #ff8a7a; padding: 0 .5em; border-radius: .3em; transform: rotate(-4deg); }
+/* ---------- הלוח: כותרת התיק, קיר השעם, השולחן ---------- */
+.tv-board { height: 100%; display: grid; grid-template-columns: minmax(0, 72fr) minmax(0, 28fr); grid-template-rows: 4.2rem minmax(0, 1fr) 2.8rem; gap: .7rem .9rem; position: relative; }
+/* כותרת: תווית של תיק, לא סרגל ניווט */
+.tv-head { grid-column: 1 / -1; position: relative; z-index: 3; display: flex; align-items: center; gap: 1.8rem; padding: 0 1.6rem; min-width: 0; color: var(--ink);
+  background: linear-gradient(180deg, #edd292, #dcb96c); border-bottom: .22rem solid #a98743; box-shadow: 0 .3rem .9rem rgba(0, 0, 0, .55); }
+.tv-title { min-width: 0; flex: 1 1 auto; display: flex; align-items: center; gap: 1rem; }
+.tv-head-k { flex: none; font-family: var(--type); font-size: 1.32rem; font-weight: 700; letter-spacing: .08em; color: #f6e7bd; background: #3a2a14; padding: .12rem .8rem .05rem; border-radius: .2rem; }
+.tv-title b { display: block; min-width: 0; font-family: var(--serif); font-size: 2.25rem; font-weight: 700; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tv-acts-box { flex: none; display: flex; align-items: center; gap: 1rem; }
+.tv-acts { display: flex; gap: .55rem; flex: none; font-family: var(--type); font-size: 1.32rem; font-weight: 700; }
+.tv-acts span { padding: .12em .8em .05em; border-radius: .25rem; border: .14rem dashed rgba(58, 42, 20, .5); color: rgba(58, 42, 20, .75); white-space: nowrap; }
+.tv-acts span.done { border-style: solid; color: rgba(58, 42, 20, .8); text-decoration: line-through; text-decoration-thickness: .12rem; }
+.tv-acts span.cur { background: var(--red); border: .14rem solid var(--red); color: #fff; transform: rotate(-2deg); box-shadow: 0 .15rem .3rem rgba(0, 0, 0, .3); }
+.tv-clock-sub { font-family: var(--hand); font-size: 2.1rem; line-height: 1; color: #6b2a12; white-space: nowrap; padding-top: .2rem; }
+.tv-head-budget, .tv-clock { flex: none; display: flex; align-items: baseline; gap: .7rem; white-space: nowrap; padding-inline-start: 1.6rem; border-inline-start: .14rem dashed rgba(58, 42, 20, .45); }
+.tv-budget { display: flex; align-items: baseline; gap: .7rem; }
+.tv-clock-label { font-family: var(--type); font-size: 1.32rem; font-weight: 700; color: #4a3a1c; }
+.tv-clock b, .tv-budget b { font-size: 2.15rem; font-weight: 800; font-variant-numeric: tabular-nums; direction: ltr; line-height: 1; }
+.tv-budget[data-n="0"] b { color: var(--red); }
 
-.tv-main { display: grid; grid-template-columns: 27fr 43fr 30fr; gap: 1vw; padding: 0 1.5vw 1.6vh; min-height: 0; }
-.col { min-height: 0; display: flex; flex-direction: column; border-radius: 1vw; padding: 1.4vh 1vw; background: #1b2230; }
-.col h4 { font-size: 1.1vw; letter-spacing: .08em; opacity: .6; margin-bottom: 1vh; }
-.tl-list { flex: 1; overflow: hidden; display: flex; flex-direction: column; gap: .8vh; scroll-behavior: smooth; }
-.tl-day { font-size: 1vw; font-weight: 700; color: #f2cf52; margin-top: .6vh; }
-.tl { display: flex; gap: .8vw; align-items: baseline; padding-inline-start: .8vw; border-inline-start: .35vw solid var(--c, #3a4558); font-size: 1.35vw; line-height: 1.25; }
-.tl time { font-weight: 700; font-variant-numeric: tabular-nums; flex: none; }
+/* קיר השעם, עם מסגרת עץ */
+.tv-wall { grid-column: 1; grid-row: 2; position: relative; min-width: 0; min-height: 0; display: flex; flex-direction: column; padding: 1.15rem 1.2rem 1.1rem; border: .55rem solid; border-color: #8a5a32 #5d3a1b #4b2d13 #7a4e2a; border-radius: .35rem;
+  background: var(--tex-cork) 0 0 / 17rem 17rem, radial-gradient(110% 90% at 62% 0%, #cfa068 0%, #b98a55 50%, #9c7141 100%);
+  box-shadow: inset 0 0 0 .14rem rgba(0, 0, 0, .35), inset 0 .5rem 1.6rem rgba(0, 0, 0, .4), .3rem .6rem 1.4rem rgba(0, 0, 0, .55); }
+.tv-strings { position: absolute; top: 0; left: 0; width: 100%; height: 100%; z-index: 3; pointer-events: none; overflow: visible; }
+.tv-yarn { fill: none; stroke: #b8201a; stroke-width: .26rem; stroke-linecap: round; }
+.tv-yarn-tw { fill: none; stroke: #e8695f; stroke-width: .09rem; stroke-dasharray: .32rem .42rem; stroke-linecap: round; opacity: .85; }
+.tv-yarn-sh { fill: none; stroke: rgba(0, 0, 0, .3); stroke-width: .3rem; stroke-linecap: round; }
+.tv-yarn-new .tv-yarn { stroke-dasharray: 1; animation: tv-yarn .8s ease-out both; } .tv-yarn-new .tv-yarn-tw, .tv-yarn-new .tv-yarn-sh { animation: tv-fade .5s .6s both; }
+.tv-yarn-dim { opacity: .32; }
+.tv-knot { fill: none; stroke: #9c1a14; stroke-width: .16rem; }
+.tv-hub { fill: #9ea3ab; stroke: #50555c; stroke-width: .08rem; } .tv-hub-hi { fill: #fff; opacity: .85; } .tv-hub-sh { fill: rgba(0, 0, 0, .4); }
+@keyframes tv-yarn { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } } @keyframes tv-fade { from { opacity: 0; } }
 
-.cork { background: #8a6a45 radial-gradient(rgba(0,0,0,.18) 1px, transparent 1.5px) 0 0 / .9vw .9vw; box-shadow: inset 0 0 0 .5vw #5a4129; padding: 2vh 1.6vw; }
-.cork h4 { color: #fff; opacity: .85; }
-.cork-grid { flex: 1; display: flex; flex-wrap: wrap; align-content: flex-start; gap: 1.6vh 1vw; overflow: hidden; padding: 1vh .6vw; }
-.pin-card { position: relative; width: calc(33.3% - .7vw); padding: 1.6vh .8vw 1.2vh; background: #fffdf5; color: #1c1f26; border-radius: .3vw; transform: rotate(var(--r)); box-shadow: .2vw .4vh .8vw rgba(0,0,0,.4);
-  display: flex; flex-direction: column; gap: .5vh; font-size: 1.25vw; line-height: 1.2; border-bottom: .7vh solid var(--c, transparent); transition: transform .4s, box-shadow .4s; }
-.pin-card.spot { transform: rotate(0) scale(1.06); box-shadow: 0 0 0 .3vw #f2cf52, .2vw .6vh 1.4vw rgba(0,0,0,.5); z-index: 2; }
-.pushpin { position: absolute; top: -.7vh; left: 50%; width: 1vw; height: 1vw; margin-left: -.5vw; border-radius: 50%; background: radial-gradient(circle at 35% 35%, #ff8a7a, #b3261e); box-shadow: 0 .3vh .3vw rgba(0,0,0,.4); }
-.cork.sm .pin-card { width: calc(25% - .8vw); font-size: 1.05vw; } .cork.xs .pin-card { width: calc(20% - .8vw); font-size: .9vw; padding: 1.2vh .5vw .8vh; }
+/* חשודים: תצלומי מעצר נעוצים. עד 4 בשורה אחת. מ-5 ומעלה בשתי שורות, עם שם מלא ותפקיד */
+.tv-suspects { flex: none; display: flex; gap: 1.5rem; padding: 0 .5rem; min-width: 0; }
+.tv-sus { flex: 1 1 0; min-width: 0; position: relative; display: flex; gap: .95rem; align-items: center; padding: .55rem .6rem .55rem .9rem; color: var(--ink); background: linear-gradient(180deg, #fdfbf3, #efe9d8); border-radius: .14rem;
+  transform: rotate(var(--r, 0deg)); box-shadow: var(--shadow); transition: transform .4s, box-shadow .4s; z-index: 4; }
+.tv-sus-on { transform: rotate(0deg) scale(1.035); box-shadow: 0 0 0 .3rem var(--hl), .25rem .7rem 1.5rem rgba(0, 0, 0, .6); z-index: 5; }
+.tv-face { position: relative; width: 6.3rem; height: 6.3rem; flex: none; display: flex; align-items: center; justify-content: center; font-size: 3.8rem; line-height: 1;
+  background: repeating-linear-gradient(180deg, transparent 0 .92rem, rgba(255, 255, 255, .38) .92rem 1.02rem), var(--c); box-shadow: inset 0 0 1.3rem rgba(0, 0, 0, .38), inset 0 0 0 .08rem rgba(0, 0, 0, .35); }
+.tv-sus-info { min-width: 0; flex: 1; display: flex; flex-direction: column; gap: .12rem; }
+.tv-sus-name { font-size: 1.85rem; font-weight: 800; line-height: 1.12; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
+.tv-sus-role { font-family: var(--type); font-size: 1.32rem; color: var(--ink2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tv-sus-cnt { display: flex; gap: .6rem; align-items: center; min-height: 1.95rem; white-space: nowrap; }
+.tv-pins { font-size: 1.32rem; font-weight: 700; line-height: 1.4; color: var(--ink2); }
+.tv-breaks { font-family: var(--type); font-size: 1.32rem; font-weight: 700; color: var(--red); border: .16rem solid var(--red); padding: .02rem .4em 0; border-radius: .25rem; line-height: 1.3; white-space: nowrap; transform: rotate(-4deg); }
+.tv-sus-tape { position: absolute; top: 56%; left: -.5rem; right: -.5rem; text-align: center; font-family: var(--hand); font-size: 1.6rem; line-height: 1; color: #3a2f1e; padding: .2rem 0 .1rem; background: var(--tape); transform: rotate(-7deg); box-shadow: 0 .1rem .25rem rgba(0, 0, 0, .35); }
+.tv-suspects.tv-many { display: grid; grid-template-columns: repeat(var(--tv-sus-cols, 4), minmax(0, 1fr)); gap: .7rem .8rem; padding: 0 .2rem; }
+.tv-many .tv-sus { gap: .65rem; padding: .22rem .3rem .22rem .5rem; }
+.tv-many .tv-face { width: 3.5rem; height: 3.5rem; font-size: 2.1rem; }
+.tv-many .tv-sus-info { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 0 .4rem; }
+.tv-many .tv-sus-name { grid-column: 1 / -1; font-size: 1.5rem; line-height: 1.1; } .tv-many .tv-sus-role, .tv-many .tv-pins { line-height: 1.22; }
+.tv-many .tv-sus-cnt { gap: .3rem; min-height: 0; } .tv-many .tv-sus-cnt:empty { display: none; } .tv-many .tv-breaks { padding: 0 .22em; }
+.tv-many .tv-pushpin { width: 1rem; height: 1rem; top: -.4rem; margin-left: -.5rem; } .tv-many .tv-sus-tape { font-size: 1.4rem; top: 50%; }
+.tv-many .tv-nail { width: .65rem; height: .65rem; bottom: -.34rem; margin-left: -.32rem; }
 
-.side { background: none; padding: 0; gap: 1.6vh; }
-.spot-card { flex: 1; min-height: 0; border-radius: 1vw; padding: 2.4vh 1.4vw; background: #fffdf5; color: #1c1f26; display: flex; flex-direction: column; gap: 1.2vh; overflow: hidden; animation: pop .5s; }
-.spot-card .kicker { color: #9a7400; font-size: 1vw; } .spot-card h3 { font-size: 2.1vw; line-height: 1.15; } .spot-card p { font-size: 1.6vw; line-height: 1.4; }
-.spot-card.empty { background: #1b2230; color: #eef1f6; } .spot-card .tag { align-self: flex-start; margin-top: auto; }
-@keyframes pop { from { transform: scale(.96); opacity: .4; } to { transform: none; opacity: 1; } }
-.map { flex: none; border-radius: 1vw; padding: 1.2vh 1vw; background: #1b2230; }
-.map svg { width: 100%; height: 20vh; display: block; }
+.tv-main { flex: 1; display: grid; grid-template-columns: minmax(0, 27fr) minmax(0, 42fr); gap: 1.6rem; margin-top: 1.4rem; min-height: 0; min-width: 0; }
+.tv-many + .tv-main { margin-top: .9rem; }
+.tv-col { min-height: 0; min-width: 0; display: flex; flex-direction: column; }
+.tv-col > h4 { position: relative; z-index: 4; display: flex; justify-content: space-between; align-items: center; height: 2.4rem; margin-bottom: .55rem; flex: none; white-space: nowrap; font-weight: 400; }
+.tv-pager { font-family: var(--type); font-size: 1.32rem; font-weight: 700; font-variant-numeric: tabular-nums; direction: ltr; line-height: 1.5; padding: 0 .7em; border-radius: 999px; background: var(--paper); color: var(--ink); box-shadow: 0 .1rem .3rem rgba(0, 0, 0, .35); } .tv-pager:empty { display: none; }
 
-.tv-board footer { display: flex; align-items: center; padding: 0 2vw; background: #0b0e13; font-size: 1.5vw; }
-.tv-board footer.break { color: #ff8a7a; } .tv-board footer.pin { color: #f2cf52; }
-.tv-paused { position: absolute; inset: 0; background: rgba(8,10,14,.8); display: flex; align-items: center; justify-content: center; font-size: 5vw; font-weight: 700; z-index: 5; }
-.tv-banner { position: absolute; top: 34vh; left: 50%; transform: translateX(-50%) rotate(-2deg); padding: 2vh 4vw; border-radius: 1vw; background: #c9a227; color: #1a1300; font-size: 4vw; font-weight: 800; box-shadow: 0 2vh 6vw rgba(0,0,0,.6); z-index: 4; animation: slam .45s cubic-bezier(.2,1.6,.4,1); white-space: nowrap; }
-.tv-banner.break { background: #c0392b; color: #fff; }
-@keyframes slam { from { transform: translateX(-50%) scale(2.2) rotate(-8deg); opacity: 0; } }
+/* ציר הזמן: רצועת נייר עם שוליים אדומים. עובדה = דיו. טענה של חשוד = עיפרון, עם סימן שאלה */
+.tv-tl-paper { position: relative; z-index: 2; flex: 1; min-height: 0; display: flex; padding: 1.1rem 1rem 1rem .9rem; color: var(--ink); transform: rotate(-.35deg); box-shadow: var(--shadow);
+  background: linear-gradient(270deg, transparent 6.35rem, rgba(179, 32, 26, .4) 6.35rem, rgba(179, 32, 26, .4) 6.47rem, transparent 6.47rem), linear-gradient(180deg, #fdf9ec, #f6efd9); }
+.tv-tl-paper::before, .tv-tl-paper::after { content: ""; position: absolute; top: -.7rem; width: 5.2rem; height: 1.6rem; background: var(--tape); box-shadow: 0 .1rem .25rem rgba(0, 0, 0, .3); z-index: 2; }
+.tv-tl-paper::before { right: 1.4rem; transform: rotate(4deg); } .tv-tl-paper::after { left: 1.6rem; transform: rotate(-3deg); }
+.tv-tl-list { flex: 1; min-height: 0; min-width: 0; overflow: hidden; display: flex; flex-direction: column; gap: .6rem; }
+.tv-tl-list .tv-muted { font-size: 1.5rem; color: var(--ink2); opacity: 1; padding-inline-start: 6.2rem; }
+.tv-tl-day { flex: none; font-family: var(--hand); font-size: 2rem; line-height: 1.05; color: var(--red); padding-inline-start: 6.2rem; }
+.tv-tl { flex: none; display: flex; gap: 1.25rem; align-items: baseline; padding: .12rem .35rem .12rem .2rem; border-inline-start: .34rem solid var(--c, transparent); font-size: 1.55rem; line-height: 1.24; }
+.tv-tl time { position: relative; flex: none; width: 4.45rem; font-family: var(--type); font-weight: 700; font-variant-numeric: tabular-nums; direction: ltr; text-align: right; }
+.tv-tl-text { min-width: 0; overflow-wrap: anywhere; }
+.tv-place { color: var(--ink2); white-space: nowrap; }
+.tv-claim { color: #655e51; } .tv-claim time { font-weight: 400; color: #7d766a; }
+.tv-claim time::after { content: "?"; position: absolute; top: -.75rem; left: -1.05rem; font-family: var(--hand); font-size: 1.9rem; line-height: 1; color: var(--red); transform: rotate(12deg); }
+.tv-claim .tv-tl-text { font-style: italic; text-decoration: underline dashed rgba(101, 94, 81, .55); text-decoration-thickness: .07rem; text-underline-offset: .28rem; }
+.tv-disproved { color: #8a8274; } .tv-disproved time { font-weight: 400; color: #8a8274; text-decoration: line-through; text-decoration-color: var(--red); }
+.tv-disproved .tv-tl-text { text-decoration: line-through; text-decoration-color: var(--red); text-decoration-thickness: .12rem; }
+.tv-disproved-mark { display: inline-block; font-style: normal; font-family: var(--hand); font-size: 1.7rem; line-height: 1; color: var(--red); white-space: nowrap; transform: rotate(-4deg); text-decoration: none; }
+.tv-claim-mark { display: inline-block; font-style: normal; font-family: var(--hand); font-size: 1.7rem; line-height: 1; color: var(--blue); white-space: nowrap; }
+.tv-new .tv-tl-text { background: linear-gradient(180deg, transparent 8%, rgba(255, 224, 69, .8) 8%, rgba(255, 224, 69, .8) 92%, transparent 92%); -webkit-box-decoration-break: clone; box-decoration-break: clone; animation: tv-hl 1.2s 3; }
+.tv-new-mark { display: inline-block; font-style: normal; font-family: var(--hand); font-size: 1.75rem; line-height: 1; color: var(--red); transform: rotate(-5deg); }
+@keyframes tv-hl { 50% { opacity: .55; } }
 
-/* סיום */
-.tv-end { height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 6vh 10vw; text-align: center; background: radial-gradient(80% 80% at 50% 0%, #243352 0%, transparent 70%); }
-.tv-end-page { animation: pop .6s; display: flex; flex-direction: column; gap: 2.4vh; align-items: center; }
-.tv-end .kicker { font-size: 2.4vw; } .tv-end h1 { font-size: 4.6vw; line-height: 1.1; } .tv-end h2 { font-size: 2vw; font-weight: 400; opacity: .8; }
-.tv-end p { font-size: 2.1vw; line-height: 1.5; } .tv-end .secret { text-align: start; align-self: stretch; }
-.verdicts { display: flex; flex-direction: column; gap: 1.2vh; font-size: 1.9vw; text-align: start; margin-top: 2vh; }
-.tv-end .stats { margin-top: 2vh; opacity: .7; font-size: 1.6vw; }
-.dots { position: absolute; bottom: 4vh; display: flex; gap: 1vw; } .dots i { width: 1vw; height: 1vw; border-radius: 50%; background: #3a4558; } .dots i.on { background: #f2cf52; }
+/* לוח הראיות */
+.tv-cork-grid { flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: 5rem; gap: .72rem 1.9rem; align-content: start; padding: .45rem .3rem 0; }
+.tv-cork-grid .tv-muted { grid-column: 1 / -1; justify-self: start; font-family: var(--hand); font-size: 2rem; line-height: 1.2; color: #3a2f1e; opacity: 1; padding: .5rem 1.5rem .3rem; background: var(--tape); transform: rotate(-1deg); box-shadow: 0 .1rem .3rem rgba(0, 0, 0, .3); }
+.tv-card { position: relative; min-width: 0; min-height: 0; display: flex; gap: .7rem; padding: .55rem .8rem .3rem; background: var(--paper); color: var(--ink); border-radius: .12rem; transform: rotate(var(--r)); box-shadow: var(--shadow);
+  border-bottom: .38rem solid var(--c, transparent); transition: transform .4s, box-shadow .4s; z-index: 2; }
+.tv-card:nth-child(odd) > .tv-pushpin { left: .7rem; top: -.35rem; } .tv-card:nth-child(even) > .tv-pushpin { left: calc(100% - .7rem); top: -.35rem; }
+.tv-card-in { flex: 1; min-width: 0; min-height: 0; overflow: hidden; display: flex; flex-direction: column; gap: .15rem; }
+.tv-card-top { display: flex; align-items: flex-start; gap: .45rem; min-width: 0; flex: none; }
+.tv-card-title { flex: 1; min-width: 0; font-size: 1.55rem; font-weight: 700; line-height: 1.2; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
+.tv-has-sub .tv-card-title { -webkit-line-clamp: 1; }
+.tv-card-sub { flex: none; font-family: var(--type); font-size: 1.32rem; line-height: 1.25; color: var(--ink2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tv-card-src { flex: none; font-size: 1.5rem; line-height: 1.25; }
+.tv-card-short { flex: none; font-size: 1.55rem; line-height: 1.25; color: #38322a; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
+.tv-card-short.tv-one { -webkit-line-clamp: 1; }
+.tv-card-who { flex: none; font-size: 1.5rem; line-height: 1; width: 2.2rem; height: 2.2rem; border-radius: 50%; background: var(--c); display: flex; align-items: center; justify-content: center; box-shadow: 0 0 0 .14rem #fff, 0 .1rem .3rem rgba(0, 0, 0, .4); }
+.tv-card.tv-on { transform: rotate(0deg) scale(1.03); box-shadow: 0 0 0 .3rem var(--hl), .2rem .5rem 1.3rem rgba(0, 0, 0, .55); }
+.tv-card-pic { flex: none; align-self: stretch; width: 4.1rem; display: flex; align-items: center; justify-content: center; font-size: 2.5rem; line-height: 1; overflow: hidden; box-shadow: inset 0 0 .9rem rgba(0, 0, 0, .3); }
+.tv-card-pic svg, .tv-spot-pic svg { width: 100%; height: 100%; display: block; }
+/* סוגי החפצים */
+.tv-k-message { background: #f4f5f1; } .tv-k-message .tv-card-sub { order: -1; }
+.tv-k-message .tv-card-title { flex: 0 1 auto; font-weight: 500; background: #d9f2c4; padding: .1rem .75rem .12rem; border-radius: .85rem .85rem .2rem .85rem; box-shadow: 0 .06rem .1rem rgba(0, 0, 0, .18); }
+.tv-k-message .tv-card-top { justify-content: space-between; }
+.tv-k-gallery { background: #fff; padding: .5rem .55rem .35rem; } .tv-k-gallery .tv-card-title { font-family: var(--hand); font-weight: 400; font-size: 1.95rem; line-height: 1.02; padding-top: .15rem; } .tv-k-gallery .tv-card-src { display: none; }
+.tv-k-note { background: linear-gradient(180deg, #fff09a, #f8e16c); box-shadow: .18rem .45rem .8rem rgba(0, 0, 0, .4), inset 0 -.9rem .9rem -.9rem rgba(120, 90, 0, .35); }
+.tv-k-note .tv-card-title { font-family: var(--hand); font-weight: 400; font-size: 1.95rem; line-height: 1.02; padding-top: .15rem; }
+.tv-k-doc { background: radial-gradient(circle at calc(100% - .75rem) 30%, #7a5a37 0 .26rem, transparent .3rem), radial-gradient(circle at calc(100% - .75rem) 70%, #7a5a37 0 .26rem, transparent .3rem), linear-gradient(180deg, #fff, #f3f0e6); padding-right: 1.7rem; }
+.tv-k-doc .tv-card-title { font-family: var(--serif); font-size: 1.62rem; } .tv-k-doc .tv-card-short { font-family: var(--serif); }
+.tv-k-answer, .tv-k-claim { background: repeating-linear-gradient(180deg, transparent 0 1.82rem, rgba(31, 78, 140, .16) 1.82rem 1.9rem), #eef1f1; border-inline-start: .3rem solid var(--blue); }
+.tv-k-answer .tv-card-title, .tv-k-claim .tv-card-title { font-family: var(--serif); font-weight: 700; } .tv-k-answer .tv-card-sub, .tv-k-claim .tv-card-sub { order: -1; }
+.tv-k-answer .tv-card-title::before, .tv-k-claim .tv-card-title::before { content: "«"; } .tv-k-answer .tv-card-title::after, .tv-k-claim .tv-card-title::after { content: "»"; }
+.tv-more { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; background: var(--paper2); color: var(--ink); font-family: var(--type); font-size: 2rem; font-weight: 700; line-height: 1; transform: rotate(1.5deg);
+  box-shadow: -.3rem .3rem 0 -.05rem #e4dcc2, -.3rem .3rem .3rem rgba(0, 0, 0, .3), -.6rem .6rem 0 -.1rem #d8cfb3, -.6rem .6rem .5rem rgba(0, 0, 0, .35); }
+.tv-more small { font-size: 1.32rem; font-weight: 400; margin-top: .25rem; }
+/* עד 6 ראיות: שלוש שורות שממלאות את הלוח, עם מקור ועד שתי שורות תקציר */
+.tv-big.tv-cork-grid { grid-template-rows: repeat(3, minmax(0, 1fr)); grid-auto-rows: 0; gap: 1.5rem 1.9rem; align-content: stretch; }
+.tv-big .tv-card { padding: 1.05rem 1rem .6rem; max-height: 12.5rem; } .tv-big .tv-card-in { gap: .3rem; }
+.tv-big .tv-card-title { font-size: 1.7rem; -webkit-line-clamp: 2; } .tv-big .tv-has-sub .tv-card-title { -webkit-line-clamp: 2; }
+.tv-big .tv-card-who { font-size: 1.8rem; width: 2.6rem; height: 2.6rem; }
+.tv-big .tv-card-pic { width: 6.2rem; font-size: 3.8rem; }
+.tv-big .tv-k-gallery { padding: .65rem .7rem .55rem; } .tv-big .tv-k-gallery .tv-card-title { font-size: 1.95rem; -webkit-line-clamp: 3; } .tv-big .tv-k-note .tv-card-title { font-size: 2.15rem; }
+.tv-big .tv-k-doc { padding-right: 1.9rem; } .tv-big .tv-k-doc .tv-card-title { font-size: 1.75rem; }
+.tv-big .tv-k-message .tv-card-title { padding: .2rem .9rem .22rem; }
+
+/* ---------- השולחן: תיק פתוח (ראיה או כרטיס חשוד) ושרטוט הבית ---------- */
+.tv-side { grid-column: 2; grid-row: 2; position: relative; gap: 1rem; padding: 2.1rem .5rem .4rem .7rem; }
+.tv-spot-slot { position: relative; flex: 1; min-height: 0; display: flex; padding: .8rem .8rem .8rem 1rem; border-radius: .2rem 0 .45rem .45rem; transform: rotate(.45deg);
+  background: linear-gradient(180deg, var(--manila), var(--manila2)); box-shadow: .35rem .7rem 1.6rem rgba(0, 0, 0, .6), inset 0 0 0 .08rem rgba(255, 255, 255, .25); }
+.tv-spot-slot::before { content: attr(data-tab); position: absolute; top: -1.95rem; right: 0; height: 2rem; padding: .2rem 1.5rem 0; border-radius: .55rem .55rem 0 0; background: var(--manila); font-family: var(--type); font-size: 1.32rem; font-weight: 700; letter-spacing: .06em; color: #5b4520; box-shadow: inset 0 .08rem 0 rgba(255, 255, 255, .3); }
+.tv-spot-slot::after { content: ""; position: absolute; top: -.75rem; left: 3rem; width: 1.15rem; height: 3.6rem; border: .17rem solid #9aa1ab; border-radius: .6rem; transform: rotate(-4deg); box-shadow: .06rem .1rem .1rem rgba(0, 0, 0, .3); z-index: 2; }
+.tv-spot { position: relative; flex: 1; min-width: 0; min-height: 0; padding: 1.2rem 1.3rem 1.1rem; display: flex; flex-direction: column; gap: .6rem; overflow: hidden; transform: rotate(-.7deg); box-shadow: .08rem .2rem .5rem rgba(0, 0, 0, .3); animation: tv-deal .45s ease-out; }
+@keyframes tv-deal { from { transform: translate(-1.5rem, -1rem) rotate(-4deg); opacity: 0; } }
+.tv-spot .tv-kicker { color: #7a5a12; font-size: 1.32rem; flex: none; padding-bottom: .35rem; border-bottom: .14rem solid #cdbf98; }
+.tv-spot h3 { font-family: var(--serif); font-size: 2rem; font-weight: 700; line-height: 1.15; flex: none; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; overflow-wrap: anywhere; }
+.tv-spot-sub { flex: none; font-family: var(--type); font-size: 1.32rem; color: var(--ink2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tv-spot-body { font-size: 1.6rem; line-height: 1.4; flex: 1 1 0; min-height: 0; display: -webkit-box; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+.tv-spot-pic { flex: none; align-self: center; width: 62%; height: 8.6rem; display: flex; align-items: center; justify-content: center; font-size: 5rem; line-height: 1; border: .5rem solid #fff; transform: rotate(1.5deg); box-shadow: .12rem .3rem .7rem rgba(0, 0, 0, .4), inset 0 0 1.2rem rgba(0, 0, 0, .3); margin: .2rem 0 .3rem; }
+.tv-spot.tv-k-message .tv-spot-body { padding-inline-start: 1rem; border-inline-start: .4rem solid #8fd06c; }
+.tv-spot.tv-k-note { background: linear-gradient(180deg, #fff09a, #f8e16c); } .tv-spot.tv-k-note h3 { font-family: var(--hand); font-weight: 400; font-size: 2.5rem; line-height: 1.05; }
+.tv-spot.tv-k-gallery h3 { font-family: var(--hand); font-weight: 400; font-size: 2.5rem; line-height: 1.05; text-align: center; }
+.tv-spot.tv-k-doc .tv-spot-body, .tv-spot.tv-k-answer .tv-spot-body, .tv-spot.tv-k-claim .tv-spot-body { font-family: var(--serif); font-size: 1.65rem; }
+.tv-spot.tv-k-answer .tv-spot-body, .tv-spot.tv-k-claim .tv-spot-body { padding-inline-start: 1rem; border-inline-start: .3rem solid var(--blue); }
+.tv-linked { flex: none; align-self: flex-start; max-width: 100%; padding: .15em .7em; border-radius: .2em; background: var(--c, #3a4558); color: #fff; font-size: 1.4rem; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transform: rotate(-1deg); text-shadow: 0 .05rem .15rem rgba(0, 0, 0, .6); }
+.tv-spot-empty .tv-kicker { border: 0; } .tv-spot-empty p { font-size: 1.55rem; color: var(--ink2); }
+/* כרטיס חשוד */
+.tv-dossier { gap: .55rem; padding-top: 1.3rem; }
+.tv-dossier-head { display: flex; gap: 1.1rem; align-items: center; flex: none; min-width: 0; }
+.tv-dossier .tv-face { width: 5.6rem; height: 5.6rem; font-size: 3.3rem; border: .38rem solid #fff; border-bottom-width: .8rem; transform: rotate(-3deg); box-shadow: .1rem .25rem .5rem rgba(0, 0, 0, .4), inset 0 0 1rem rgba(0, 0, 0, .3); box-sizing: content-box; }
+.tv-dossier .tv-face .tv-clip { top: -1.5rem; left: auto; right: .4rem; height: 2.9rem; width: 1rem; }
+.tv-dossier-id { min-width: 0; }
+.tv-dossier-role { display: block; font-family: var(--type); font-size: 1.32rem; color: var(--ink2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tv-dossier h3 { -webkit-line-clamp: 2; }
+.tv-dossier-sub { flex: none; display: flex; justify-content: space-between; align-items: center; gap: .6rem; font-family: var(--type); font-size: 1.32rem; font-weight: 700; color: #7a5a12; border-top: .12rem dashed #c9bd9c; padding-top: .45rem; white-space: nowrap; }
+.tv-claims { flex: none; display: flex; flex-direction: column; gap: .4rem; }
+.tv-claims li { font-size: 1.55rem; line-height: 1.28; padding-right: .8rem; border-right: .25rem solid var(--c); overflow-wrap: anywhere; }
+.tv-claims li.tv-muted { color: var(--ink2); opacity: 1; }
+.tv-dossier-ev { flex: none; display: flex; flex-direction: column; gap: .2rem; }
+.tv-dossier-ev li { font-size: 1.32rem; line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tv-more-li { color: var(--ink2); border: 0 !important; }
+.tv-tight { gap: .4rem; padding: 1rem 1.1rem; } .tv-tight .tv-claims li, .tv-tight .tv-ix-say { font-size: 1.45rem; line-height: 1.22; } .tv-tight.tv-dossier .tv-face { width: 3.6rem; height: 3.6rem; font-size: 2.1rem; }
+.tv-tight .tv-face .tv-clip { display: none; }
+.tv-dossier-desc { flex: none; font-size: 1.4rem; line-height: 1.3; color: #453f34; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
+.tv-claim-hit { background: rgba(179, 32, 26, .12); }
+.tv-silent { color: var(--ink2); }
+/* הרגע האחרון בחקירה: שאלה ותשובה, הטחה ותוצאה (חותמת) */
+.tv-ix { flex: none; display: flex; flex-direction: column; gap: .25rem; min-width: 0; }
+.tv-ix-new { animation: tv-ix-flash 1.2s 3; border-radius: .2rem; } @keyframes tv-ix-flash { 50% { background: rgba(255, 224, 69, .6); } }
+.tv-ix-ask { font-size: 1.5rem; font-weight: 700; line-height: 1.22; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
+.tv-ix-claim { font-size: 1.4rem; line-height: 1.25; color: #453f34; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
+.tv-ix-say { font-family: var(--serif); font-size: 1.6rem; line-height: 1.28; padding-right: .8rem; border-right: .25rem solid var(--c); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 6; overflow: hidden; overflow-wrap: anywhere; }
+.tv-ix-mid .tv-ix-say { -webkit-line-clamp: 3; } .tv-ix-short .tv-ix-say { -webkit-line-clamp: 2; } .tv-ix-short .tv-ix-claim, .tv-ix-short .tv-ix-ask { -webkit-line-clamp: 1; } .tv-ix-min .tv-ix-say { -webkit-line-clamp: 1; }
+.tv-res { font-weight: 700; padding: 0 .5em; border-radius: .2rem; border: .15rem solid currentColor; color: var(--ink2); transform: rotate(-2.5deg); background: rgba(255, 255, 255, .5); }
+.tv-res[data-r=break], .tv-res[data-r=miss] { color: var(--red); } .tv-res[data-r=early] { color: #94570a; } .tv-res[data-r=close] { color: #2e7d32; } .tv-res[data-r=react] { color: var(--blue); }
+.tv-pulse-slot { position: absolute; bottom: 1.8rem; left: 1.6rem; z-index: 5; pointer-events: none; } .tv-pulse-slot:empty { display: none; }
+.tv-pulse { display: flex; flex-direction: column; align-items: center; padding: .45rem 1.5rem .35rem; border-radius: .3rem; background: var(--paper); color: var(--red); border: .28rem solid currentColor; outline: .1rem solid currentColor; outline-offset: -.6rem;
+  font-family: var(--type); font-size: 2rem; font-weight: 700; line-height: 1.2; white-space: nowrap; transform: rotate(-5deg); box-shadow: 0 .6rem 2rem rgba(0, 0, 0, .55); animation: tv-pulse 1.1s ease-out 2; }
+.tv-pulse small { font-family: "Heebo", sans-serif; font-size: 1.4rem; font-weight: 700; } .tv-pulse[data-r=early] { color: #94570a; } .tv-pulse[data-r=close] { color: #2e7d32; } .tv-pulse[data-r=react] { color: var(--blue); }
+@keyframes tv-pulse { 0% { transform: rotate(-5deg) scale(1.6); opacity: 0; } 30% { transform: rotate(-5deg) scale(1); opacity: 1; } 60% { transform: rotate(-5deg) scale(1.07); } }
+/* שרטוט המקומות: דף משובץ עם שרטוט ביד, מודבק בסרט */
+.tv-map { flex: none; position: relative; padding: .7rem .9rem .9rem; color: var(--ink); transform: rotate(-.8deg); box-shadow: var(--shadow);
+  background: linear-gradient(rgba(31, 78, 140, .13) .07rem, transparent .07rem) 0 0 / 1.3rem 1.3rem, linear-gradient(90deg, rgba(31, 78, 140, .13) .07rem, transparent .07rem) 0 0 / 1.3rem 1.3rem, #f3f6f4; }
+.tv-map[hidden] { display: none; }
+.tv-map::before, .tv-map::after { content: ""; position: absolute; top: -.6rem; width: 4.4rem; height: 1.5rem; background: var(--tape); box-shadow: 0 .1rem .25rem rgba(0, 0, 0, .3); }
+.tv-map::before { right: -1.2rem; transform: rotate(38deg); } .tv-map::after { left: -1.2rem; transform: rotate(-38deg); }
+.tv-map h4 { font-family: var(--hand); font-size: 1.9rem; font-weight: 400; line-height: 1.1; color: var(--blue); margin-bottom: .4rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tv-map svg { width: 100%; height: auto; max-height: 14.2rem; display: block; }
+.tv-map .tv-place-on { stroke: #e11d48; stroke-width: 6; animation: tv-flash-map 1.2s infinite; } @keyframes tv-flash-map { 50% { opacity: .45; } }
+
+/* שורת העדכון: סרט תוויות */
+.tv-foot { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; gap: 2rem; padding: 0 .4rem; font-size: 1.45rem; min-width: 0; }
+.tv-feed { min-width: 0; flex: 0 1 auto; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-family: var(--type); font-weight: 700; padding: .28rem 1.2rem .18rem; border-radius: .18rem; background: linear-gradient(180deg, #1d1915, #0f0c0a); color: #f4ecd9;
+  box-shadow: inset 0 .08rem 0 rgba(255, 255, 255, .16), 0 .15rem .4rem rgba(0, 0, 0, .5); } .tv-feed:empty { visibility: hidden; }
+.tv-feed.tv-k-break, .tv-feed.tv-k-miss { color: #ff9a8b; } .tv-feed.tv-k-pin { color: var(--gold); } .tv-feed.tv-k-early { color: #f5bd6a; } .tv-feed.tv-k-ask, .tv-feed.tv-k-react { color: #a9cbff; }
+.tv-status { flex: none; display: flex; gap: 1.6rem; white-space: nowrap; font-size: 1.4rem; }
+.tv-has-chip .tv-foot { padding-left: 29rem; } /* מקום לתווית הפעלת הקול */
+.tv-has-mini .tv-foot { padding-left: 4.4rem; }
+.tv-votes { color: #1d3b12; font-weight: 800; background: #bfe6a8; padding: .2rem 1.1rem .12rem; border-radius: .18rem; transform: rotate(-1deg); box-shadow: 0 .15rem .4rem rgba(0, 0, 0, .5); }
+
+/* ---------- שכבות ---------- */
+.tv-over:empty { display: none; }
+.tv-paused, .tv-accuse { position: absolute; top: 0; left: 0; right: 0; bottom: 0; background: rgba(12, 8, 5, .88); display: flex; align-items: center; justify-content: center; z-index: 5; border-radius: .6rem; }
+.tv-paused-box { position: relative; display: flex; flex-direction: column; align-items: center; gap: 1.1rem; max-width: 94%; max-height: 94%; overflow: hidden; padding: 2.2rem 3.4rem 1.8rem; background: var(--paper); color: var(--ink); box-shadow: 0 1.5rem 4rem rgba(0, 0, 0, .7); transition: transform 4s ease-in-out; }
+.tv-paused-box::before { content: ""; position: absolute; top: -.8rem; left: 50%; width: 9rem; height: 1.9rem; margin-left: -4.5rem; background: var(--tape); transform: rotate(-2deg); box-shadow: 0 .1rem .3rem rgba(0, 0, 0, .3); }
+.tv-paused-title { font-family: var(--serif); font-size: 4.4rem; font-weight: 700; line-height: 1.15; } .tv-paused-hint { font-size: 1.6rem; color: #453f34; }
+.tv-paused .tv-join-sm { width: 15rem; padding: 0 .8rem .8rem; box-shadow: 0 0 0 .1rem #cfc5a6; transform: none; } .tv-join-sm img { width: 12.4rem; height: 12.4rem; }
+.tv-join-sm .tv-join-head { margin: 0 -.8rem; padding: .5rem .6rem .4rem; } .tv-join-sm .tv-join-head b { font-size: 1.4rem; } .tv-join-sm .tv-join-ico { font-size: 1.7rem; grid-row: auto; }
+.tv-paused .tv-url { color: var(--ink2); text-shadow: none; }
+/* האשמה סופית: מסמך רשמי שמחכה לחתימה שנייה */
+.tv-accuse { z-index: 4; }
+.tv-accuse-card { position: relative; width: 78rem; max-height: 94%; overflow: hidden; padding: 2.2rem 3.2rem 1.8rem; display: flex; flex-direction: column; gap: 1.1rem; font-size: 2.1rem; box-shadow: 0 2rem 6rem rgba(0, 0, 0, .7); border-top: .7rem solid #3a2a14; transform: rotate(-.4deg); animation: tv-deal .5s ease-out; }
+.tv-acc-head { display: flex; align-items: center; justify-content: space-between; gap: 2rem; padding-bottom: .5em; border-bottom: .18rem double #8f8467; }
+.tv-accuse-card .tv-kicker { font-family: var(--serif); color: var(--ink); font-size: 1.35em; letter-spacing: 0; line-height: 1.15; }
+.tv-acc-case { font-family: var(--type); font-size: max(1.32rem, .66em); color: var(--ink2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tv-acc-stamp { flex: none; font-size: max(1.5rem, .82em); color: var(--blue); transform: rotate(-5deg); animation: tv-wait 2.4s ease-in-out infinite; }
+@keyframes tv-wait { 50% { opacity: .5; } }
+.tv-acc-rows { display: flex; flex-direction: column; gap: .7em; }
+.tv-acc-row { display: grid; grid-template-columns: 4.2em minmax(0, 1fr); gap: .8em; align-items: baseline; }
+.tv-acc-label { font-family: var(--type); font-weight: 700; color: #7a5a12; } .tv-acc-val b { display: block; line-height: 1.2; overflow-wrap: anywhere; border-bottom: .12rem dotted #9c917a; padding-bottom: .1em; }
+.tv-acc-proof { margin-top: .25em !important; } .tv-acc-proof li { font-size: max(1.32rem, .68em); line-height: 1.3; color: #3d372d; overflow-wrap: anywhere; }
+.tv-acc-signs { display: grid; grid-template-columns: 1fr 1fr; gap: 3em; margin-top: .2em; }
+.tv-acc-sign { display: flex; flex-direction: column; gap: .15em; min-width: 0; } .tv-acc-sign small { font-size: max(1.32rem, .66em); color: #3d372d; border-top: .14rem solid var(--ink); padding-top: .2em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tv-sig { font-family: var(--hand); font-size: 1.25em; line-height: 1.1; color: var(--blue); padding-inline-start: .6em; transform: rotate(-3deg); transform-origin: right; }
+.tv-unsigned .tv-sig { color: #8a8272; font-size: 1.05em; transform: none; animation: tv-wait 2.4s ease-in-out infinite; }
+.tv-acc-wait { font-size: max(1.32rem, .72em); color: #3d372d; }
+/* באנרים: כרטיס כותרת למערכה, חותמת דיו לשבירת גרסה, פתק לעדכון */
+.tv-banner { position: absolute; top: 38%; left: 50%; transform: translate(-50%, -50%) rotate(-2deg); max-width: 84%; width: max-content; padding: 1.5rem 3.6rem 1.4rem; background: var(--paper); color: var(--ink);
+  font-size: 4rem; font-weight: 800; line-height: 1.15; text-align: center; overflow-wrap: anywhere; box-shadow: 0 0 0 100rem rgba(12, 8, 5, .45), 0 1.5rem 5rem rgba(0, 0, 0, .7); z-index: 6; animation: tv-slam .45s cubic-bezier(.2, 1.6, .4, 1); }
+.tv-banner b { display: block; } .tv-banner small { display: block; margin-top: .7rem; font-size: 1.9rem; font-weight: 500; line-height: 1.4; }
+.tv-banner.tv-mid { font-size: 3.1rem; } .tv-banner.tv-long { font-size: 2.5rem; transform: translate(-50%, -50%) rotate(-1deg); }
+.tv-banner-k { display: block; font-family: var(--type); font-size: 1.5rem; font-weight: 700; letter-spacing: .2em; color: var(--red); margin-bottom: .5rem; }
+.tv-banner.tv-k-act { font-family: var(--serif); padding: 2rem 5rem 1.8rem; outline: .14rem solid #8a6a2f; outline-offset: -.8rem; border: .3rem solid #8a6a2f; transform: translate(-50%, -50%) rotate(-1deg); }
+.tv-banner.tv-k-act b { font-size: 1.25em; line-height: 1.1; } .tv-banner-course { display: block; font-family: var(--hand); font-weight: 400; font-size: .85em; line-height: 1.1; color: #6b2a12; margin-top: .3rem; }
+.tv-banner.tv-k-act small { font-family: "Heebo", sans-serif; max-width: 52rem; margin: .9rem auto 0; padding-top: .8rem; border-top: .12rem dashed #b9ae90; }
+.tv-banner.tv-k-break { transform: translate(-50%, -50%) rotate(-4deg); padding: 1.6rem 3rem 1.7rem; }
+.tv-banner-who { display: block; font-family: var(--serif); font-size: .7em; font-weight: 700; line-height: 1.2; margin-bottom: .7rem; }
+.tv-banner.tv-k-break b { display: inline-block; font-family: var(--type); font-size: 1.2em; color: var(--red); border: .5rem solid currentColor; outline: .16rem solid currentColor; outline-offset: .3rem; border-radius: .6rem; padding: .3rem 2.2rem .15rem; margin: .4rem .6rem;
+  -webkit-mask: var(--tex-ink) 0 0 / 14rem 14rem; mask: var(--tex-ink) 0 0 / 14rem 14rem; }
+.tv-banner.tv-k-event { border-top: .7rem solid var(--blue); } .tv-banner.tv-k-event .tv-banner-k { color: var(--blue); }
+@keyframes tv-slam { from { transform: translate(-50%, -50%) scale(1.8) rotate(-9deg); opacity: 0; } }
+
+/* ---------- סיום: מעטפה חתומה, ואז דפי הסיכום אחד-אחד על השולחן ---------- */
+.tv-end { height: 100%; display: grid; grid-template-rows: minmax(0, 1fr) auto; gap: .6rem; padding: 1.4rem 8rem 1.2rem; text-align: center; }
+.tv-end-slot { min-height: 0; overflow: hidden; display: flex; align-items: center; justify-content: center; padding: 2.6rem 2.4rem 2.4rem; }
+.tv-end-page { position: relative; width: 100%; font-size: 2rem; display: flex; flex-direction: column; gap: .75em; align-items: center; }
+.tv-end-page.tv-sheet { min-height: 82%; justify-content: center; font-size: 2.3rem; padding: 1.5em 2.4em 1.4em; transform: rotate(var(--r, 0deg)); box-shadow: 0 0 0 1.1rem var(--manila2), 0 0 0 1.18rem rgba(255, 255, 255, .25), .6rem 1.3rem 3rem 1.1rem rgba(0, 0, 0, .65); animation: tv-deal .6s ease-out; }
+.tv-end-page > .tv-clip { top: -1.2rem; left: 4rem; height: 4.2rem; }
+.tv-end .tv-kicker { font-size: 1.15em; color: var(--red); } .tv-end .tv-stars { font-family: inherit; font-size: 1.7em; letter-spacing: .2em; line-height: 1.1; color: #c8960c; text-shadow: 0 .06em 0 #7a5a06; }
+.tv-end h1 { font-family: var(--serif); font-size: 2.2em; line-height: 1.1; } .tv-end h2 { font-family: var(--type); font-size: 1em; font-weight: 400; color: #3d372d; }
+.tv-end p { font-size: 1em; line-height: 1.5; max-width: 74rem; } .tv-end .tv-secret { text-align: start; align-self: stretch; max-width: none; padding-inline-start: .8em; border-inline-start: .25rem solid #c9bd9c; }
+.tv-end-stamp { position: absolute; top: 1.1em; left: 1.6em; font-size: 1.25em; transform: rotate(-13deg); animation: tv-stamp-plain .4s .5s cubic-bezier(.2, 1.5, .4, 1) both; }
+@keyframes tv-stamp-plain { from { transform: rotate(-13deg) scale(1.3); opacity: 0; } }
+.tv-verdicts { display: flex; flex-direction: column; gap: .6em; text-align: start; font-size: 1.1em; }
+.tv-verdict { display: flex; align-items: baseline; gap: .5em; flex-wrap: wrap; } .tv-verdict span { min-width: 0; overflow-wrap: anywhere; } .tv-verdict b { font-family: var(--type); color: #7a5a12; }
+.tv-mark { display: inline-flex; width: 1.5em; height: 1.5em; border-radius: 50%; align-items: center; justify-content: center; font-weight: 800; flex: none; align-self: center; border: .12em solid currentColor; transform: rotate(-6deg); }
+.tv-mark.ok { color: var(--green); } .tv-mark.no { color: var(--red); }
+.tv-proof { font-style: normal; font-family: var(--type); font-size: .75em; font-weight: 700; padding: .02em .6em 0; border-radius: .2em; border: .12em solid currentColor; white-space: nowrap; transform: rotate(-2deg); }
+.tv-proof.ok { color: var(--green); } .tv-proof.no { color: #94570a; }
+.tv-scoreline { font-size: .9em; color: #3d372d; border-top: .12rem dashed #b9ae90; padding-top: .5em; }
+.tv-proofs { display: flex; flex-direction: column; gap: .7em; text-align: start; align-self: stretch; }
+.tv-proofrow { display: grid; grid-template-columns: 4.5em minmax(0, 1fr); gap: .8em; align-items: baseline; } .tv-proofrow b { font-family: var(--type); color: #7a5a12; } .tv-proofrow li { line-height: 1.35; overflow-wrap: anywhere; }
+.tv-stats { font-family: var(--type); color: #3d372d; font-size: .8em; border-top: .12rem dashed #b9ae90; padding-top: .5em; align-self: stretch; }
+.tv-end-nav { display: flex; flex-direction: column; align-items: center; gap: .6rem; }
+.tv-dots { display: flex; gap: .8rem; } .tv-dots i { width: .8rem; height: .8rem; border-radius: 50%; background: #6b5237; box-shadow: inset 0 .1rem .15rem rgba(0, 0, 0, .5); } .tv-dots i.on { background: var(--gold); }
+.tv-end-bar { width: 24rem; height: .25rem; border-radius: 999px; background: #4a3520; overflow: hidden; } .tv-end-bar i { display: block; height: 100%; width: 100%; background: var(--gold); transform-origin: right; transform: scaleX(0); }
+@keyframes tv-bar { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+/* רגע המתח: מעטפה חתומה בשעווה */
+.tv-end-beat { color: #f4ecd9; text-shadow: 0 .15rem .5rem #000; } .tv-end-beat .tv-kicker { color: var(--gold); }
+.tv-end-beat h1 { animation: tv-beat 1.1s ease-in-out infinite; } .tv-beat-icon { line-height: 1; animation: tv-beat-icon .55s ease-in-out infinite alternate; margin-bottom: 1rem; }
+.tv-envelope { position: relative; width: 25rem; height: 15.5rem; border-radius: .3rem; background: linear-gradient(180deg, #e9cf8f, #d6b468); box-shadow: .5rem 1rem 2.4rem rgba(0, 0, 0, .65); overflow: hidden; }
+.tv-envelope::before { content: ""; position: absolute; top: 0; left: 0; right: 0; height: 62%; background: linear-gradient(180deg, #dcbc74, #c9a557); clip-path: polygon(0 0, 100% 0, 50% 100%); filter: drop-shadow(0 .2rem .2rem rgba(0, 0, 0, .35)); }
+.tv-envelope::after { content: ""; position: absolute; top: 0; left: 0; right: 0; bottom: 0; background: linear-gradient(to top right, transparent calc(50% - .06rem), rgba(90, 60, 10, .35) 50%, transparent calc(50% + .06rem)), linear-gradient(to top left, transparent calc(50% - .06rem), rgba(90, 60, 10, .35) 50%, transparent calc(50% + .06rem)); z-index: -1; }
+.tv-seal { position: absolute; top: 62%; left: 50%; width: 5.2rem; height: 5.2rem; margin: -2.6rem 0 0 -2.6rem; border-radius: 46% 54% 50% 50% / 52% 48% 54% 46%; display: flex; align-items: center; justify-content: center; font-size: 2.5rem; z-index: 2;
+  background: radial-gradient(circle at 36% 30%, #e0584f, #a31a14 55%, #6e0e0a); box-shadow: .1rem .3rem .5rem rgba(0, 0, 0, .5), inset 0 0 0 .4rem rgba(0, 0, 0, .14); }
+@keyframes tv-beat { 50% { opacity: .55; } } @keyframes tv-beat-icon { from { transform: rotate(-5deg) scale(.97); } to { transform: rotate(5deg) scale(1.05); } }
+
+/* ---------- קול, ניתוק, טוסטים ---------- */
+.tv-sound-chip { position: absolute; bottom: .42rem; left: .6rem; z-index: 9; cursor: pointer; font: inherit; font-size: 1.32rem; color: #f4ecd9; background: rgba(20, 14, 9, .92); border: .1rem solid #7a5a37; border-radius: 999px; padding: .2rem 1rem; opacity: .9; }
+.tv-sound-chip.tv-chip-mini { padding: .1rem .5rem; opacity: .6; line-height: 1.4; } .tv-sound-chip.tv-chip-on { opacity: 1; border-color: #4ade80; transition: opacity 1.5s 1s; }
+body.role-tv.offline::after { content: "⚠ אין חיבור · מתחברים מחדש…"; position: fixed; top: calc(var(--tv-sy) + .8rem); left: 50%; right: auto; bottom: auto; inset-inline: auto; transform: translateX(-50%); width: max-content; text-align: center;
+  background: #b45309; color: #fff; font-size: 1.7rem; font-weight: 700; padding: .4rem 1.6rem; border-radius: 999px; box-shadow: 0 .5rem 2rem rgba(0, 0, 0, .6); z-index: 100; }
+body.role-tv #toasts { position: fixed; top: auto; bottom: calc(var(--tv-sy) + 4.5rem); left: 0; right: 0; display: flex; flex-direction: column; align-items: center; gap: .5rem; z-index: 80; pointer-events: none; }
+body.role-tv #toasts .toast { font-size: 1.6rem; padding: .5rem 1.6rem; max-width: 80vw; background: #1d1915; color: #fff; border-radius: 999px; border: .1rem solid rgba(255, 255, 255, .2); box-shadow: 0 .5rem 1.5rem rgba(0, 0, 0, .5); text-align: center; }
+body.role-tv #toasts .toast.err { background: #a32b20; } body.role-tv #toasts .toast.out { opacity: 0; }
+
+@media (prefers-reduced-motion: reduce) {
+  .tv *, .tv *::before, .tv *::after, .tv-stage::after { animation: none !important; transition: none !important; }
+}
+
+/* ---------- לובי: בדיקת קול, טיפ למחשב הנייד ---------- */
+.tv-lobby-sound { display: flex; align-items: center; gap: 1rem; max-width: 46rem; }
+.tv-test { flex: none; cursor: pointer; font: inherit; font-size: 1.5rem; font-weight: 700; color: var(--ink); background: var(--paper); border: 0; border-radius: .3rem; padding: .35rem 1.2rem; box-shadow: 0 .2rem .5rem rgba(0, 0, 0, .5); }
+.tv-test-res { font-size: 1.4rem; line-height: 1.3; color: #e3d6b8; text-shadow: 0 .1rem .3rem #000; } .tv-test-res[data-res=ok] { color: #a7f3a0; } .tv-test-res[data-res=novoice], .tv-test-res[data-res=off] { color: #fcd34d; }
+.tv-lobby-tip { font-size: 1.4rem; color: #e3d6b8; text-shadow: 0 .1rem .3rem #000; max-width: 46rem; text-align: center; }
+body.role-tv .tv-test { cursor: pointer; }
+.tv-sound-chip[hidden] { display: none; } .tv-sound-chip[data-kind=novoice] { opacity: .85; border-color: #d97706; }
+
+/* ---------- הפסקה / השהיה / סיכום: ״איפה אנחנו עומדים״ ---------- */
+.tv-paused[data-kind=interlude] .tv-paused-box, .tv-paused[data-kind=recap] .tv-paused-box { width: 108rem; }
+.tv-paused[data-kind=paused] .tv-paused-box { width: 100rem; }
+.tv-paused-k { font-family: var(--type); font-size: 1.5rem; font-weight: 700; letter-spacing: .14em; color: var(--red); }
+.tv-paused[data-kind=interlude] .tv-paused-title, .tv-paused[data-kind=recap] .tv-paused-title { font-size: 3.6rem; text-align: center; }
+.tv-paused-hint { text-align: center; }
+.tv-paused-swap { font-size: 1.6rem; color: #3d372d; background: var(--tape); padding: .3rem 1.4rem; transform: rotate(-.6deg); }
+.tv-recap { align-self: stretch; display: flex; flex-direction: column; gap: 1rem; padding-top: 1rem; border-top: .14rem dashed #b9ae90; }
+.tv-rc-sus { display: flex; flex-wrap: wrap; justify-content: center; gap: .8rem 1.2rem; }
+.tv-rc-s { display: grid; grid-template-columns: auto auto; grid-template-rows: auto auto; column-gap: .7rem; align-items: center; padding: .4rem 1rem .4rem .8rem; background: #fff; border-inline-start: .45rem solid var(--c); box-shadow: .08rem .15rem .35rem rgba(0, 0, 0, .25); min-width: 15rem; }
+.tv-rc-face { grid-row: 1 / 3; font-size: 2.6rem; line-height: 1; }
+.tv-rc-s b { font-size: 1.7rem; line-height: 1.15; } .tv-rc-s small { font-size: 1.4rem; color: var(--ink2); }
+.tv-rc-s .tv-breaks, .tv-rc-s .tv-rc-muted { grid-column: 3; grid-row: 1 / 3; margin-inline-start: .6rem; font-size: 1.5rem; }
+.tv-rc-s .tv-breaks { font-weight: 800; color: var(--red); }
+.tv-rc-muted { color: #7a7262; font-size: 1.4rem; }
+.tv-rc-stats { display: flex; flex-wrap: wrap; justify-content: center; gap: .6rem 1.4rem; }
+.tv-rc-stats span { display: flex; align-items: baseline; gap: .45rem; font-size: 1.6rem; padding: .3rem .9rem; background: var(--paper2); border-radius: .2rem; }
+.tv-rc-stats b { font-size: 2rem; } .tv-rc-stats small { font-size: 1.4rem; color: var(--ink2); }
+.tv-rc-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 2.4rem; }
+.tv-rc-cols h5 { margin: 0 0 .3rem; font-family: var(--type); font-size: 1.4rem; letter-spacing: .08em; color: #7a5a12; }
+.tv-rc-cols li { font-size: 1.55rem; line-height: 1.3; padding: .2rem 0; border-bottom: .08rem dotted #c9bd9c; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tv-rc-cols li.tv-k-break { color: var(--red); font-weight: 700; } .tv-rc-cols li.tv-k-act { font-weight: 700; }
+.tv-paused[data-kind=paused] .tv-recap { gap: .8rem; }
+/* ״בפרק הקודם…״ */
+.tv-banner.tv-k-recap { font-family: var(--serif); font-size: 3.4rem; border-top: .7rem solid var(--gold); }
+.tv-banner.tv-k-recap small { font-family: "Heebo", sans-serif; max-width: 70rem; margin-inline: auto; }
+
+/* ---------- ניסוח האשמה ולחיצה ארוכה ---------- */
+.tv-draft { position: absolute; bottom: 6.4rem; left: 50%; transform: translateX(-50%) rotate(-.6deg); z-index: 6; font-size: 1.9rem; font-weight: 700; color: var(--ink); background: var(--tape); padding: .4rem 2rem .3rem; box-shadow: 0 .3rem 1rem rgba(0, 0, 0, .6); white-space: nowrap; animation: tv-fade .4s ease-out; }
+.tv-unsigned.tv-holding .tv-sig { position: relative; color: var(--blue); animation: none; }
+.tv-unsigned.tv-holding small { background: linear-gradient(to left, var(--blue) 0 100%) no-repeat right top / 0 .3rem; animation: tv-sign 1.5s linear forwards; }
+@keyframes tv-sign { to { background-size: 100% .3rem; } }
+
+/* ---------- פתיחת התיק ---------- */
+.tv-open { position: absolute; top: 0; left: 0; right: 0; bottom: 0; z-index: 7; border-radius: .6rem; display: flex; align-items: center; justify-content: center; background: rgba(12, 8, 5, .9); animation: tv-fade .6s ease-out; }
+.tv-open-card { position: relative; width: 92rem; max-height: 88%; overflow: hidden; display: flex; flex-direction: column; gap: 1rem; padding: 3rem 4.4rem 2.8rem; font-size: 2.2rem; transform: rotate(-.6deg); box-shadow: 0 0 0 1.1rem var(--manila2), .6rem 1.3rem 3rem 1.1rem rgba(0, 0, 0, .65); animation: tv-deal .8s ease-out; }
+.tv-open-card .tv-kicker { color: var(--red); font-size: .75em; letter-spacing: .2em; }
+.tv-open-card h1 { font-family: var(--serif); font-size: 2.4em; line-height: 1.05; } .tv-open-card h2 { font-family: var(--type); font-weight: 400; font-size: 1em; color: var(--ink2); }
+.tv-open-card p { font-size: 1em; line-height: 1.55; padding-top: .8em; border-top: .14rem dashed #b9ae90; }
+.tv-open-sus { display: flex; flex-direction: column; align-items: center; gap: 2.4rem; }
+.tv-open-sus > .tv-kicker { font-size: 2.4rem; letter-spacing: .3em; }
+.tv-open-row { display: flex; gap: 2.6rem; justify-content: center; flex-wrap: wrap; max-width: 150rem; }
+.tv-open-s { position: relative; width: 19rem; display: flex; flex-direction: column; align-items: center; gap: .5rem; padding: 1.6rem 1rem 1.2rem; background: var(--paper); color: var(--ink); border-top: .6rem solid var(--c); box-shadow: var(--shadow); transform: rotate(var(--r)); animation: tv-deal .6s calc(var(--i) * .75s) ease-out both; }
+.tv-open-s .tv-face { width: 9rem; height: 9rem; font-size: 5.6rem; }
+.tv-open-s b { font-size: 2.2rem; line-height: 1.15; text-align: center; } .tv-open-s small { font-size: 1.5rem; color: var(--ink2); text-align: center; line-height: 1.25; }
+.tv-open-skip { position: absolute; bottom: 5rem; right: 2rem; font-size: 1.32rem; color: #bfb29a; }
+.tv-calm .tv-open-s, .tv-calm .tv-open-card, .tv-calm { animation: none; }
+
+/* ---------- סיום: שורות ההאשמה, דירוג, מה פספסתם, כרזה ---------- */
+.tv-end-page.tv-same { animation: none; }
+.tv-vrows { align-self: stretch; display: flex; flex-direction: column; gap: .9em; text-align: start; font-size: 1.1em; }
+.tv-vrow { display: grid; grid-template-columns: 3.6em minmax(0, 1fr) auto; gap: .8em; align-items: center; padding-bottom: .55em; border-bottom: .12rem dashed #b9ae90; }
+.tv-vrow > b { font-family: var(--type); color: #7a5a12; }
+.tv-vrow-guess { overflow-wrap: anywhere; line-height: 1.25; font-weight: 600; }
+.tv-vrow-wait .tv-vrow-guess { color: #b0a58a; letter-spacing: .3em; }
+.tv-vrow-stamps { display: flex; gap: .6em; }
+.tv-vstamp { font-family: var(--type); font-weight: 700; font-size: .78em; padding: .1em .6em 0; border: .14em solid currentColor; border-radius: .2em; white-space: nowrap; transform: rotate(-4deg); }
+.tv-vstamp.ok { color: var(--green); } .tv-vstamp.no { color: var(--red); } .tv-vproof.no { color: #94570a; }
+.tv-vrow-new .tv-vstamp { animation: tv-stamp-plain .4s .5s cubic-bezier(.2, 1.5, .4, 1) both; } .tv-vrow-new .tv-vproof { animation-delay: 1.3s; }
+.tv-end .tv-stars[data-n="0"] { color: #9a8f78; text-shadow: none; }
+.tv-missed { display: flex; gap: 4em; justify-content: center; }
+.tv-missed div { display: flex; flex-direction: column; align-items: center; } .tv-missed b { font-family: var(--serif); font-size: 3em; line-height: 1; } .tv-missed small { font-size: .8em; color: var(--ink2); }
+.tv-missed-note { font-size: .8em !important; color: var(--ink2); }
+.tv-dots i.past { background: #a8875a; }
+.tv-end-help { font-size: 1.4rem; color: #cdbf98; }
+.tv-end-page.tv-poster { gap: .55em; padding: 1.4em 2.6em 1.3em; background: linear-gradient(180deg, #fbf6e6, #f1e6c6); border: .2rem solid #8a6a2f; outline: .1rem solid #8a6a2f; outline-offset: -.7rem; }
+.tv-poster h1 { font-size: 2.4em; }
+.tv-poster-stamp { position: absolute; top: .9em; left: 1.4em; font-size: 1.5em; transform: rotate(-12deg); animation: tv-stamp-plain .5s .4s cubic-bezier(.2, 1.5, .4, 1) both; }
+.tv-poster-end { font-family: var(--hand); font-size: 1.35em; color: #6b2a12; line-height: 1.1; }
+.tv-poster-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1em; align-self: stretch; padding: .6em 0; border-top: .14rem solid #8f8467; border-bottom: .14rem solid #8f8467; }
+.tv-poster-grid div { display: flex; flex-direction: column; align-items: center; gap: .1em; } .tv-poster-grid b { font-size: 1.35em; line-height: 1.15; white-space: nowrap; } .tv-poster-grid small { font-size: .7em; color: var(--ink2); }
+.tv-credits { align-self: stretch; display: flex; flex-direction: column; gap: .3em; font-size: .8em; text-align: start; }
+.tv-credit { display: flex; gap: .8em; align-items: baseline; } .tv-credit b { flex: none; min-width: 9.5em; } .tv-credit span { color: #3d372d; }
+.tv-credit-top { margin-top: .2em; font-weight: 700; color: #7a5a12; }
+.tv-has-novoice .tv-foot { padding-left: 13rem; }
+/* השהיה עם סיכום: הכול צריך להיכנס במסך אחד */
+.tv-paused[data-kind=paused] .tv-paused-box { gap: .7rem; padding-top: 1.6rem; padding-bottom: 1.2rem; }
+.tv-paused[data-kind=paused] .tv-paused-title { font-size: 3.4rem; }
+.tv-paused[data-kind=paused] .tv-join-sm { width: 15rem; }
+.tv-paused[data-kind=paused] .tv-join-sm img { width: 9.6rem; height: 9.6rem; }

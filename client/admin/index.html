@@ -2,68 +2,180 @@
 <html lang="he" dir="rtl">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#2a180c">
 <title>ליל חקירה · ניהול</title>
-<link rel="stylesheet" href="/shared/base.css">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🔧</text></svg>">
+<link rel="stylesheet" href="/fonts/fonts.css">
 <style>
-  body { background:#14181f; color:#e8eaf0; }
-  .admin { max-width: 520px; margin: 0 auto; padding: 24px 16px 60px; display:flex; flex-direction:column; gap:14px; }
-  .admin h1 { margin:0; font-size:26px; }
-  .admin .card { background:#1e2530; border:1px solid #2c3544; }
-  .admin select { width:100%; font:inherit; padding:12px; border-radius:10px; background:#14181f; color:inherit; border:1px solid #3a4558; }
-  .kv { display:grid; grid-template-columns:auto 1fr; gap:6px 16px; margin:0; }
-  .kv dt { opacity:.6 } .kv dd { margin:0; font-weight:600 }
-  .warn { color:#ffb4a8; font-size:14px; margin:0; }
+  /* עמוד הניהול עצמאי בכוונה (בלי shared/base.css), כדי ששינויים בלקוחות הטלפון לא ישברו אותו. */
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; min-height: 100%; }
+  body { font-family: "Heebo", "Arial Hebrew", system-ui, sans-serif; font-size: 17px; line-height: 1.45; color: #211c15;
+    background: #2a180c linear-gradient(180deg, #4a2e19, #2a180c 70%) fixed; }
+  h1, h2, p, dl, dd { margin: 0; }
+  .admin { max-width: 560px; margin: 0 auto; padding: calc(18px + env(safe-area-inset-top)) 14px calc(40px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 16px; }
+  .top { display: flex; align-items: center; justify-content: space-between; gap: 12px; color: #f4ecd9; }
+  .top h1 { font-family: "Frank Ruhl Libre", serif; font-size: 28px; line-height: 1.2; }
+  .net { font-size: 14px; font-weight: 700; padding: 4px 12px; border-radius: 999px; background: #1f7a3d; color: #fff; white-space: nowrap; }
+  body.offline .net { background: #b45309; }
+  .card { background: #fbf6e6; border-radius: 6px; padding: 16px; display: flex; flex-direction: column; gap: 12px; box-shadow: 0 6px 18px rgba(0, 0, 0, .45); }
+  .card h2 { font-family: "Miriam Libre", "Heebo", sans-serif; font-size: 16px; letter-spacing: .04em; color: #7a5a12; padding-bottom: 8px; border-bottom: 2px dashed #cdbf98; }
+  .hint { font-size: 15px; color: #5a5244; }
+  .warn-line { font-size: 15px; font-weight: 700; color: #7a3a06; background: #fff3c4; padding: 8px 12px; border-radius: 8px; }
+  /* מצב המשחק: תווית של תיק */
+  .status { background: linear-gradient(180deg, #edd292, #dcb96c); border-top: 6px solid #3a2a14; }
+  .status .case { font-family: "Frank Ruhl Libre", serif; font-size: 24px; font-weight: 700; line-height: 1.2; }
+  .status .line { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap; font-weight: 600; }
+  .status .clock { font-size: 26px; font-weight: 800; font-variant-numeric: tabular-nums; direction: ltr; }
+  .chip { display: inline-block; font-size: 14px; font-weight: 800; padding: 2px 10px; border-radius: 4px; background: #3a2a14; color: #f6e7bd; }
+  .chip.paused { background: #b3201a; color: #fff; }
+  .who { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .who span { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 8px 4px; border-radius: 6px; background: rgba(255, 255, 255, .45); font-size: 13px; font-weight: 700; text-align: center; color: #5a5244; border: 2px solid transparent; }
+  .who span b { font-size: 22px; line-height: 1.2; }
+  .who span i { font-style: normal; font-size: 13px; }
+  .who span.on { color: #14532d; border-color: #1f7a3d; background: #e3f3d6; }
+  .who span.off i { color: #b3201a; }
+  /* כפתורים גדולים */
+  .btn { display: flex; align-items: center; justify-content: center; gap: 10px; width: 100%; min-height: 64px; padding: 12px 18px; border: 0; border-radius: 12px; font: inherit; font-size: 20px; font-weight: 800; color: #fff; background: #2a4f7c; cursor: pointer; box-shadow: 0 3px 0 rgba(0, 0, 0, .28); text-align: center; touch-action: manipulation; }
+  .btn:active { transform: translateY(2px); box-shadow: 0 1px 0 rgba(0, 0, 0, .28); }
+  .btn:focus-visible, a:focus-visible, .case-opt:focus-within { outline: 3px solid #f2cf52; outline-offset: 2px; }
+  .btn[disabled] { opacity: .45; cursor: default; box-shadow: none; }
+  .btn.go { background: #1f7a3d; } .btn.warn { background: #b45309; } .btn.danger { background: #b3201a; }
+  .btn.plain { background: transparent; color: #211c15; border: 2px solid #8f8467; box-shadow: none; }
+  .btn.small { min-height: 48px; font-size: 16px; padding: 8px 14px; width: auto; }
+  .btn small { font-size: 15px; font-weight: 600; opacity: .9; white-space: nowrap; }
+  .btn[data-a=undo] { flex-wrap: wrap; gap: 2px 10px; }
+  /* הצטרפות מחדש */
+  .join { display: grid; grid-template-columns: 132px minmax(0, 1fr); gap: 14px; align-items: center; padding: 12px; border-radius: 8px; background: #fff; border: 1px solid #d9d1b8; }
+  .join img { width: 132px; height: 132px; display: block; background: #fff; }
+  .join.noqr { grid-template-columns: minmax(0, 1fr); }
+  .join > div { min-width: 0; display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
+  .join b { font-size: 18px; line-height: 1.25; }
+  .join a { color: #1f4e8c; direction: ltr; text-align: right; font-size: 14px; overflow-wrap: anywhere; align-self: stretch; }
+  /* בחירת תיק */
+  .cases { display: flex; flex-direction: column; gap: 8px; }
+  .case-opt { display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 10px 14px; border-radius: 10px; background: #fff; border: 2px solid #d9d1b8; font-weight: 700; cursor: pointer; }
+  .case-opt input { width: 22px; height: 22px; flex: none; accent-color: #b3201a; margin: 0; }
+  .case-opt.sel { border-color: #b3201a; background: #fdf0ee; }
+  .case-opt small { font-weight: 600; color: #7a5a12; margin-inline-start: auto; white-space: nowrap; }
+  .back { align-self: center; color: #e3d6b8; font-size: 16px; padding: 12px; }
+  /* חלון אישור */
+  .modal { position: fixed; inset: 0; z-index: 50; display: flex; align-items: center; justify-content: center; padding: 20px; background: rgba(12, 8, 5, .8); }
+  .modal .card { width: 100%; max-width: 440px; gap: 14px; border-top: 8px solid #b3201a; }
+  .modal h2 { font-family: "Frank Ruhl Libre", serif; font-size: 24px; letter-spacing: 0; color: #211c15; border: 0; padding: 0; }
+  #toasts { position: fixed; bottom: calc(18px + env(safe-area-inset-bottom)); left: 0; right: 0; z-index: 80; display: flex; flex-direction: column; align-items: center; gap: 8px; pointer-events: none; padding: 0 14px; }
+  .toast { background: #1d1915; color: #fff; padding: 10px 18px; border-radius: 18px; border: 1px solid rgba(255, 255, 255, .2); box-shadow: 0 6px 20px rgba(0, 0, 0, .4); text-align: center; font-weight: 600; transition: opacity .4s; }
+  .toast.err { background: #a32b20; } .toast.out { opacity: 0; }
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 </style>
 </head>
 <body>
-<div id="root" class="admin"></div>
+<div id="root" class="admin"><div class="top"><h1>🔧 ניהול משחק</h1><span class="net">מתחברים…</span></div></div>
+<div id="toasts" aria-live="polite"></div>
 <script type="module">
-import { connect, esc, fmtClock, toast } from '/shared/util.js';
+import { connect } from '/shared/util.js';
 const root = document.getElementById('root');
-let view = null, pick = null, confirmReset = false;
-const PH = { lobby: 'לובי', play: 'במשחק', ended: 'הסתיים' };
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]);
+const pad2 = (n) => String(n).padStart(2, '0');
+const fmtClock = (ms) => {
+  const t = Math.max(0, Math.floor(ms / 1000));
+  const h = Math.floor(t / 3600);
+  return h ? `${h}:${pad2(Math.floor((t % 3600) / 60))}:${pad2(t % 60)}` : `${pad2(Math.floor(t / 60))}:${pad2(t % 60)}`;
+};
+function toast(text, kind = '') {
+  const el = document.createElement('div');
+  el.className = `toast ${kind}`;
+  el.textContent = text;
+  document.getElementById('toasts').appendChild(el);
+  setTimeout(() => el.classList.add('out'), 2600);
+  setTimeout(() => el.remove(), 3100);
+}
+let view = null, pick = null, confirmReset = false, online = false, at = 0;
+const PH = { lobby: 'בלובי', play: 'במשחק', interlude: 'בהפסקה בין מערכות', ended: 'הסתיים' };
+const ROLES = [['victim', '📱', 'הטלפון של הקורבן'], ['police', '🗂️', 'תיק המשטרה'], ['tv', '📺', 'הטלוויזיה']];
 const net = connect('admin', (m) => {
-  if (m.t === 'state') { view = m.view; pick ??= view.caseId; render(); }
+  if (m.t === 'state') { view = m.view; at = performance.now(); pick ??= view.caseId; render(); }
   else if (m.t === 'error') toast(m.text, 'err');
-}, (on) => document.body.classList.toggle('offline', !on));
+}, (on) => { online = on; document.body.classList.toggle('offline', !on); const n = document.querySelector('.net'); if (n) n.textContent = on ? 'מחובר' : 'אין חיבור. מתחברים מחדש…'; });
+const running = () => view && view.phase === 'play' && !view.paused;
+const clockNow = () => view.clock + (running() ? performance.now() - at : 0);
 function render() {
   const p = view.present;
+  // אותה עדיפות כמו בטלוויזיה: PUBLIC_URL, אחרת הכתובת של הדף (ואם היא localhost, כתובת ה-LAN)
+  const local = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname);
+  const base = view.joinUrl || (local && view.lanUrl ? view.lanUrl : location.origin);
+  const play = view.phase === 'play';
+  const tvLine = () => {
+    const t = view.tv || {};
+    if (!p.tv) return '<p class="hint" data-tv="off">הטלוויזיה לא מחוברת.</p>';
+    if (t.sound === false) return '<p class="warn-line" data-tv="nosound">⚠️ לטלוויזיה אין קול. לוחצים פעם אחת על המחשב שמחובר אליה.</p>';
+    if (t.voice === false) return '<p class="warn-line" data-tv="novoice">⚠️ במחשב של הטלוויזיה אין קול עברי, אז ההקראות לא יישמעו.</p>';
+    if (t.sound === true) return '<p class="hint" data-tv="ok">🔊 הקול בטלוויזיה פועל.</p>';
+    return '';
+  };
+  const pickTitle = view.cases.find((c) => c.id === pick)?.title || '';
   root.innerHTML = `
-    <h1>🔧 ניהול משחק</h1>
-    <div class="card"><dl class="kv">
-      <dt>תיק</dt><dd>${esc(view.title)}</dd>
-      <dt>מצב</dt><dd>${PH[view.phase]}${view.phase === 'play' ? ` · מערכה ${view.act}/${view.acts}` : ''}${view.paused ? ' · בהשהיה' : ''}</dd>
-      <dt>שעון</dt><dd>${fmtClock(view.clock)}</dd>
-      <dt>מחוברים</dt><dd>📺 ${p.tv ? '✓' : '✗'} · 📱 ${p.victim ? '✓' : '✗'} · 🗂️ ${p.police ? '✓' : '✗'}</dd>
-    </dl></div>
-    <div class="card">
-      <h3>במהלך משחק</h3>
-      <div class="row">
-        <button class="btn" data-a="pause" ${view.phase === 'play' ? '' : 'disabled'}>${view.paused ? '▶ המשך' : '⏸ השהה'}</button>
-        <button class="btn" data-a="undo" ${view.undoCount ? '' : 'disabled'}>↩ בטל פעולה אחרונה (${view.undoCount})</button>
-      </div>
-      <p class="hint-text">ביטול מחזיר את המשחק צעד אחד אחורה (סימון, שאלה, הטחה, רמז, מעבר מערכה או האשמה), בלי להציג מה בוטל.</p>
+    <div class="top"><h1>🔧 ניהול משחק</h1><span class="net">${online ? 'מחובר' : 'אין חיבור. מתחברים מחדש…'}</span></div>
+    <div class="card status" data-phase="${esc(view.phase)}">
+      <div class="case">${esc(view.title)}</div>
+      <div class="line"><span>${PH[view.phase] || ''}${play ? ` · מערכה ${view.act} מתוך ${view.acts}` : ''} ${view.paused ? '<span class="chip paused">⏸ בהשהיה</span>' : ''}</span><span class="clock" id="clock">${fmtClock(clockNow())}</span></div>
+      <div class="who">${ROLES.map(([r, icon, name]) => `<span class="${p[r] ? 'on' : 'off'}" data-role="${r}"><b>${icon}</b>${name}<i>${p[r] ? 'מחובר ✓' : 'לא מחובר'}</i></span>`).join('')}</div>
     </div>
     <div class="card">
-      <h3>משחק חדש</h3>
-      <select id="case">${view.cases.map((c) => `<option value="${esc(c.id)}" ${c.id === pick ? 'selected' : ''}>${esc(c.title)}</option>`).join('')}</select>
-      ${confirmReset
-        ? `<p class="warn">זה מוחק את כל ההתקדמות במשחק הנוכחי. בטוח?</p><div class="row"><button class="btn danger" data-a="reset">כן, התחל מחדש</button><button class="btn ghost" data-a="cancel">ביטול</button></div>`
-        : `<button class="btn primary" data-a="ask-reset">התחל משחק חדש בתיק הזה</button>`}
+      <h2>במהלך המשחק</h2>
+      <button class="btn ${view.paused ? 'go' : 'warn'}" data-a="pause" ${play ? '' : 'disabled'}>${view.paused ? '▶ להמשיך את המשחק' : '⏸ להשהות את המשחק'}</button>
+      <button class="btn" data-a="undo" ${view.undoCount ? '' : 'disabled'}>↩ לבטל את הצעד האחרון${view.undoCount ? `${view.undoLabel ? ` <small data-undo-label>(${esc(view.undoLabel)})</small>` : ''} <small>(אפשר עוד ${view.undoCount})</small>` : ''}</button>
+      <p class="hint">הביטול מחזיר את המשחק צעד אחד אחורה. מוצג רק סוג הצעד, בלי התוכן. שימושי אחרי לחיצה בטעות.</p>
     </div>
-    <a class="entry-admin" href="/">חזרה למסך הכניסה</a>`;
-  root.querySelector('#case').onchange = (e) => (pick = e.target.value);
+    <div class="card" id="tv">
+      <h2>הטלוויזיה</h2>
+      ${tvLine()}
+      <button class="btn plain" data-a="tvcmd" data-k="intro" ${play ? '' : 'disabled'}>🔊 להקריא שוב את פתיח המערכה</button>
+      <button class="btn plain" data-a="tvcmd" data-k="recap" ${play ? '' : 'disabled'}>📋 להציג סיכום בטלוויזיה</button>
+      <button class="btn plain" data-a="tvcmd" data-k="soundtest" ${p.tv ? '' : 'disabled'}>🔈 לבדוק קול בטלוויזיה</button>
+      <p class="hint">בדיקת הקול משמיעה צליל והקראה קצרה. אם לא שומעים כלום, לוחצים פעם אחת על המחשב שמחובר לטלוויזיה.</p>
+    </div>
+    <div class="card" id="join">
+      <h2>הצטרפות מחדש</h2>
+      <p class="hint">טלפון שהתנתק או נסגר: סורקים את הקוד או פותחים את הקישור. ההתקדמות נשמרת.</p>
+      ${view.joinUrl ? '' : `<p class="hint">לא הוגדר PUBLIC_URL. ${local && view.lanUrl ? 'משתמשים בכתובת הרשת הביתית.' : 'משתמשים בכתובת של הדף הזה.'}</p>`}
+      ${ROLES.map(([r, icon, name]) => {
+        const url = `${base}/?role=${r}`;
+        return `<div class="join join-row ${r === 'tv' ? 'noqr' : ''}" data-role="${r}">${r === 'tv' ? '' : `<img src="/qr.svg?t=${encodeURIComponent(url)}" alt="קוד QR: ${name}">`}<div><b>${icon} ${name}</b><a class="join-url" href="${esc(url)}">${esc(url)}</a><button class="btn plain small" data-a="copy" data-url="${esc(url)}">להעתיק קישור</button></div></div>`;
+      }).join('')}
+    </div>
+    <div class="card">
+      <h2>משחק חדש</h2>
+      <div class="cases" role="radiogroup" aria-label="בחירת תיק">${view.cases.map((c) => `<label class="case-opt ${c.id === pick ? 'sel' : ''}"><input type="radio" name="case" value="${esc(c.id)}" ${c.id === pick ? 'checked' : ''}><span>${esc(c.title)}</span>${c.id === view.caseId ? '<small>התיק הנוכחי</small>' : ''}</label>`).join('')}</div>
+      <button class="btn danger" data-a="ask-reset">להתחיל משחק חדש</button>
+    </div>
+    <a class="back" href="/">חזרה למסך הכניסה</a>
+    ${confirmReset ? `<div class="modal" data-a="cancel" role="dialog" aria-modal="true" aria-labelledby="mt"><div class="card" data-stop>
+      <h2 id="mt">להתחיל משחק חדש?</h2>
+      <p>התיק: <b>${esc(pickTitle)}</b></p>
+      <p>כל ההתקדמות במשחק הנוכחי תימחק, ואי אפשר לשחזר אותה.</p>
+      <button class="btn danger" data-a="reset">כן, מתחילים מחדש</button>
+      <button class="btn plain" data-a="cancel">ביטול</button></div></div>` : ''}`;
 }
-root.addEventListener('click', (e) => {
-  const a = e.target.closest('[data-a]')?.dataset.a;
-  if (!a) return;
-  if (a === 'pause') net.act({ a: 'pause', on: !view.paused });
+setInterval(() => { const el = document.getElementById('clock'); if (el && view) el.textContent = fmtClock(clockNow()); }, 1000);
+root.addEventListener('change', (e) => { if (e.target.name === 'case') { pick = e.target.value; render(); } });
+root.addEventListener('click', async (e) => {
+  const el = e.target.closest('[data-a]');
+  const a = el?.dataset.a;
+  if (!a || !view) return;
+  if (a === 'cancel') { if (el.classList.contains('modal') && e.target.closest('[data-stop]')) return; confirmReset = false; render(); }
+  else if (a === 'pause') net.act({ a: 'pause', on: !view.paused });
   else if (a === 'undo') net.act({ a: 'undo' });
+  else if (a === 'tvcmd') { net.act({ a: 'tvcmd', k: el.dataset.k }); toast('נשלח לטלוויזיה 📺'); }
   else if (a === 'ask-reset') { confirmReset = true; render(); }
-  else if (a === 'cancel') { confirmReset = false; render(); }
-  else if (a === 'reset') { confirmReset = false; net.act({ a: 'reset', caseId: pick }); toast('משחק חדש התחיל'); }
+  else if (a === 'reset') { confirmReset = false; net.act({ a: 'reset', caseId: pick }); toast('משחק חדש התחיל'); render(); }
+  else if (a === 'copy') {
+    try { await navigator.clipboard.writeText(el.dataset.url); toast('הקישור הועתק'); }
+    catch { toast('לא הצלחנו להעתיק. לחיצה ארוכה על הקישור תעתיק אותו.', 'err'); }
+  }
 });
+window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && confirmReset) { confirmReset = false; render(); } });
 </script>
 </body>
 </html>

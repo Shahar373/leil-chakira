@@ -1,37 +1,183 @@
-/* תיק המשטרה */
+/* תיק המשטרה: תיק קרטון על שולחן כהה. מסמכים כדפי נייר עם כותרת יחידה, חותמות וטופס; חשודים ככרטיסי תיק; חקירה כתמליל מוקלט. */
 body.role-police { background: #0a1220; }
-.police { background: #0f1b2d; color: #e6ecf5; }
-.topbar { display: flex; align-items: center; gap: 10px; padding: calc(10px + env(safe-area-inset-top)) 14px 10px; background: #0a1220; border-bottom: 2px solid #c9a227; flex: none; }
-.topbar b { flex: 1; font-size: 18px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.shield { font-size: 24px; } .top-clock { font-variant-numeric: tabular-nums; opacity: .7; font-size: 14px; }
-.body { padding: 12px; display: flex; flex-direction: column; gap: 10px; }
+.phone.police { background: #0d1829; color: #e6ecf5; --hq-bg: #0d1829; --hq-glow: #1d3660; --hq-accent: #d8b23a; --hq-accent-ink: #1d1500; --primary: #d8b23a; --primary-ink: #1d1500;
+  --manila: #e2c48a; --paper-tex: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 .35  0 0 0 0 .28  0 0 0 0 .15  0 0 0 .09 0'/></filter><rect width='160' height='160' filter='url(%23n)'/></svg>"); }
+.police .option.sel, .victim .option.sel { --sel: #b8901c; background: #fbf0c9; }
+
+.topbar { display: flex; align-items: center; gap: 8px; padding: calc(4px + env(safe-area-inset-top)) 6px 4px 12px; padding-inline: 12px 6px; min-height: 60px; flex: none; z-index: 2;
+  background: linear-gradient(180deg, #0a1220, #0f1d33); border-bottom: 2px solid #c9a227; box-shadow: 0 2px 10px rgba(0,0,0,.4); }
+.topbar .back { margin-inline-start: -8px; } .topbar .back svg { width: 24px; height: 24px; }
+.top-title { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.top-title b { font-size: 1.125rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.top-title small { font-size: .78rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.shield { display: flex; } .crest { width: 34px; height: 40px; display: block; flex: none; }
+.top-act { flex: none; font-size: .8125rem; font-weight: 700; padding: 3px 9px; border-radius: 8px; background: rgba(255,255,255,.08); color: #f0d77a; white-space: nowrap; }
+/* הילדים לא מתכווצים: רשימה ארוכה נגללת, ולא נדחסת לגובה המסך */
+.body { padding: 14px 12px 18px; display: flex; flex-direction: column; gap: 10px; background: radial-gradient(120% 50% at 50% 0%, #16294a 0%, transparent 70%); }
+.body > * { flex: none; }
 .body.panel { padding: 0; }
-.tabs { flex: none; display: flex; background: #0a1220; border-top: 1px solid #22324d; padding-bottom: env(safe-area-inset-bottom); }
-.tabs button { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 8px 4px; font-size: 12px; opacity: .55; text-align: center; }
-.tabs button span { position: relative; font-size: 22px; } .tabs button.sel { opacity: 1; color: #f2cf52; }
+.tabs { flex: none; display: flex; background: #0a1220; border-top: 1px solid #22324d; padding: 4px 4px calc(4px + env(safe-area-inset-bottom)); }
+.tabs button { flex: 1; min-height: 56px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; padding: 4px; font-size: 12px; font-weight: 500; color: #a9b6cb; text-align: center; }
+.tab-icon { position: relative; display: flex; align-items: center; justify-content: center; width: 60px; height: 30px; border-radius: 15px; font-size: 15px; transition: background .15s; }
+.tabs button.sel { color: #f2cf52; font-weight: 700; } .tabs button.sel .tab-icon { background: rgba(216,178,58,.2); }
+.tabs .badge { top: -3px; inset-inline-end: 6px; }
+.go { flex: none; display: flex; font-size: 11px; opacity: .45; }
 
-.doc-row, .sus-row { display: flex; align-items: center; gap: 12px; width: 100%; padding: 14px; border-radius: 12px; background: #182840; border: 1px solid #22324d; }
-.doc-kind { font-size: 11px; font-weight: 700; padding: 3px 8px; border-radius: 6px; background: #c9a227; color: #1a1300; flex: none; }
-.doc-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
-.paper { background: #fbf8ef; color: #1c1f26; border-radius: 6px; padding: 22px 18px; box-shadow: 0 6px 18px rgba(0,0,0,.4); position: relative; }
-.paper h2 { font-size: 21px; } .paper p { margin-top: 14px; font-size: 17px; line-height: 1.7; }
-.paper-stamp { display: inline-block; border: 2px solid #b03a2e; color: #b03a2e; font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 4px; transform: rotate(-3deg); margin-bottom: 10px; }
-.paper-svg svg { width: 100%; height: auto; margin-top: 12px; }
+/* ---------- תוכן התיק: תיק קרטון עם לשונית ---------- */
+.folder-tab { align-self: flex-start; display: flex; align-items: baseline; gap: 10px; padding: 8px 18px 6px; margin-bottom: -10px; border-radius: 12px 12px 0 0; background: var(--manila) var(--paper-tex); color: #3d2c0e; box-shadow: inset 0 1px 0 rgba(255,255,255,.4); }
+.folder-tab b { font-family: var(--font-serif); font-size: 1.0625rem; }
+.folder-sheet { display: flex; flex-direction: column; gap: 8px; padding: 10px; border-radius: 14px; border-start-start-radius: 0; background: var(--manila) var(--paper-tex); box-shadow: 0 10px 26px rgba(0,0,0,.45), inset 0 1px 0 rgba(255,255,255,.4); }
+.doc-row { --k: #5d7a3a; display: flex; align-items: center; gap: 12px; width: 100%; min-height: 78px; padding: 10px 12px; border-radius: 6px; background: #fbf8ef; color: #1c1f26; box-shadow: 0 1px 3px rgba(60,40,0,.3); transition: transform .12s var(--ease); }
+.doc-row:active { transform: scale(.985); background: #f3eede; }
+.k-report { --k: #2f5597; } .k-testimony { --k: #9a4f2c; } .k-lab { --k: #6a4c93; } .k-photo { --k: #1f7a80; } .k-document { --k: #5d7a3a; }
+/* דף ממוזער */
+.doc-thumb { flex: none; width: 40px; height: 52px; padding: 13px 6px 0; display: flex; flex-direction: column; gap: 4px; border-radius: 2px; background: #fff; border: 1px solid #d9d2bd; border-top: 7px solid var(--k); box-shadow: 1px 2px 3px rgba(0,0,0,.15); color: var(--k); }
+.doc-thumb i { height: 2px; border-radius: 1px; background: #c9c4b4; } .doc-thumb i:last-child { width: 60%; }
+.doc-row.locked .doc-thumb { padding: 0; align-items: center; justify-content: center; font-size: 12px; }
+.doc-kind { font-size: .75rem; font-weight: 700; color: var(--k); letter-spacing: .02em; }
+.doc-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.doc-main b { font-size: 1.0625rem; line-height: 1.3; }
+.doc-marks { flex: none; display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.doc-row .dot { background: #d6362b; width: 11px; height: 11px; }
+.tpin { font-style: normal; font-size: 13px; background: #ffd84a; border-radius: 50%; width: 24px; height: 24px; display: inline-flex; align-items: center; justify-content: center; flex: none; }
 
-.budget { padding: 12px 14px; border-radius: 12px; background: #22324d; display: flex; flex-direction: column; }
-.budget b { font-size: 20px; color: #f2cf52; }
-.broke { font-size: 12px; font-weight: 700; color: #ff8a7a; border: 1.5px solid #ff8a7a; padding: 2px 8px; border-radius: 6px; transform: rotate(-4deg); }
-.sus-head { display: flex; gap: 12px; align-items: center; padding: 4px 2px 10px; }
-.sus-head div { display: flex; flex-direction: column; }
-.line { display: flex; flex-direction: column; gap: 4px; max-width: 90%; }
+/* ---------- מסמך: דף נייר על השולחן ---------- */
+.paper { position: relative; padding: 20px 20px 12px; border-radius: 3px; background: #fbf8ef var(--paper-tex); color: #1c1f26; box-shadow: 0 1px 0 #fff inset, 0 10px 26px rgba(0,0,0,.5), 3px 3px 0 -1px #e9e4d4, 6px 6px 0 -2px #dcd6c4; }
+.letterhead { display: flex; align-items: center; gap: 10px; padding-bottom: 10px; border-bottom: 3px double #1c1f26; }
+.letterhead .crest { width: 36px; height: 42px; }
+.letterhead div { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.letterhead b { font-family: var(--font-serif); font-size: 1.1875rem; line-height: 1.2; } .letterhead small { font-size: .78rem; }
+.paper-stamp { flex: none; font-family: var(--font-type); font-size: .9375rem; font-weight: 700; color: #b0271b; border: 2.5px solid #b0271b; border-radius: 5px; padding: 1px 10px; transform: rotate(-7deg); opacity: .85; letter-spacing: .08em; box-shadow: inset 0 0 0 1.5px #fbf8ef, inset 0 0 0 2.5px rgba(176,39,27,.5); }
+.form { display: grid; grid-template-columns: auto 1fr auto; margin: 10px 0 0; border: 1px solid #8d8776; }
+.form div { padding: 3px 8px 4px; min-width: 0; } .form div + div { border-inline-start: 1px solid #8d8776; }
+.form dt { font-size: .6875rem; color: #6b6657; } .form dd { font-family: var(--font-serif); font-size: .9375rem; font-weight: 600; overflow-wrap: anywhere; }
+.paper h2 { font-family: var(--font-serif); font-size: 1.4375rem; line-height: 1.25; margin-top: 16px; }
+.paper-body p { margin-top: 12px; font-size: 1.0625rem; line-height: 1.75; }
+.k-report .paper-body, .k-lab .paper-body { font-family: var(--font-serif); font-size: 1.0625rem; line-height: 1.6; }
+.k-testimony .paper-body { font-family: var(--font-serif); font-size: 1.0625rem; } .k-testimony .paper-body p { font-size: 1.1875rem; line-height: 1.65; }
+.k-lab .paper-body p { background: repeating-linear-gradient(transparent 0 calc(1.75em - 1px), rgba(47,85,151,.18) calc(1.75em - 1px) 1.75em); }
+/* הערה בכתב יד בשולי המסמך */
+.hand { display: inline-block; font-family: var(--font-hand); font-size: 1.5rem; line-height: 1.25; color: #1d3f8f; transform: rotate(-1.5deg); padding: 2px 4px; }
+.hand small { display: block; font-family: var(--font-ui); font-size: .6875rem; color: #6b6657; opacity: 1; }
+.paper-svg { margin-top: 14px; padding: 6px; background: #fff; border: 1px solid #d8d2bf; box-shadow: 0 2px 6px rgba(0,0,0,.18); }
+.paper-svg svg { width: 100%; height: auto; display: block; }
+.k-photo .paper-svg { padding: 8px 8px 28px; transform: rotate(-1deg); box-shadow: 0 4px 12px rgba(0,0,0,.3); }
+.paper-foot { margin-top: 22px; padding-top: 6px; border-top: 1px solid #c9c4b4; text-align: center; font-family: var(--font-type); font-size: .75rem; color: #6b6657; }
+/* מהדק נייר */
+.clip { position: absolute; top: -12px; inset-inline-end: 30px; width: 15px; height: 46px; border: 2.5px solid #9aa3ad; border-radius: 8px; box-shadow: 1px 1px 2px rgba(0,0,0,.35); z-index: 1; }
+.clip::after { content: ""; position: absolute; top: 6px; left: 2px; right: 2px; bottom: -8px; border: 2.5px solid #b7bfc8; border-top: 0; border-radius: 0 0 6px 6px; }
+.paper.sealed .lockbox { margin: 8px 0 0; padding-inline: 0; }
+.paper .lock-icon { background: rgba(176,39,27,.12); color: #b0271b; }
+.paper .lockbox p { margin-top: 0; }
+
+/* אזור הפעולות הקבוע בתחתית (סימון מסמך, חדר החקירות) */
+.dock { flex: none; display: flex; flex-direction: column; align-items: stretch; gap: 6px; padding: 10px 12px; background: #101e35; border-top: 1px solid #22324d; box-shadow: 0 -6px 16px rgba(0,0,0,.3); z-index: 1; }
+.dock .pin { align-self: center; }
+.dock .btn { padding-inline: 8px; font-size: 1rem; min-height: 56px; }
+.dock .btn.two { flex-direction: column; gap: 0; padding-block: 5px; line-height: 1.25; }
+.dock .btn.two small { font-weight: 500; }
+
+/* ---------- חשודים: כרטיסי תיק ---------- */
+.budget { padding: 12px 16px; border-radius: 16px; background: #16263f; border: 1px solid #263a5a; display: flex; flex-direction: column; gap: 2px; }
+.budget-n { font-size: 1rem; font-weight: 600; } .budget b { font-family: var(--font-type); font-size: 1.5rem; color: #f2cf52; margin-inline-start: 4px; }
+.sus-row { display: flex; align-items: center; gap: 14px; width: 100%; min-height: 104px; padding: 12px 14px; border-radius: 16px; background: #16263f; border: 1px solid #263a5a; box-shadow: 0 4px 12px rgba(0,0,0,.3); transition: transform .12s var(--ease); }
+.sus-row:active { transform: scale(.985); background: #1b2f4e; }
+.sus-row .doc-main { gap: 2px; } .sus-row .doc-main b { font-size: 1.1875rem; }
+/* תמונת מעצר: הדפסה עם מסגרת לבנה וסרגל גובה */
+.mug { flex: none; width: 66px; height: 78px; padding: 4px 4px 12px; background: #f7f4ea; border-radius: 3px; box-shadow: 0 3px 8px rgba(0,0,0,.45); transform: rotate(-2.5deg); display: flex; }
+.mug span { flex: 1; display: flex; align-items: center; justify-content: center; font-size: 36px; line-height: 1;
+  background: repeating-linear-gradient(0deg, rgba(255,255,255,.4) 0 1px, transparent 1px 11px), linear-gradient(180deg, color-mix(in srgb, var(--c) 55%, #fff), color-mix(in srgb, var(--c) 80%, #000 6%)); }
+.mug.big { width: 78px; height: 92px; } .mug.big span { font-size: 44px; }
+.sus-row:nth-child(odd) .mug { transform: rotate(2deg); }
+.sus-meta { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 5px; }
+.tag { font-size: .78rem; padding: 3px 10px; border-radius: 999px; background: #22365a; }
+.tag.new { background: #d8b23a; color: #1d1500; font-weight: 700; } .tag.mute { background: #4a2222; color: #ffc9c0; }
+.tag.idle { background: transparent; border: 1px dashed #6b7c98; }
+.tag b { font-variant-numeric: tabular-nums; }
+/* חותמת דיו: כמה פעמים הגרסה נשברה */
+.broke { flex: none; font-family: var(--font-type); font-size: .9375rem; font-weight: 700; color: #ff8a7a; border: 2.5px solid #ff8a7a; padding: 2px 9px; border-radius: 6px; transform: rotate(-8deg); }
+.sus-row .dot { background: #f2cf52; }
+
+/* ---------- חדר החקירות: תמליל מוקלט ---------- */
+.room { gap: 12px; }
+.sus-head { display: flex; gap: 14px; align-items: center; padding: 10px 12px; border-radius: 16px; background: #16263f; border: 1px solid #263a5a; }
+.sus-head div { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; } .sus-head b { font-size: 1.1875rem; } .sus-head small { line-height: 1.35; }
+.rec { flex: none; align-self: flex-start; margin-top: 4px; display: flex; align-items: center; gap: 6px; padding: 3px 9px; border-radius: 999px; background: rgba(0,0,0,.35); font-size: .6875rem; font-weight: 600; color: #ffb4aa; white-space: nowrap; }
+.rec i { width: 8px; height: 8px; border-radius: 50%; background: #ff4b3a; animation: rec 1.6s ease-in-out infinite; }
+@keyframes rec { 50% { opacity: .25; } }
+.line { display: flex; flex-direction: column; gap: 4px; max-width: 92%; }
 .line.them { align-self: flex-start; align-items: flex-start; } .line.me { align-self: flex-end; align-items: flex-end; }
-.say { padding: 10px 14px; border-radius: 14px; background: #e9edf3; color: #1c1f26; font-size: 17px; }
-.say small { display: block; font-weight: 700; font-size: 11px; margin-bottom: 2px; }
-.line.me .say { background: #2563eb; color: #fff; }
-.line.me .say.confront { background: #8a6400; }
-.line.old .say { opacity: .5; text-decoration: line-through; }
-.line.break .say { background: #ffe1dc; border: 2px solid #c0392b; }
-.line.miss .say { background: #d5d9e0; font-style: italic; }
-.qs, .sheet { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; padding: 12px; border-radius: 14px; background: #182840; }
-.cooldown { margin-top: 8px; padding: 14px; border-radius: 12px; background: #3a2222; color: #ffc9c0; text-align: center; }
+.line.ver { max-width: 100%; align-self: stretch; align-items: stretch; }
+.say { padding: 10px 14px 11px; border-radius: 4px 16px 16px 16px; background: #f6f3ea; color: #1c1f26; font-size: 1.0625rem; line-height: 1.5; display: flex; flex-direction: column; gap: 2px; box-shadow: 0 2px 6px rgba(0,0,0,.25); }
+.who { display: block; font-size: .75rem; font-weight: 700; opacity: 1; color: #7a5b00; letter-spacing: .02em; }
+.say-row { display: flex; align-items: center; }
+.line.me .say { background: #24467c; color: #fff; border-radius: 16px 4px 16px 16px; }
+.line.me .who { color: #f2cf52; }
+/* ראיה שהוטחה: תווית ראיה על השולחן */
+.line.me .say.confront { background: #ead9a8 var(--paper-tex); color: #33280c; border-inline-start: 6px solid #b8901c; border-radius: 6px; }
+.line.me .say.confront .who { color: #7a5b00; }
+.against { font-size: .9rem; opacity: .9; }
+/* דף הגרסה: נייר מרופד בשורות, כל משפט ממוספר */
+.line.ver .say { padding: 0; border-radius: 4px; background: #fbf8ef var(--paper-tex); overflow: hidden; counter-reset: claim; gap: 0; }
+.ver-head { display: flex; flex-direction: column; padding: 10px 14px 8px; border-bottom: 2px solid #1c1f26; }
+.ver-head b { font-family: var(--font-serif); font-size: 1.125rem; } .ver-head small { font-size: .8125rem; font-weight: 600; }
+.line.ver.cur .say { box-shadow: 0 0 0 2px #d8b23a, 0 8px 20px rgba(0,0,0,.4); }
+.line.ver.cur .ver-head { background: #fbf0c9; } .line.ver.cur .ver-head small { color: #7a5b00; opacity: 1; }
+/* גרסה קודמת נשארת קריאה: נייר עמום ותווית. רק המשפט שעליו היא נשברה מקבל קו חוצה וחותמת */
+.line.ver.old .say { background: #cfd3d9; color: #2b3340; box-shadow: none; outline: 1.5px dashed #7a8596; outline-offset: -1.5px; }
+.line.ver.old .ver-head { border-bottom-color: #7a8596; }
+.claim-row { display: flex; align-items: center; gap: 0; padding-inline: 6px 0; border-bottom: 1px solid rgba(47,85,151,.22); counter-increment: claim; }
+.claim-row:last-child { border-bottom: 0; }
+.claim-row::before { content: counter(claim); flex: none; width: 22px; height: 22px; margin-inline: 4px 2px; border-radius: 50%; border: 1.5px solid #8d8776; display: flex; align-items: center; justify-content: center; font-family: var(--font-type); font-size: .75rem; font-weight: 700; color: #5c5647; }
+.claim { flex: 1; min-width: 0; min-height: 56px; padding: 10px 8px; font-size: 1.0625rem; line-height: 1.45; }
+button.claim { display: flex; align-items: center; gap: 8px; border-radius: 8px; transition: background .12s; }
+/* ב-RTL התו ‹ מתהפך, ולכן › מצויר כחץ שפונה שמאלה (קדימה) */
+button.claim::after { content: "›"; margin-inline-start: auto; padding-inline-start: 6px; font-size: 1.375rem; line-height: 1; color: #b8901c; }
+button.claim:active, button.claim.sel { background: #fbe3a6; }
+button.claim.sel { font-weight: 600; }
+.claim.static { display: flex; align-items: center; gap: 8px; }
+.claim.static > span { flex: 1; min-width: 0; }
+.claim.broken > span { text-decoration: line-through; text-decoration-color: #c0392b; text-decoration-thickness: 2px; color: #6b2a22; }
+.line.ver .mpin i { background: rgba(60,50,20,.22); }
+.line.ver.cur.nudge .say { animation: nudge .9s var(--ease); }
+@keyframes nudge { 0%, 100% { box-shadow: 0 0 0 2px #d8b23a; } 30%, 70% { box-shadow: 0 0 0 7px #f2cf52; } }
+.stamp { flex: none; font-style: normal; font-size: 15px; width: 36px; height: 36px; border-radius: 50%; border: 2.5px solid #c0392b; background: #ffe1dc; display: flex; align-items: center; justify-content: center; transform: rotate(-10deg); }
+.claim.fresh .stamp { animation: stamp .5s cubic-bezier(.2,1.5,.4,1) both; }
+.claim.fresh > span { animation: strike .5s both; }
+@keyframes stamp { from { transform: scale(3) rotate(20deg); opacity: 0; } to { transform: rotate(-10deg); opacity: 1; } }
+@keyframes strike { from { text-decoration-color: transparent; color: inherit; } }
+/* שתיקה לפני תגובה */
+.say.typing { flex-direction: row; gap: 6px; padding: 16px 18px; }
+.say.typing i { width: 9px; height: 9px; border-radius: 50%; background: #7a8596; animation: dots 1s infinite; }
+.say.typing i:nth-child(2) { animation-delay: .15s; } .say.typing i:nth-child(3) { animation-delay: .3s; }
+@keyframes dots { 0%, 60%, 100% { transform: none; opacity: .4; } 30% { transform: translateY(-5px); opacity: 1; } }
+/* תוצאת הטחה */
+.res-label { display: block; font-size: .78rem; font-weight: 700; opacity: .8; }
+.res-cost { display: inline-block; align-self: flex-start; margin: 2px 0 6px; padding: 2px 9px; border-radius: 999px; font-size: .8125rem; font-weight: 700; opacity: 1; }
+.res-cost.free { background: #d9f2de; color: #17602a; }
+.res-cost.paid { background: #b3261a; color: #fff; }
+.line.res.break .say { background: #fff1ee; border: 2px solid #c0392b; padding-top: 12px; }
+.line.res.break .res-label { align-self: flex-start; font-family: var(--font-type); font-size: 1rem; color: #b3261a; opacity: 1; border: 2.5px solid #b3261a; border-radius: 6px; padding: 1px 10px; margin-bottom: 6px; transform: rotate(-3deg); box-shadow: inset 0 0 0 1.5px #fff1ee, inset 0 0 0 2.5px rgba(179,38,26,.45); }
+.line.res.boom { animation: boom .6s cubic-bezier(.2,1.4,.4,1) both; }
+.line.res.boom .res-label { animation: stamp-in .45s .25s cubic-bezier(.2,1.5,.4,1) both; }
+@keyframes stamp-in { from { transform: scale(2.6) rotate(12deg); opacity: 0; } to { transform: rotate(-3deg); opacity: 1; } }
+@keyframes boom { 0% { transform: scale(.6); opacity: 0; } 55% { transform: scale(1.06) rotate(-1deg); opacity: 1; } 100% { transform: none; } }
+.line.ver.pop { animation: pop .5s .5s both; }
+.line.res.miss .say { background: #d5d9e0; }
+.line.res.early .say { background: #fff3c4; }
+.line.res.close .say { background: #e2f3e4; }
+.line.res.react .say { background: #e3ecff; }
+.cooldown { padding: 16px; border-radius: 14px; background: #4a2222; color: #ffc9c0; text-align: center; }
 .cooldown b { font-variant-numeric: tabular-nums; }
+
+.police .searchbar { background: #0f1d33; }
+.police .body.results { background: var(--paper); padding: 0 0 16px; gap: 0; }
+@media (max-height: 430px) {
+  .topbar { min-height: 46px; } .tabs button { min-height: 44px; font-size: 0; } .sus-head { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .claim.fresh .stamp, .claim.fresh > span, .say.typing i, .line.res.boom, .line.res.boom .res-label, .line.ver.pop, .rec i, .line.ver.cur.nudge .say { animation: none; }
+}
+.top-title .kicker { font-size: .6875rem; font-weight: 700; color: #d8b23a; opacity: 1; letter-spacing: .06em; }
+/* תמליל ארוך ומסמכים: שורות מחוץ למסך לא נפרסות ולא מצוירות. overflow-clip-margin שומר על הצללים */
+.line, .paper-body > p { content-visibility: auto; contain-intrinsic-size: auto 64px; overflow-clip-margin: 12px; }

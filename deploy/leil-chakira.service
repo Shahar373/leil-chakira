@@ -1,7 +1,9 @@
 [Unit]
 Description=Leil Chakira - murder mystery game server
-After=network-online.target
-Wants=network-online.target
+# time-sync: לא מתחילים לפני שהשעון סונכרן (ה-Pi בלי RTC מתעורר עם שעה ישנה).
+# שעון המשחק עצמו מונוטוני, כך שתיקון שעה מאוחר יותר לא מריץ אותו קדימה
+After=network-online.target time-sync.target
+Wants=network-online.target time-sync.target
 
 [Service]
 Type=simple
@@ -13,6 +15,7 @@ Environment=NODE_ENV=production
 Environment=PORT=8080
 # התיק שנטען כשאין משחק שמור. אפשר להחליף תיק גם מעמוד /admin
 Environment=CASE=demo
+# שגיאה לא צפויה: השרת שומר את המצב ויוצא עם קוד 1, ו-systemd מעלה אותו מחדש
 Restart=on-failure
 RestartSec=2
 # הקשחה בסיסית: השירות כותב רק לתיקיית data

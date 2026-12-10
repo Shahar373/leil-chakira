@@ -1,0 +1,78 @@
+{
+  "culprit": "s4",
+  "motive": "m6",
+  "method": "h2",
+  "proof": {
+    "culprit": ["ev_32", "ev_31", "ev_36"],
+    "motive": ["ev_33", "ev_13", "ev_17"],
+    "method": ["ev_28", "ev_31", "ev_12", "ev_15"]
+  },
+  "crime": { "day": 16, "from": "22:22", "to": "22:34", "place": "garbage" },
+  "truth": [
+    { "suspect": "s4", "day": 16, "from": "20:00", "to": "22:06", "place": "shelter" },
+    { "suspect": "s4", "day": 16, "from": "22:06", "to": "22:21", "place": "flat1" },
+    { "suspect": "s4", "day": 16, "from": "22:21", "to": "22:34", "place": "garbage" },
+    { "suspect": "s4", "day": 16, "from": "22:34", "to": "23:01", "place": "flat1" },
+    { "suspect": "s4", "day": 16, "from": "23:01", "to": "23:59", "place": "flat2" },
+    { "suspect": "s4", "day": 17, "from": "00:00", "to": "00:31", "place": "flat2" },
+
+    { "suspect": "s1", "day": 16, "from": "20:00", "to": "22:03", "place": "shelter" },
+    { "suspect": "s1", "day": 16, "from": "22:03", "to": "22:24", "place": "flat6" },
+    { "suspect": "s1", "day": 16, "from": "22:24", "to": "22:52", "place": "roof" },
+    { "suspect": "s1", "day": 16, "from": "22:52", "to": "23:14", "place": "flat6" },
+    { "suspect": "s1", "day": 16, "from": "23:14", "to": "23:17", "place": "flat8" },
+    { "suspect": "s1", "day": 16, "from": "23:17", "to": "23:59", "place": "flat6" },
+
+    { "suspect": "s2", "day": 16, "from": "20:00", "to": "22:02", "place": "shelter" },
+    { "suspect": "s2", "day": 16, "from": "22:02", "to": "22:15", "place": "flat4" },
+    { "suspect": "s2", "day": 16, "from": "22:15", "to": "22:30", "place": "dumpster" },
+    { "suspect": "s2", "day": 16, "from": "22:30", "to": "22:36", "place": "lobby" },
+    { "suspect": "s2", "day": 16, "from": "22:36", "to": "22:55", "place": "dumpster" },
+    { "suspect": "s2", "day": 16, "from": "22:55", "to": "23:21", "place": "flat4" },
+    { "suspect": "s2", "day": 16, "from": "23:21", "to": "23:59", "place": "dumpster" },
+    { "suspect": "s2", "day": 17, "from": "00:00", "to": "00:04", "place": "dumpster" },
+
+    { "suspect": "s3", "day": 16, "from": "20:00", "to": "22:02", "place": "shelter" },
+    { "suspect": "s3", "day": 16, "from": "22:02", "to": "22:20", "place": "flat4" },
+    { "suspect": "s3", "day": 16, "from": "22:20", "to": "22:24", "place": "street" },
+    { "suspect": "s3", "day": 16, "from": "22:24", "to": "22:39", "place": "pharmacy" },
+    { "suspect": "s3", "day": 16, "from": "22:39", "to": "22:47", "place": "street" },
+    { "suspect": "s3", "day": 16, "from": "22:47", "to": "23:53", "place": "flat4" },
+    { "suspect": "s3", "day": 16, "from": "23:53", "to": "23:59", "place": "street" },
+    { "suspect": "s3", "day": 17, "from": "00:00", "to": "00:16", "place": "street" },
+
+    { "suspect": "s5", "day": 16, "from": "20:00", "to": "22:01", "place": "shelter" },
+    { "suspect": "s5", "day": 16, "from": "22:01", "to": "23:59", "place": "flat2" },
+
+    { "suspect": "s6", "day": 16, "from": "20:00", "to": "21:31", "place": "shelter" },
+    { "suspect": "s6", "day": 16, "from": "21:31", "to": "23:05", "place": "roof" },
+    { "suspect": "s6", "day": 16, "from": "23:05", "to": "23:08", "place": "garbage" },
+    { "suspect": "s6", "day": 16, "from": "23:08", "to": "23:11", "place": "street" },
+    { "suspect": "s6", "day": 16, "from": "23:11", "to": "23:13", "place": "garbage" },
+    { "suspect": "s6", "day": 16, "from": "23:13", "to": "23:59", "place": "roof" },
+
+    { "suspect": "s7", "day": 16, "from": "20:00", "to": "22:02", "place": "shelter" },
+    { "suspect": "s7", "day": 16, "from": "22:02", "to": "22:15", "place": "street" },
+    { "suspect": "s7", "day": 16, "from": "22:15", "to": "22:22", "place": "away" },
+    { "suspect": "s7", "day": 16, "from": "22:22", "to": "22:30", "place": "gas" },
+    { "suspect": "s7", "day": 16, "from": "22:30", "to": "23:30", "place": "away" },
+    { "suspect": "s7", "day": 16, "from": "23:30", "to": "23:50", "place": "parking" }
+  ],
+  "chain": [
+    { "needs": ["ev_01", "ev_05", "ev_14", "ver:s6v3"], "yields": "צביקה מת בסביבות 22:26. מי שהוציא את הפח ב-23:10 היה דין" },
+    { "needs": ["ev_25", "ev_26", "ev_30"], "yields": "בין 22:22 ל-22:34 לכל החשודים חוץ משמוליק יש אליבי מתועד" },
+    { "needs": ["ev_24", "ev_20"], "yields": "ב-22:21 וב-22:34 מישהו נוסע בין קומת הקרקע למרתף, כמו שעושה הדייר מדירה 1" },
+    { "needs": ["ev_28", "ev_31", "ev_12"], "yields": "המכה ניתנה בקלסר הפרוטוקולים, שהיה אצל שמוליק באסיפה" },
+    { "needs": ["ev_32", "ev_31"], "yields": "culprit" },
+    { "needs": ["ev_33", "ev_13", "ev_17"], "yields": "motive" },
+    { "needs": ["ev_28", "ev_31", "ev_15"], "yields": "method" }
+  ],
+  "clears": [
+    { "suspect": "s1", "kind": "alibi", "by": ["ev_30", "ver:s1v3"] },
+    { "suspect": "s2", "kind": "alibi", "by": ["ev_26"] },
+    { "suspect": "s3", "kind": "alibi", "by": ["ev_25"] },
+    { "suspect": "s5", "kind": "alibi", "by": ["ev_25", "ev_01"] },
+    { "suspect": "s6", "kind": "alibi", "by": ["ev_30", "ver:s6v3"] },
+    { "suspect": "s7", "kind": "alibi", "by": ["ev_25", "ev_33"] }
+  ]
+}
