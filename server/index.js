@@ -14,6 +14,7 @@ import { newState, applyAction, applyAdmin } from './engine.js';
 import { buildView, adminExtras } from './views.js';
 import { createStore } from './store.js';
 import { startScheduler } from './scheduler.js';
+import { createHostApi, listInterfaces, pickAddress, lanUrlOf } from './host.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const PORT = Number(process.env.PORT || 8080);
@@ -29,8 +30,9 @@ const AUTO_PAUSE_MS = Number(process.env.AUTO_PAUSE_MS || 3 * 60 * 1000);
 const SEQ_KEEP = 64; // כמה מספרי פעולה אחרונים זוכרים לכל לקוח, כדי ששליחה חוזרת לא תוחל פעמיים
 // הכתובת שמקודדת ב-QR. PUBLIC_URL (למשל כתובת ה-ts.net) גוברת; אחרת הלקוח משתמש בכתובת שלו,
 // ואם היא localhost (הטלוויזיה רצה על ה-Pi עצמו) נופלים לכתובת ה-LAN.
-const lanIp = Object.values(os.networkInterfaces()).flat().find((n) => n && n.family === 'IPv4' && !n.internal)?.address;
-const ENV = { publicUrl: (process.env.PUBLIC_URL || '').replace(/\/$/, '') || null, lanUrl: lanIp ? `http://${lanIp}:${PORT}` : null, timeScale: TIME_SCALE };
+// כשיש כמה כתובות (Wi-Fi, כבל, מתאמים וירטואליים) נבחרת הטובה ביותר; המארח יכול להחליף במסך /host.
+const lanIp = pickAddress(listInterfaces(os.networkInterfaces()));
+const ENV = { publicUrl: (process.env.PUBLIC_URL || '').replace(/\/$/, '') || null, lanUrl: lanUrlOf(lanIp, PORT), timeScale: TIME_SCALE };
 const ROLES = ['tv', 'victim', 'police', 'admin'];
 
 const store = createStore(path.join(DATA_DIR, 'state.json'));
@@ -139,13 +141,26 @@ function serveFile(req, res, file, pathname) {
 }
 
 function handleHttp(req, res) {
+  const url = new URL(req.url, 'http://x');
+  // מסך המארח וה-API שלו: רק מהמחשב שמריץ את השרת (אלא אם HOST_ALLOW_LAN=1)
+  if (hostApi.handle(req, res, url)) return;
   if (req.method !== 'GET' && req.method !== 'HEAD') {
     res.writeHead(405, { Allow: 'GET, HEAD' });
     return res.end();
   }
-  const url = new URL(req.url, 'http://x');
+  if (/^\/host(\/|$)/.test(url.pathname) && !hostApi.allowed(req)) {
+    res.writeHead(403, { 'Content-Type': 'text/plain; charset=utf-8' });
+    return res.end('מסך המארח נפתח רק מהמחשב שמריץ את המשחק. בטלפון סורקים את הקוד שעל המסך.');
+  }
+  // הדפדפן של המחשב עצמו, בלי תפקיד: מסך המארח. טלפונים ממשיכים לקבל את מסך הכניסה (וגם ‎/?entry=1)
+  if (url.pathname === '/' && !url.searchParams.has('role') && !url.searchParams.has('entry') && hostApi.isLocal(req)) {
+    res.writeHead(302, { Location: '/host/', 'Cache-Control': 'no-store' });
+    return res.end();
+  }
   if (url.pathname === '/qr.svg') {
-    const t = (url.searchParams.get('t') || '').slice(0, 300);
+    // ‎?role=victim&base=http://192.168.1.20:8080: הקישור נבנה בשרת, ו-base מתקבל רק אם הוא אחת מכתובות המחשב
+    const role = url.searchParams.get('role');
+    const t = (role ? hostApi.qrText(role, url.searchParams.get('base'), `http://${req.headers.host}`) || '' : url.searchParams.get('t') || '').slice(0, 300);
     const qr = qrcode(0, 'M');
     qr.addData(t);
     qr.make();
@@ -163,6 +178,20 @@ function handleHttp(req, res) {
   if (!path.extname(file)) file = path.join(file, 'index.html');
   serveFile(req, res, file, p);
 }
+
+const hostApi = createHostApi({
+  port: PORT,
+  casesDir: CASES_DIR,
+  env: ENV,
+  allowLan: process.env.HOST_ALLOW_LAN === '1',
+  getGame: () => game,
+  present: () => present(),
+  tvStatus: () => adminExtras(game.state).tv,
+  // אותה פעולת reset של עמוד הניהול (בלי לקוח: אין למי לשלוח שגיאה)
+  reset: (caseId) => handleAdmin({ ws: { readyState: 0 } }, { a: 'reset', caseId }),
+  onLanChange: () => broadcast(),
+  launcher: { active: process.env.LC_LAUNCHER === '1', keepAwake: process.env.LC_KEEP_AWAKE === '1', autoplay: process.env.LC_AUTOPLAY === '1' },
+});
 
 const server = http.createServer((req, res) => {
   try {
@@ -421,6 +450,12 @@ function shutdown() {
 }
 process.on('SIGTERM', shutdown);
 process.on('SIGINT', shutdown);
+// סגירת חלון המסוף, או בקשה מהמפעיל (scripts/start.mjs) דרך ערוץ ה-IPC: אותה יציאה מסודרת
+process.on('SIGHUP', shutdown);
+if (process.send) {
+  process.on('message', (m) => m === 'shutdown' && shutdown());
+  process.on('disconnect', shutdown);
+}
 // שגיאה לא צפויה: שומרים את המצב ויוצאים. systemd (Restart=on-failure) מעלה את השרת מחדש
 function crash(kind, e) {
   console.error(kind, e);
