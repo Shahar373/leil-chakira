@@ -343,7 +343,7 @@ function casesHtml() {
   const saved = g.inProgress
     ? `<button class="h-case h-saved" role="radio" aria-checked="${st.sel === 'saved'}" data-sel="saved"><span class="h-tape">משחק שמור</span>
         <h3>${esc(g.title)}</h3><small>${esc(PHASE[g.phase] || '')}${g.phase === 'play' || g.phase === 'interlude' ? ` · מערכה ${g.act} מתוך ${g.acts}` : ''}${g.paused ? ' · בהשהיה' : ''}</small>
-        <span class="h-case-meta">⏱ ${fmtClock(g.clock)} · ממשיכים מאותה נקודה</span><i class="h-stamp">נבחר</i></button>`
+        <span class="h-case-meta">⏱ זמן חקירה: ${fmtClock(g.clock)}</span><i class="h-stamp">נבחר</i></button>`
     : '';
   return (
     saved +

@@ -101,6 +101,7 @@ const extras = () => ({
   stats: { victim: { pins: 0, unlocks: 0, hints: 0, breaks: 0 }, police: { pins: 0, unlocks: 0, hints: 0, breaks: 0 } },
   wall: { start: 0, end: 0 }, // זמן אמיתי (ms) של תחילת המשחק ושל הסגירה, לכרזת הסיום
   lastKind: null, // סוג הפעולה האחרונה שאפשר לבטל, לתווית בעמוד הניהול
+  undoSeq: 0, // עולה בכל ביטול מעמוד הניהול, כדי שהטלפונים ידעו שפריטים יכולים לחזור להיות "חדשים"
 });
 export function ensureState(state) {
   const d = extras();
@@ -118,8 +119,11 @@ function feed(state, text, kind = 'info', by = null) {
   if (state.feed.length > 20) state.feed.shift();
 }
 
+/** כמה התראות נשמרות במצב (הלקוחות מציגים רק את האחרונות; מעבר לזה המצב רק תופח) */
+export const NOTIF_KEEP = 60;
 function notify(state, to, n) {
   state.notifs.push({ id: ++state.notifSeq, to, ...n });
+  if (state.notifs.length > NOTIF_KEEP) state.notifs.splice(0, state.notifs.length - NOTIF_KEEP);
 }
 
 const lastAct = (c) => c.meta.acts.length;
@@ -222,6 +226,8 @@ function withEvIds(idx, a) {
 const INTERLUDE_OK = new Set(['seen', 'vote', 'resume', 'drafting', 'hold', 'tvcmd', 'endpage']);
 /** תוויות לעמוד הניהול: רק סוג הצעד שיבוטל, בלי התוכן */
 export const UNDO_LABEL = {
+  ready: 'מוכנות להתחלה',
+  start: 'התחלת המשחק',
   vote: 'מוכנות למערכה הבאה',
   resume: 'מעבר מערכה',
   pin: 'סימון ללוח',
@@ -247,8 +253,10 @@ export function applyAction(c, idx, state, role, a) {
   if (!PHONES.includes(role)) return { error: 'תצוגה בלבד' };
   const watch = state.phase === 'play' && a?.a !== 'resume';
   const before = watch ? visibleNow(c, state) : null;
+  const lobby = state.phase === 'lobby';
   const r = doAction(c, idx, state, role, a);
-  if (r.undoable) state.lastKind = a.a;
+  // הצבעה בלובי היא מוכנות להתחלה (או התחלת המשחק), לא מעבר מערכה
+  if (r.undoable) state.lastKind = a.a === 'vote' && lobby ? (state.phase === 'lobby' ? 'ready' : 'start') : a.a;
   if (before && r.ok && !r.silent && state.phase === 'play') {
     // פריט שהטלפון הזה פתח בעצמו בקוד: הוא כבר רואה אותו
     const skip = a.a === 'unlock' ? role : null;
@@ -266,18 +274,23 @@ function tvAction(state, a) {
     if (Number.isInteger(a.pages) && a.pages >= 0 && a.pages <= 60) tv.pages = a.pages;
     if (JSON.stringify(tv) === JSON.stringify(state.tv)) return { ok: true, silent: true };
     state.tv = tv;
+    // טלפון דפדף לפני שהטלוויזיה ידעה כמה עמודים יש: חוזרים לעמוד האחרון האמיתי
+    if (tv.pages && state.endPage > tv.pages - 1) state.endPage = tv.pages - 1;
     return { ok: true };
   }
   if (a?.a === 'endpage' && a.auto) {
     // דפדוף אוטומטי איטי: רק אם אף טלפון לא דפדף בינתיים (from = העמוד שהטלוויזיה הציגה)
     if (state.phase !== 'ended' || a.from !== state.endPage) return { ok: true, silent: true };
-    const max = state.tv.pages ? state.tv.pages - 1 : 60;
-    if (state.endPage >= max) return { ok: true, silent: true };
+    if (state.endPage >= endMax(state)) return { ok: true, silent: true };
     state.endPage += 1;
     return { ok: true };
   }
   return { error: 'תצוגה בלבד' };
 }
+
+/** כמה עמודי סיום יש בטלוויזיה (לפני שהיא דיווחה: הערכה סבירה, כדי שהטלפונים לא ידפדפו לעמוד שלא קיים) */
+export const END_PAGES_GUESS = 12;
+const endMax = (state) => (state.tv?.pages ? state.tv.pages : END_PAGES_GUESS) - 1;
 
 /** פקודות מעמוד הניהול שעוברות דרך המנוע (מחזיר null לפעולה לא מוכרת) */
 export function applyAdmin(c, idx, state, a) {
@@ -374,6 +387,7 @@ function doAction(c, idx, state, role, a) {
     }
     case 'hold': {
       // הלחיצה הארוכה על ״לאשר״: הטלוויזיה מציגה את החתימה מתמלאת
+      if (a.on && state.paused) return { error: 'המשחק בהשהיה' };
       const on = !!a.on && playing && !!state.proposal && state.proposal.by !== role;
       const next = on ? role : state.holding === role ? null : state.holding;
       if (next === state.holding) return { ok: true, silent: true };
@@ -382,8 +396,7 @@ function doAction(c, idx, state, role, a) {
     }
     case 'endpage': {
       if (state.phase !== 'ended') return { ok: true, silent: true };
-      const max = state.tv.pages ? state.tv.pages - 1 : 60;
-      const to = Math.max(0, Math.min(max, state.endPage + (Number(a.dir) < 0 ? -1 : 1)));
+      const to = Math.max(0, Math.min(endMax(state), state.endPage + (Number(a.dir) < 0 ? -1 : 1)));
       if (to === state.endPage) return { ok: true, silent: true };
       state.endPage = to;
       return { ok: true };
@@ -624,9 +637,16 @@ function doAction(c, idx, state, role, a) {
       if (!playing || !state.proposal) return { error: 'אין האשמה לאישור' };
       if (state.proposal.by !== other(role)) return { error: 'הטלפון השני צריך לאשר' };
       if (!Object.values(state.proposal.proof).flat().every(isPinned)) {
+        // ראיה מההוכחה ירדה מהלוח בינתיים: ההאשמה חוזרת למגיש, עם הסבר (ולא נעלמת בשקט)
+        notify(state, [state.proposal.by], {
+          icon: '⚖️',
+          title: 'ההאשמה חזרה אליכם',
+          body: 'ראיה שהצמדתם להאשמה הוסרה מהלוח. מסמנים אותה שוב, או בוחרים ראיה אחרת, ומגישים מחדש.',
+          open: { app: 'panel', tab: 'act' },
+        });
         state.proposal = null;
-        state.holding = null;
-        return { ok: true, toast: 'ראיה שהוצמדה להאשמה הוסרה מהלוח. הגישו מחדש' };
+        state.holding = state.drafting = state.rejected = null;
+        return { ok: true, toast: 'ראיה שהוצמדה להאשמה הוסרה מהלוח. ההאשמה חזרה לטלפון השני כדי להגיש מחדש' };
       }
       finish(c, state);
       return { ok: true, undoable: true };
@@ -680,4 +700,159 @@ export function tick(c, state, dtMs) {
   // תוכן שהאירוע חשף בלי התראה משלו (למשל אירוע שקט שמשחזר הודעה): התראה כללית
   if (before) announceNew(c, state, before, visibleNow(c, state), [...told]);
   return changed;
+}
+
+/**
+ * ביטול מעמוד הניהול: מחזירים את החלטות השחקנים לצילום שלפני הצעד (prev), אבל לא את מה שנקבע
+ * בזמן או בקבלה מאז: השעון, אירועים שירו, דגלי פתיחה (open:), מה שנקרא, התראות, השהיה, דיווחי הטלוויזיה
+ * והפקודות אליה, ומונים רצים. כך ביטול של סימון בטעות לא מחזיר את כל הערב אחורה.
+ * אירועים שירו אחרי מעבר מערכה או שלב שמבוטל עכשיו כן חוזרים אחורה (הם תוצאה של המעבר).
+ * מחזיר את המצב החדש (prev, אחרי מיזוג).
+ */
+export function undoMerge(prev, live) {
+  ensureState(prev);
+  ensureState(live);
+  const sameStage = prev.act === live.act && (prev.phase === live.phase || (prev.phase !== 'lobby' && live.phase !== 'lobby'));
+  prev.clock = Math.max(prev.clock || 0, live.clock || 0);
+  // דגלים שנקבעים מעצמם (אירועים) או מקריאה (open:): נשמרים מהמצב החי
+  for (const [f, t] of Object.entries(live.flags || {})) {
+    if (f in prev.flags) continue;
+    if (f.startsWith('open:') || (sameStage && f.startsWith('event:'))) prev.flags[f] = t;
+  }
+  if (sameStage) {
+    prev.fired = { ...prev.fired, ...live.fired };
+    // שורות פיד של אירועים שירו בינתיים
+    const known = new Set(prev.feed.map((f) => f.id));
+    prev.feed = [...prev.feed, ...live.feed.filter((f) => f.kind === 'event' && !known.has(f.id))].slice(-20);
+    prev.lastProgress = Math.max(prev.lastProgress || 0, live.lastProgress || 0);
+  }
+  prev.seen = structuredClone(live.seen);
+  prev.notifs = structuredClone(live.notifs);
+  prev.notifSeq = Math.max(prev.notifSeq || 0, live.notifSeq || 0);
+  prev.feedSeq = Math.max(prev.feedSeq || 0, live.feedSeq || 0);
+  // השהיה: רק במשחק (ביטול שמחזיר ללובי או להפסקה לא משאיר השהיה תקועה)
+  prev.paused = prev.phase === 'play' ? !!live.paused : false;
+  if (prev.paused) prev.holding = null;
+  prev.tv = structuredClone(live.tv);
+  prev.tvCmd = structuredClone(live.tvCmd);
+  prev.lockTries = { ...prev.lockTries, ...live.lockTries };
+  prev.lockUntil = { ...prev.lockUntil, ...live.lockUntil };
+  prev.wall = { ...live.wall, ...(prev.phase === 'ended' ? {} : { end: 0 }) };
+  if (prev.phase === 'lobby') prev.wall.start = 0;
+  // הטלוויזיה מגיבה לעליית focusSeq: אם המיקוד חוזר למשהו אחר, היא צריכה לראות שינוי
+  const focusChanged = prev.focus !== live.focus || prev.focusSuspect !== live.focusSuspect;
+  prev.focusSeq = Math.max(prev.focusSeq || 0, live.focusSeq || 0) + (focusChanged ? 1 : 0);
+  prev.undoSeq = (live.undoSeq || 0) + 1;
+  return prev;
+}
+
+/**
+ * מצב שמור שלא מתאים לתיק (התיק נערך אחרי שהמשחק נשמר): מנקים כל הפניה למזהה שכבר לא קיים,
+ * כדי שהתצוגות לא ייפלו. מחזיר מספר התיקונים (מונים בלבד, בלי מזהים או תוכן, ללוג).
+ */
+export function sanitizeState(c, idx, state) {
+  ensureState(state);
+  let fixes = 0;
+  const fix = (n = 1) => (fixes += n);
+  const obj = (k, d) => {
+    if (!state[k] || typeof state[k] !== 'object' || Array.isArray(state[k]) !== Array.isArray(d)) (state[k] = d), fix();
+  };
+  for (const [k, d] of Object.entries({ flags: {}, pinned: [], links: {}, versions: {}, log: {}, asked: {}, cooldown: {}, lockTries: {}, lockUntil: {}, fired: {}, hints: {}, hintOrder: [], notifs: [], feed: [] }))
+    obj(k, d);
+  if (!state.seen || typeof state.seen !== 'object') (state.seen = {}), fix();
+  for (const r of PHONES) if (!state.seen[r] || typeof state.seen[r] !== 'object') (state.seen[r] = {}), fix();
+  if (!state.votes || typeof state.votes !== 'object') (state.votes = { victim: false, police: false }), fix();
+  const nn = state.notifs.length;
+  state.notifs = state.notifs.filter((n) => n && typeof n === 'object' && Array.isArray(n.to));
+  fix(nn - state.notifs.length);
+  state.notifs = state.notifs.slice(-NOTIF_KEEP); // מצב ישן מלפני ההגבלה: רק מקצרים
+  const nf = state.feed.length;
+  state.feed = state.feed.filter((f) => f && typeof f === 'object');
+  fix(nf - state.feed.length);
+  if (!['lobby', 'play', 'interlude', 'ended'].includes(state.phase)) (state.phase = 'lobby'), fix();
+  const nActs = c.meta.acts.length;
+  if (!Number.isInteger(state.act) || state.act < 0 || state.act > nActs) (state.act = Math.max(0, Math.min(nActs, Number.parseInt(state.act, 10) || 0))), fix();
+  if (state.phase !== 'lobby' && state.act < 1) (state.phase = 'lobby'), fix();
+  for (const k of ['clock', 'lastProgress', 'budgetLeft', 'notifSeq', 'feedSeq', 'focusSeq', 'endPage', 'undoSeq'])
+    if (typeof state[k] !== 'number' || !Number.isFinite(state[k])) (state[k] = 0), fix();
+
+  const evOk = (e) => typeof e === 'string' && !!idx.ev[e];
+  const susOk = (sid) => c.suspects.some((s) => s.id === sid);
+  const before = state.pinned.length;
+  const pinSeen = new Set();
+  state.pinned = state.pinned.filter((p) => p && evOk(p.ev) && PHONES.includes(p.by) && !pinSeen.has(p.ev) && pinSeen.add(p.ev));
+  fix(before - state.pinned.length);
+  for (const [e, sid] of Object.entries(state.links)) if (!evOk(e) || !susOk(sid) || !pinSeen.has(e)) delete state.links[e], fix();
+  if (state.focus !== null && !evOk(state.focus)) (state.focus = state.pinned.at(-1)?.ev || null), fix();
+  if (state.focusSuspect !== null && !susOk(state.focusSuspect)) (state.focusSuspect = null), fix();
+
+  // גרסאות ותמלילים: רק חשודים, גרסאות, משפטים ושאלות שעדיין קיימים בתיק
+  const SUS = c.interrogations.suspects || {};
+  for (const sid of Object.keys(state.versions)) if (!SUS[sid]) delete state.versions[sid], fix();
+  for (const sid of Object.keys(state.log)) if (!SUS[sid]) delete state.log[sid], fix();
+  for (const [sid, sus] of Object.entries(SUS)) {
+    const n = (sus.versions || []).length;
+    const v = state.versions[sid];
+    if (!Number.isInteger(v) || v < 0 || v >= Math.max(1, n)) (state.versions[sid] = Math.max(0, Math.min(n - 1, Number.parseInt(v, 10) || 0))), fix();
+    if (!Array.isArray(state.log[sid])) (state.log[sid] = []), fix();
+    const okEntry = (l) => {
+      if (!l || typeof l !== 'object') return false;
+      if (l.k === 's') return idx.versions[l.v]?.suspect === sid;
+      if (l.k === 'q') return idx.questions[l.q]?.suspect === sid;
+      if (l.k !== 'c') return false;
+      const cl = idx.claims[l.cl];
+      if (!cl || cl.suspect !== sid || typeof l.ev !== 'string') return false;
+      const i = l.i;
+      if (l.r === 'break') return Number.isInteger(i) && !!cl.claim.breaks?.[i];
+      if (l.r === 'react') return Number.isInteger(i) && !!(l.on === 'claim' ? cl.claim.reactions : sus.reactions)?.[i];
+      return ['early', 'close', 'miss'].includes(l.r);
+    };
+    const len = state.log[sid].length;
+    state.log[sid] = state.log[sid].filter(okEntry);
+    fix(len - state.log[sid].length);
+  }
+  for (const q of Object.keys(state.asked)) if (!idx.questions[q]) delete state.asked[q], fix();
+  for (const sid of Object.keys(state.cooldown)) if (!SUS[sid]) delete state.cooldown[sid], fix();
+
+  const hints = Array.isArray(c.hints) ? c.hints : [];
+  for (const [id, n] of Object.entries(state.hints)) {
+    const h = hints.find((x) => x.id === id);
+    const max = Array.isArray(h?.levels) ? h.levels.length : 0;
+    if (!h || !Number.isInteger(n) || n < 1) delete state.hints[id], fix();
+    else if (n > max) (state.hints[id] = max), fix();
+  }
+  const ho = state.hintOrder.length;
+  state.hintOrder = [...new Set(state.hintOrder)].filter((id) => state.hints[id] > 0);
+  fix(ho - state.hintOrder.length);
+  for (const id of Object.keys(state.hints)) if (!state.hintOrder.includes(id)) state.hintOrder.push(id), fix();
+
+  // האשמה ממתינה ותוצאה: רק מזהים שקיימים בתיק
+  const acc = c.meta.accusation || { motives: [], methods: [] };
+  const p = state.proposal;
+  if (p) {
+    const ok =
+      typeof p === 'object' &&
+      PHONES.includes(p.by) &&
+      susOk(p.culprit) &&
+      acc.motives?.some((m) => m.id === p.motive) &&
+      acc.methods?.some((m) => m.id === p.method) &&
+      p.proof &&
+      ['culprit', 'motive', 'method'].every((k) => Array.isArray(p.proof[k]) && p.proof[k].every(evOk));
+    if (!ok) (state.proposal = null), (state.holding = null), fix();
+  }
+  if (state.result) {
+    const r = state.result;
+    if (!r || typeof r !== 'object' || !r.proposal || !r.correct) {
+      // אין ממה לבנות את הסיום: חוזרים למערכה האחרונה, להאשמה מחדש
+      state.result = null;
+      if (state.phase === 'ended') (state.phase = 'play'), (state.act = nActs);
+      fix();
+    } else {
+      if (!c.epilogue.endings.some((e) => e.id === r.ending)) (r.ending = pickEnding(c, !!r.correct.culprit, r.score || 0, r.proofScore || 0).id), fix();
+      r.proposal.proof = Object.fromEntries(['culprit', 'motive', 'method'].map((k) => [k, (r.proposal.proof?.[k] || []).filter(evOk)]));
+    }
+  } else if (state.phase === 'ended') (state.phase = 'play'), (state.act = nActs), fix();
+  if (state.phase === 'ended' && state.endPage > endMax(state)) state.endPage = Math.max(0, endMax(state));
+  for (const k of ['drafting', 'holding']) if (state[k] !== null && !PHONES.includes(state[k])) (state[k] = null), fix();
+  return fixes;
 }

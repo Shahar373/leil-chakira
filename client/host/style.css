@@ -83,8 +83,8 @@ button { font: inherit; color: inherit; }
 @keyframes h-pop { from { transform: scale(.96); opacity: 0; } }
 
 /* ---------- שלב 1: בוחרים תיק ---------- */
-.h-cases { display: flex; flex-wrap: wrap; gap: 2.2rem 2.4rem; justify-content: center; align-content: center; padding: 1.2rem .6rem 1.6rem; height: 100%; overflow-y: auto; }
-.h-case { position: relative; display: flex; flex-direction: column; gap: .5rem; min-height: 16rem; width: 27rem; padding: 2rem 1.6rem 1.3rem; border: 0; border-radius: .25rem; cursor: pointer; text-align: start;
+.h-cases { display: flex; flex-wrap: wrap; gap: 2.2rem 2.4rem; justify-content: center; align-content: safe center; padding: 1.2rem .6rem 1.6rem; height: 100%; overflow-y: auto; }
+.h-case { position: relative; display: flex; flex-direction: column; gap: .5rem; min-height: 15rem; width: 25.5rem; padding: 2rem 1.5rem 1.2rem; border: 0; border-radius: .25rem; cursor: pointer; text-align: start;
   color: var(--ink); background: linear-gradient(180deg, #f1dca0, #e2c57e); box-shadow: var(--shadow), inset 0 0 0 .08rem rgba(255, 255, 255, .3); transition: transform .15s; }
 .h-case:nth-child(odd) { transform: rotate(-.8deg); } .h-case:nth-child(even) { transform: rotate(.7deg); }
 .h-case:hover { transform: translateY(-.25rem); }
@@ -95,7 +95,7 @@ button { font: inherit; color: inherit; }
 .h-case.h-saved { background: var(--paper2); box-shadow: var(--shadow), inset 0 0 0 .1rem #cfc5a6; }
 .h-case.h-saved .h-tape { background: #cfe3f7; }
 .h-case[aria-checked=true] { box-shadow: 0 0 0 .3rem var(--red), var(--shadow); }
-.h-case .h-stamp { position: absolute; bottom: 1.1rem; inset-inline-end: 1.2rem; font-size: 1.7rem; opacity: 0; }
+.h-case .h-stamp { position: absolute; top: .9rem; inset-inline-end: 1.1rem; font-size: 1.6rem; opacity: 0; }
 .h-case[aria-checked=true] .h-stamp { opacity: .9; animation: h-pop .25s cubic-bezier(.2, 1.5, .4, 1); }
 
 /* ---------- שלב 2: מחברים טלפונים ---------- */
