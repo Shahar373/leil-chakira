@@ -157,7 +157,7 @@ test('ניסוח האשמה: הטלפון השני והטלוויזיה רואי
   assert.equal(s.drafting, null, 'הגשה מסיימת את הניסוח');
   act('police', { a: 'reject' });
   const n = view('victim').notifs.at(-1);
-  assert.equal(n.title, 'השותף רוצה לחקור עוד. דברו');
+  assert.equal(n.title, 'הטלפון השני רוצה לחקור עוד. דברו');
   assert.deepEqual(n.open, { app: 'panel', tab: 'act' });
   assert.deepEqual(view('victim').rejected, { by: 'police' });
 });

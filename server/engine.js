@@ -626,7 +626,7 @@ function doAction(c, idx, state, role, a) {
     case 'reject': {
       if (!state.proposal) return { ok: true, silent: true };
       if (state.proposal.by !== role) {
-        notify(state, [state.proposal.by], { icon: '⚖️', title: 'השותף רוצה לחקור עוד. דברו', body: 'ההאשמה שלכם נשמרה. אפשר לחזור אליה, לתקן ולהגיש שוב.', open: { app: 'panel', tab: 'act' } });
+        notify(state, [state.proposal.by], { icon: '⚖️', title: 'הטלפון השני רוצה לחקור עוד. דברו', body: 'ההאשמה שלכם נשמרה. אפשר לחזור אליה, לתקן ולהגיש שוב.', open: { app: 'panel', tab: 'act' } });
         state.rejected = { by: role };
       }
       state.proposal = null;

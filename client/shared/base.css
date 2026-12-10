@@ -359,6 +359,7 @@ svg.ic { width: 1.5em; height: 1.5em; flex: none; display: block; }
 .banner.moment.break b { font-size: 1.0625rem; }
 @keyframes thud { 20% { transform: rotate(-1.5deg) scale(1.03); } 50% { transform: rotate(1deg); } 100% { transform: none; } }
 /* שכבת-על פתוחה: הטוסטים עולים לראש המסך כדי לא לכסות את הכרטיס */
+body:has(.draft-note) #toasts { bottom: calc(var(--toast-bottom, 84px) + 60px); }
 body:has(.overlay, .sheet) #toasts { bottom: auto; top: calc(10px + env(safe-area-inset-top)); }
 @keyframes drop { from { transform: translateY(-120%); } to { transform: none; } }
 
@@ -382,13 +383,13 @@ body.offline::after { content: "אין חיבור. מתחברים מחדש…"; 
 .hl .bubble, .say.hl, .claim.hl { animation: flash 2.4s ease-out 1; }
 
 /* ---------- ערב שלם: ניסוח האשמה בטלפון השני, שלט הטלוויזיה בסיום, רמז מתויג, האשמה שנדחתה ---------- */
-.draft-note { position: fixed; top: calc(8px + env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); z-index: 54; max-width: calc(100% - 24px); padding: 7px 16px; border-radius: 999px;
+.draft-note { position: fixed; bottom: calc(var(--toast-bottom, 84px) + 8px); left: 50%; transform: translateX(-50%); z-index: 54; max-width: calc(100% - 24px); padding: 7px 16px; border-radius: 999px;
   background: #fff3c4; color: #5c4400; font-size: .9375rem; font-weight: 700; box-shadow: 0 6px 18px rgba(0,0,0,.35); pointer-events: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tv-remote { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 10px 12px; border-radius: 16px; background: rgba(255,255,255,.08); border: 1px solid rgba(255,255,255,.16); }
 .tv-remote .tv-remote-at { flex: 1 1 100%; font-weight: 700; font-size: .9375rem; }
 .tv-remote .btn.primary { flex: 1; } .tv-remote .btn.ghost { flex: none; }
 .tv-remote.big { width: 100%; max-width: 420px; } .end-intro .tv-remote .tv-remote-at { text-align: center; }
-.ending-wrap { height: 100%; display: flex; flex-direction: column; background: var(--hq-bg); }
+.ending-wrap { height: 100%; display: flex; flex-direction: column; background: var(--hq-bg); color: var(--hq-ink); }
 .ending-wrap > .ending { flex: 1; min-height: 0; height: auto; overflow-y: auto; padding-bottom: 16px; }
 .ending-wrap > .tv-remote { flex: none; border-radius: 16px 16px 0 0; background: #1d2230; padding-bottom: calc(10px + env(safe-area-inset-bottom)); box-shadow: 0 -8px 18px rgba(0,0,0,.35); }
 .hint-phone { display: inline-block; margin: -2px 0 4px; font-size: .8125rem; font-weight: 700; color: #5b6170; }

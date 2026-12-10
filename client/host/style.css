@@ -116,13 +116,14 @@ button { font: inherit; color: inherit; }
 .h-join:not(.h-on) .h-led { animation: h-blink 1.6s ease-in-out infinite; background: #f0a51e; }
 .h-join-stamp { position: absolute; top: 47%; left: 50%; font-size: 3.7rem; color: var(--green); background: rgba(255, 255, 255, .93); transform: translate(-50%, -50%) rotate(-12deg); animation: h-stamp-in .38s cubic-bezier(.2, 1.5, .4, 1); -webkit-mask: none; mask: none; }
 .h-side { min-width: 0; align-self: stretch; display: flex; flex-direction: column; gap: .9rem; font-size: 1.45rem; }
-.h-side h2 { font-family: var(--type); font-size: 1.4rem; font-weight: 700; letter-spacing: .05em; color: #7a5a12; padding-bottom: .3rem; border-bottom: .12rem dashed #cdbf98; }
+.h-side h2 { display: flex; align-items: center; justify-content: space-between; gap: 1rem; font-family: var(--type); font-size: 1.5rem; font-weight: 700; letter-spacing: .05em; color: #7a5a12; padding-bottom: .6rem; border-bottom: .12rem dashed #cdbf98; }
+.h-side h2 .h-btn { font-family: "Heebo", sans-serif; letter-spacing: 0; color: var(--ink); }
 .h-steps { counter-reset: s; display: flex; flex-direction: column; gap: .5rem; }
 .h-steps li { counter-increment: s; display: grid; grid-template-columns: 2.1rem minmax(0, 1fr); gap: .7rem; align-items: baseline; }
 .h-steps li::before { content: counter(s); display: inline-grid; place-items: center; width: 2.1rem; height: 2.1rem; border-radius: 50%; background: var(--ink); color: var(--paper); font-weight: 800; font-size: 1.3rem; }
 .h-netbox { display: flex; flex-direction: column; gap: .5rem; padding: .8rem 1rem; background: var(--paper2); border-radius: .3rem; box-shadow: inset 0 0 0 .08rem #d9d1b8; }
 .h-netbox b { font-weight: 800; } .h-addr { font-family: var(--type); direction: ltr; unicode-bidi: isolate; font-weight: 700; color: var(--blue); }
-.h-net-opts { display: flex; flex-direction: column; gap: .4rem; }
+.h-net-opts { display: flex; flex-direction: column; gap: .4rem; max-height: 13.4rem; overflow-y: auto; padding: .15rem; }
 .h-net-opt { display: flex; align-items: center; gap: .8rem; padding: .45rem .9rem; border-radius: .4rem; background: #fff; box-shadow: inset 0 0 0 .1rem #d9d1b8; cursor: pointer; font-weight: 700; }
 .h-net-opt input { width: 1.5rem; height: 1.5rem; margin: 0; flex: none; accent-color: var(--red); }
 .h-net-opt.h-sel { box-shadow: inset 0 0 0 .16rem var(--red); background: #fdf0ee; }
@@ -131,7 +132,6 @@ button { font: inherit; color: inherit; }
 .h-net-opt small { font-weight: 600; color: var(--ink2); font-size: 1.25rem; flex: none; }
 .h-tip { display: flex; gap: .6rem; align-items: baseline; font-size: 1.4rem; color: var(--ink2); }
 .h-warn { font-weight: 700; color: #7a3a06; background: #fff3c4; padding: .5rem .9rem; border-radius: .4rem; font-size: 1.4rem; }
-.h-side .h-btn { align-self: flex-start; margin-top: auto; }
 
 /* ---------- שלב 3: בודקים מסך וקול ---------- */
 .h-checks { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: minmax(min-content, 1fr); gap: 1.2rem 1.6rem; height: 100%; padding-top: .7rem; }
@@ -166,18 +166,18 @@ button { font: inherit; color: inherit; }
 .h-launch .h-btn.h-primary { min-height: 6.2rem; padding: .8rem 3.2rem; font-family: var(--serif); font-size: 2.9rem; border-radius: .6rem; box-shadow: 0 .35rem 0 #6e120e, 0 .6rem 1.4rem rgba(0, 0, 0, .35); }
 .h-launch .h-btn.h-primary:active { transform: translateY(.25rem); box-shadow: 0 .1rem 0 #6e120e; }
 .h-launch p { font-size: 1.42rem; color: var(--ink2); max-width: 34rem; }
-.h-launch kbd { font-family: var(--type); font-weight: 700; font-size: 1.3rem; padding: .05rem .5rem; border-radius: .3rem; background: #fff; box-shadow: inset 0 0 0 .1rem #b9ae90, 0 .12rem 0 #b9ae90; color: var(--ink); direction: ltr; unicode-bidi: isolate; }
+kbd { font-family: var(--type); font-weight: 700; font-size: 1.3rem; padding: .05rem .5rem; border-radius: .3rem; background: #fff; box-shadow: inset 0 0 0 .1rem #b9ae90, 0 .12rem 0 #b9ae90; color: var(--ink); direction: ltr; unicode-bidi: isolate; }
 
 /* ---------- מגירת העזרה ---------- */
-.h-drawer { position: fixed; top: 0; bottom: 0; left: 0; z-index: 40; width: 37rem; max-width: 92vw; display: flex; flex-direction: column; gap: .9rem; padding: 1.8rem 2rem 1.6rem; background: var(--paper); color: var(--ink); box-shadow: .8rem 0 2.4rem rgba(0, 0, 0, .6); border-inline-end: .6rem solid var(--manila2); animation: h-drawer-in .3s ease-out; overflow-y: auto; }
+.h-drawer { position: fixed; top: 0; bottom: 0; left: 0; z-index: 40; width: 41rem; max-width: 92vw; display: flex; flex-direction: column; gap: .8rem; padding: 1.5rem 2rem 1.4rem; background: var(--paper); color: var(--ink); box-shadow: .8rem 0 2.4rem rgba(0, 0, 0, .6); border-inline-end: .6rem solid var(--manila2); animation: h-drawer-in .3s ease-out; overflow-y: auto; }
 @keyframes h-drawer-in { from { transform: translateX(-100%); } }
+.h-drawer header { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
 .h-drawer h2 { font-family: var(--serif); font-size: 2.3rem; line-height: 1.15; }
 .h-drawer > p { font-size: 1.42rem; color: var(--ink2); }
-.h-drawer ol { counter-reset: d; display: flex; flex-direction: column; gap: .75rem; }
-.h-drawer ol li { counter-increment: d; display: grid; grid-template-columns: 2.1rem minmax(0, 1fr); gap: .8rem; font-size: 1.42rem; line-height: 1.35; }
+.h-drawer ol { counter-reset: d; display: flex; flex-direction: column; gap: .6rem; }
+.h-drawer ol li { counter-increment: d; display: grid; grid-template-columns: 2.1rem minmax(0, 1fr); gap: .8rem; font-size: 1.36rem; line-height: 1.32; }
 .h-drawer ol li::before { content: counter(d); display: inline-grid; place-items: center; width: 2.1rem; height: 2.1rem; border-radius: 50%; background: var(--red); color: #fff; font-weight: 800; font-size: 1.3rem; }
 .h-drawer ol li b { display: block; font-weight: 800; font-size: 1.5rem; }
-.h-drawer .h-btn { align-self: flex-start; margin-top: auto; }
 
 /* ---------- חלון אישור ---------- */
 .h-modal { position: fixed; inset: 0; z-index: 70; display: grid; place-items: center; padding: 2rem; background: rgba(12, 8, 5, .78); }

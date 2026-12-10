@@ -380,7 +380,7 @@ function sideHtml() {
   else if (!interfaces.length) net = '<p class="h-warn" data-net="none">המחשב לא מחובר לרשת. מתחברים ל-Wi-Fi, והקודים יופיעו לבד.</p>';
   else if (interfaces.length === 1) net = `<div class="h-netbox" data-net="one"><span>הכתובת של המחשב ברשת <b>${esc(interfaces[0].name)}</b>:</span><span class="h-addr">${esc(interfaces[0].url)}</span></div>`;
   else {
-    net = `<div class="h-netbox" data-net="many"><span>למחשב יש כמה חיבורי רשת. בוחרים את זה שהטלפונים מחוברים אליו:</span>
+    net = `<div class="h-netbox" data-net="many"><span>בוחרים את חיבור הרשת שהטלפונים מחוברים אליו:</span>
       <div class="h-net-opts" role="radiogroup" aria-label="חיבור הרשת">${interfaces
         .map(
           (i) =>
@@ -388,28 +388,27 @@ function sideHtml() {
         )
         .join('')}</div></div>`;
   }
-  return `<h2>איך מתחברים</h2>
+  return `<h2><span>איך מתחברים</span><button class="h-btn h-line h-small" data-a="drawer">🛟 הטלפון לא מתחבר?</button></h2>
     <ol class="h-steps"><li>מחברים את שני הטלפונים לאותה רשת Wi-Fi כמו המחשב</li><li>כל טלפון סורק קוד אחד במצלמה, ולוחץ ״כניסה״</li></ol>
     ${net}
-    ${WINDOWS ? '<p class="h-tip"><span>🛡️</span><span>Windows שאל אם לאפשר גישה ל-Node.js? מסמנים ״רשתות פרטיות״ ולוחצים ״אפשר גישה״</span></p>' : ''}
-    <p class="h-tip"><span>💡</span><span>כדאי להאריך את זמן כיבוי המסך בטלפונים, כדי שלא ייכבו באמצע המשחק</span></p>
-    <button class="h-btn h-line h-small" data-a="drawer">🛟 הטלפון לא מתחבר?</button>`;
+    ${WINDOWS ? '<p class="h-tip"><span>🛡️</span><span>Windows שואל על Node.js? מסמנים ״רשתות פרטיות״ ומאשרים</span></p>' : ''}
+    <p class="h-tip"><span>💡</span><span>כדאי להאריך את זמן כיבוי המסך בטלפונים</span></p>`;
 }
 
 function drawerHtml() {
   const base = joinBase();
   const fw = WINDOWS
-    ? '<li><span><b>חומת האש של Windows</b>בהפעלה הראשונה Windows שואל אם לאפשר ל-Node.js גישה. מסמנים ״רשתות פרטיות״ ולוחצים ״אפשר גישה״. החלון כבר נסגר? פותחים ״אבטחת Windows״ ← ״חומת אש והגנה על הרשת״ ← ״אפשר לאפליקציה לעבור דרך חומת האש״, ומסמנים ליד Node.js את ״פרטית״ (ואם ה-Wi-Fi מוגדר כרשת ציבורית, גם ״ציבורית״).</span></li>'
+    ? '<li><span><b>חומת האש של Windows</b>בהפעלה הראשונה Windows שואל אם לאפשר גישה ל-Node.js: מסמנים ״רשתות פרטיות״ ומאשרים. פספסתם? ״אבטחת Windows״ ← ״חומת אש והגנה על הרשת״ ← ״אפשר לאפליקציה לעבור דרך חומת האש״, ומסמנים ליד Node.js גם ״פרטית״ וגם ״ציבורית״.</span></li>'
     : '<li><span><b>חומת אש במחשב</b>אם המחשב שואל אם לאפשר ל-Node.js לקבל חיבורים נכנסים, מאשרים.</span></li>';
-  return `<h2>הטלפון לא מתחבר?</h2><p>עוברים על הרשימה לפי הסדר. ברוב המקרים זה אחד משני הראשונים.</p>
+  return `<header><h2>הטלפון לא מתחבר?</h2><button class="h-btn h-line h-small" data-a="drawer-close">סגירה</button></header>
+    <p>עוברים על הרשימה לפי הסדר. ברוב המקרים זה אחד משני הראשונים.</p>
     <ol>
-      <li><span><b>אותה רשת Wi-Fi</b>הטלפון והמחשב צריכים להיות מחוברים לאותה רשת. בטלפון מכבים לרגע את הגלישה הסלולרית וסורקים שוב.</span></li>
+      <li><span><b>אותה רשת Wi-Fi</b>הטלפון והמחשב מחוברים לאותה רשת? בטלפון מכבים לרגע את הגלישה הסלולרית וסורקים שוב.</span></li>
       ${fw}
       <li><span><b>רשת אורחים</b>ברשת אורחים, או בנתב עם ״בידוד מכשירים״, הטלפונים לא רואים את המחשב. עוברים לרשת הביתית הרגילה.</span></li>
-      <li><span><b>נקודה חמה</b>מפעילים נקודה חמה במחשב (או באחד הטלפונים), מחברים אליה את שאר המכשירים, ובוחרים במסך הזה את חיבור הרשת החדש.</span></li>
-      <li><span><b>להקליד את הכתובת</b>פותחים דפדפן בטלפון ומקלידים${base ? `: <span class="h-addr">${esc(base)}</span>` : ' את הכתובת שמתחת לקוד'}. במסך שנפתח בוחרים איזה טלפון זה.</span></li>
-    </ol>
-    <button class="h-btn h-line h-small" data-a="drawer-close">סגירה</button>`;
+      <li><span><b>נקודה חמה</b>מפעילים נקודה חמה במחשב או באחד הטלפונים, מחברים אליה את שאר המכשירים, ובוחרים כאן את חיבור הרשת החדש.</span></li>
+      <li><span><b>להקליד את הכתובת</b>בדפדפן של הטלפון מקלידים${base ? ` <span class="h-addr">${esc(base)}</span>` : ' את הכתובת שמתחת לקוד'} ובוחרים איזה טלפון זה.</span></li>
+    </ol>`;
 }
 
 const SOUND_TEXT = {

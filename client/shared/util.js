@@ -427,7 +427,7 @@ export function toast(text, kind = '', action = null) {
     box.setAttribute('aria-live', 'polite');
     document.body.appendChild(box);
   }
-  const life = action ? (kind === 'offer' ? 14000 : 8000) : 3200;
+  const life = action ? (kind === "offer" ? 10000 : 8000) : 3200;
   const id = `${kind}|${text}`;
   let t = toastsLive.get(id);
   const arm = () => {
