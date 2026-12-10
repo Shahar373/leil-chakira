@@ -14,7 +14,7 @@ import { newState, applyAction, applyAdmin } from './engine.js';
 import { buildView, adminExtras } from './views.js';
 import { createStore } from './store.js';
 import { startScheduler } from './scheduler.js';
-import { createHostApi, listInterfaces, pickAddress, lanUrlOf } from './host.js';
+import { createHostApi, listInterfaces, pickAddress, lanUrlOf, isLoopbackAddress } from './host.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const PORT = Number(process.env.PORT || 8080);
@@ -190,6 +190,9 @@ const hostApi = createHostApi({
   // אותה פעולת reset של עמוד הניהול (בלי לקוח: אין למי לשלוח שגיאה)
   reset: (caseId) => handleAdmin({ ws: { readyState: 0 } }, { a: 'reset', caseId }),
   onLanChange: () => broadcast(),
+  dataDir: DATA_DIR,
+  quit: () => shutdown(),
+  touch: () => (localSeen = performance.now()),
   launcher: { active: process.env.LC_LAUNCHER === '1', keepAwake: process.env.LC_KEEP_AWAKE === '1', autoplay: process.env.LC_AUTOPLAY === '1' },
 });
 
@@ -363,8 +366,9 @@ function onMessage(cl, m) {
   }
 }
 
-wss.on('connection', (ws) => {
-  const cl = { ws, role: null, cid: null, hidden: false, alive: true };
+wss.on('connection', (ws, req) => {
+  // local: דפדפן של המחשב עצמו (מסך המארח או הטלוויזיה), בשביל כלב השמירה של המפעיל
+  const cl = { ws, role: null, cid: null, hidden: false, alive: true, local: isLoopbackAddress(req?.socket?.remoteAddress) };
   clients.add(cl);
   ws.on('pong', () => (cl.alive = true));
   ws.on('message', (raw) => {
@@ -429,6 +433,23 @@ function checkIdle() {
   console.error('השהיה אוטומטית: שני הטלפונים לא פעילים');
   persist();
   broadcast();
+}
+
+// כלב שמירה למצב "אפליקציה" (המפעיל מגדיר HOST_WATCHDOG_MS): כשאף חלון במחשב עצמו לא מחובר זמן ממושך
+// (החלון נסגר), שומרים ויוצאים, כדי ששום דבר לא יישאר לרוץ ברקע. בלי המשתנה (Pi, פיתוח): לא פעיל.
+const WATCHDOG_MS = Number(process.env.HOST_WATCHDOG_MS || 0);
+let localSeen = null; // מתי נראה לאחרונה חלון מקומי
+if (WATCHDOG_MS > 0) {
+  const t0 = performance.now();
+  setInterval(() => {
+    const now = performance.now();
+    if ([...clients].some((cl) => cl.local && cl.ws.readyState === 1)) localSeen = now;
+    // עד שהחלון הראשון מתחבר נותנים לדפדפן זמן לעלות
+    const idle = localSeen === null ? now - t0 - Math.max(WATCHDOG_MS, 120000) : now - localSeen - WATCHDOG_MS;
+    if (idle < 0) return;
+    console.log('חלון המשחק נסגר. שומרים ויוצאים');
+    shutdown();
+  }, Math.min(5000, Math.max(250, WATCHDOG_MS / 4))).unref();
 }
 
 // ---------- הפעלה ----------

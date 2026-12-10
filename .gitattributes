@@ -1,0 +1,11 @@
+# קובצי Windows נשמרים במאגר כמו שהם, עם CRLF (וקובצי ‎.ps1 גם עם BOM של UTF-8), בלי המרה של git:
+# כך הם תקינים גם ב-git clone בכל מערכת וגם ב-Download ZIP מ-GitHub. test/unit/launcher.test.js שומר על זה.
+*.bat -text
+*.cmd -text
+*.vbs -text
+*.ps1 -text
+*.ico binary
+# סקריפטים של macOS / Linux: תמיד LF
+*.sh text eol=lf
+*.command text eol=lf
+*.mjs text eol=lf

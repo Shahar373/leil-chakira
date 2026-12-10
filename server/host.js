@@ -133,6 +133,25 @@ export function listCasesPublic(root) {
   return out.sort((a, b) => a.demo - b.demo || a.id.localeCompare(b.id));
 }
 
+// ---------- הגדרות המארח ----------
+export function readSettings(file) {
+  try {
+    const v = JSON.parse(fs.readFileSync(file, 'utf8'));
+    return { startFullscreen: v?.startFullscreen === true };
+  } catch {
+    return {};
+  }
+}
+function writeSettings(file, settings) {
+  if (!file) return;
+  try {
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, JSON.stringify(settings));
+  } catch (e) {
+    console.error('לא ניתן לשמור את הגדרות המארח', e.message);
+  }
+}
+
 // ---------- ה-API ----------
 function readJson(req, limit = 4096) {
   return new Promise((resolve, reject) => {
@@ -159,13 +178,17 @@ function readJson(req, limit = 4096) {
 
 /**
  * deps: { port, casesDir, env (אובייקט ENV של השרת: publicUrl, lanUrl), allowLan, getGame(), present(), tvStatus(),
- *         reset(caseId), onLanChange(), launcher, networkInterfaces?, remoteAddress? }
+ *         reset(caseId), onLanChange(), launcher, dataDir?, quit?(), touch?(), networkInterfaces?, remoteAddress? }
  */
 export function createHostApi(deps) {
   const { port, casesDir, env } = deps;
   const remoteOf = deps.remoteAddress || ((req) => req.socket?.remoteAddress);
   const nets = () => listInterfaces(deps.networkInterfaces ? deps.networkInterfaces() : os.networkInterfaces());
   let chosen = null; // הכתובת שהמארח בחר במסך
+
+  // הגדרות המארח (נשמרות ליד המצב, והמפעיל קורא אותן בהפעלה הבאה): startFullscreen
+  const settingsFile = deps.dataDir ? path.join(deps.dataDir, 'host-settings.json') : null;
+  let settings = { startFullscreen: false, ...readSettings(settingsFile) };
 
   /** מותר רק מהמחשב עצמו, אלא אם הוגדר HOST_ALLOW_LAN=1 */
   const allowed = (req) => !!deps.allowLan || isLocalRequest(req, remoteOf(req));
@@ -212,6 +235,7 @@ export function createHostApi(deps) {
       ready: { victim: !!s.votes?.victim, police: !!s.votes?.police },
       tv: deps.tvStatus?.() || { sound: null, voice: null },
       launcher: deps.launcher || { active: false, keepAwake: false, autoplay: false },
+      settings,
       lanOnly: !deps.allowLan,
     };
   }
@@ -229,12 +253,13 @@ export function createHostApi(deps) {
       json(res, 403, { error: 'מסך המארח נפתח רק מהמחשב שמריץ את המשחק' });
       return true;
     }
+    if (isLocal(req)) deps.touch?.();
     const route = url.pathname.slice('/api/host/'.length);
     if (route === 'info' && (req.method === 'GET' || req.method === 'HEAD')) {
       json(res, 200, info());
       return true;
     }
-    if (route !== 'new' && route !== 'network') {
+    if (!['new', 'network', 'settings', 'quit'].includes(route)) {
       json(res, 404, { error: 'לא נמצא' });
       return true;
     }
@@ -253,6 +278,14 @@ export function createHostApi(deps) {
           const id = String(body.caseId || '');
           if (!listCasesPublic(casesDir).some((c) => c.id === id)) return json(res, 400, { error: 'תיק לא קיים' });
           deps.reset(id);
+        } else if (route === 'settings') {
+          if (typeof body.startFullscreen === 'boolean') settings = { ...settings, startFullscreen: body.startFullscreen };
+          writeSettings(settingsFile, settings);
+        } else if (route === 'quit') {
+          // עונים קודם, ואז שומרים ויוצאים. במצב מפעיל (scripts/start.mjs) גם המפעיל נסגר
+          if (!deps.quit) return json(res, 400, { error: 'אי אפשר לסגור את השרת מכאן' });
+          json(res, 200, { ok: true });
+          return void setTimeout(() => deps.quit(), 150);
         } else {
           const address = String(body.address || '');
           if (!nets().some((i) => i.address === address)) return json(res, 400, { error: 'הכתובת הזאת כבר לא זמינה במחשב' });

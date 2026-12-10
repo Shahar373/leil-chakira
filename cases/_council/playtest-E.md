@@ -26,3 +26,45 @@ Unclear/odd text notes:
 - Lock hint says "הרכב שחוסם לי את החניה" - log has two plates; frequency makes it clear. Fine.
 - "ש.פ." abbreviation: we guessed שעת פח / bin duty. Not sure a real couple gets it.
 - Pnina's 22:26 message ends with "יש אנשים שמדברים בטלפון" - consistent with her sister call claim. Good.
+
+Act 1 addendum:
+- Waited ~5 real minutes with no client connected -> server auto-paused (paused=true at clock 272s). Text client connects per command, so AUTO_PAUSE kicks in whenever the tester idles 3 min; had to send pause off. Timed content arrived before pause: Pnina testimony (doc_05), side letter from Nati's car (doc_06), funeral msgs, 106 SMS update.
+- confront s5v1a + "10 דקות" msg with budget 0 -> miss + mute (~45 s). Then s5v1a + doc_05 (magnifying glass) -> react.
+- Act 1 end 21:06:09 (vote x2 -> interlude). In interlude pin and hint are rejected with a clear Hebrew error; `resume` from victim started act 2 at 21:06:17. Police got "look at the TV" notif. Budget reset to 10.
+
+## Act 2 (start 21:06:17)
+New: elevator log, alibi memo (super-pharm / bezeq / paz), Herzl 16 inspection report, Dean live memo, locked committee xlsx, restored old chats, notes n03-n05, locked note n06, later 6 gallery photos + p12 "gone".
+- Elevator reading: 22:20 2->G = Noa leaving; 22:21 G->basement and 22:34 basement->G = Shmulik (one-floor rider, knee); 22:24 3->roof Riki; 23:01 G->1 Shmulik to Pnina; 23:05 roof->basement Dean; 23:21/00:04 Ido; 23:53/00:16 Noa; 00:31 Shmulik home. Everything fit, satisfying.
+- Everyone but Shmulik has a hard alibi for 22:23-22:34 -> confident of culprit here (suspected from act 1).
+- doc_13 password 1986 (note "סיסמאות") first try; reveals cabinet code 3814 -> opens n06 (drafts note cut mid-word at 22:25 - excellent beat).
+- Shmulik's ledger: debts of 3/7/9 "paid cash 3.11" + three cash deposits -> he covers neighbours from his pocket (n03 "ask Shmulik how the box balances").
+- n05: "buy Shmulik a new binder? corners falling apart" -> exhibit 4.
+- Protocol habit: he always sent draft to Tzvika for "מאשר. צ." first; on 24.11 straight to group.
+Confronts (all break unless noted): s5v1a+cataract msg; s3v1a+alibi memo; s2v1a+inspection report (false confession!); s2v2a+Nati's parking claim; s3v2a+inspection report; s5v2c+anon letter; s6v1b+elevator log; s6v2a+"ש.פ." msg; s4v1c+Dean's claim; s4v2a+"300 credit" msg; s4v3b+Ido's answer (saw him leave elevator with binder) -> react; s4v3b+elevator log -> react.
+Questions: q53 q24 q25 q33 q73 q74 q65 q43 q44 (9 of 10).
+Stuck: s4v3b - two reacts, nothing else obvious on the board.
+
+Text / consistency notes:
+- Ido says he met Shmulik "with the second sack"; inspection report has first trip = two sacks, so the 22:37 trip is the third sack / second trip. Elevator 22:34 vs camera 22:37 fits a second TRIP, wording "השק השני" is off.
+- Tzvika to Pnina on 22.11 15:30 "פניתי לעירייה", but binder says reported to 106 on 24.11 and the SMS receipt is 24.11 10:05.
+- Protocol "present: 1..8" vs PoA for 3,5,7,9 (note n01 and Nati "four apartments").
+- Pnina's Bezeq call: 22:10:42 + 46:51 = 22:57:33; she says "from ten". Fine/approximate.
+- Dean "כמו כל ערב"/"two years" matches 20.11.2024 chat. OK.
+- p12 gallery item "gone": text client prints an empty PHOTO line (no indication what it is).
+- Shmulik's react lines are good and in character. Ido's false confession is a great twist but the break text "תנו לי רגע" then confession may confuse: UI says "version broke" and next version is a confession.
+
+Act 2 addendum:
+- Polled every 150 s; server still auto-paused at clock 599 (26 s after a poll) -> short text-client connections do not reset the auto-pause timer (client never sends `vis`). Timed content arrived by ~570 s: inspection supplement (doc_11), autopsy (doc_12), 3+3 group msgs (Dean's parody reel, Noa's wrong-group msg - nice).
+- Hint requested 3 times while stuck on s4v3b (general from both phones, and suspect=s4): "no new hint" each time. So when the only remaining break needs act-3 evidence there is no hint telling you to move on.
+- Act 2 end 21:16:22, interlude, resume 21:16:25. Budget in act 3 = 7 (had 1 left).
+
+## Act 3 (21:16:25 - 21:17:13)
+- doc_15 (brass corner = binder corner, fibres match), doc_17 (annex: apt 1 gives up yard; signed first 2.11; PoA lapses on death; agreement no. 7741 -> opens locked chat c09 first try).
+- c09: Tzvika "he signs whatever I put in front of him" -> motive.
+- s4v3b + doc_15 -> break (v4: "he slipped"). q45, q46 (flattened the cartons - chilling, great).
+- s4v4b + autopsy -> react; + search report (doc_16, arrived ~640 s) -> react; s4v4a + private chat msg -> miss.
+- Accusation: s4 / m6 / h2, proof culprit [doc_16, Ido's answer], motive [doc_17, c09 msg], method [doc_15, autopsy]. All correct, all proof ok, 3 stars. Note Ido's answer is not in the truth proof list but proof still passed.
+- result.missed.items = 1 (probably the "gone" gallery item p12 or a late event), versions 0.
+
+Overall: very fair; alibis all cross-check with the elevator log. Realism good. Weakest: "ש.פ." early result in act 1, no hint when stuck in act 2, small wording mismatches listed above.
+Note: this file was already tracked in git; this run overwrote its previous content (recoverable via git).
