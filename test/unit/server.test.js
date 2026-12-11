@@ -97,7 +97,9 @@ after(async () => {
 
 test('כתובת פגומה מחזירה 400 והשרת ממשיך לעבוד', async () => {
   for (const p of ['/%E0%A4%A', '/%', '/a%00b.js', '/%E0%A4%A/x']) assert.equal((await get(A.port, p)).status, 400, p);
-  assert.equal((await get(A.port, '/')).status, 200);
+  // ‎/ מהמחשב עצמו מפנה למסך המארח (/host); מסך הכניסה הרגיל נשאר ב-‎/?entry=1
+  assert.equal((await get(A.port, '/')).status, 302);
+  assert.equal((await get(A.port, '/?entry=1')).status, 200);
   assert.equal(A.proc.exitCode, null);
   assert.equal((await get(A.port, '/../server/index.js')).status, 404); // נורמליזציה של URL: נשאר בתוך client
   assert.equal((await get(A.port, '/..%2fserver/index.js')).status, 403);
