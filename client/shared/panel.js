@@ -1,5 +1,5 @@
 // "מטה החקירה": החלק המשותף לשני הטלפונים. לוח, מערכות, רמזים, התראות, האשמה, השהיה, נעילות, סיום.
-import { esc, para, plural, fmtClock, toast, store, textSize, wakeSupported, sfx } from './util.js';
+import { esc, para, plural, fmtClock, toast, store, textSize, wakeSupported, sfx, dedupeNotifs } from './util.js';
 import { IC } from './icons.js';
 
 const ROLE_NAME = { victim: 'הטלפון של הקורבן', police: 'תיק המשטרה' };
@@ -9,7 +9,7 @@ function unreadWarn(u) {
   const WHERE = { victim: 'בטלפון של הקורבן', police: 'בתיק המשטרה' };
   const parts = ['victim', 'police'].filter((r) => u?.[r] > 0).map((r) => `${u[r] === 1 ? 'פריט חדש אחד' : `${u[r]} פריטים חדשים`} ${WHERE[r]}`);
   if (!parts.length) return '';
-  return `<p class="caution" data-warn="unread">📬 עוד לא נפתחו: ${esc(parts.join(', ועוד '))}. כדאי לעבור עליהם לפני שממשיכים.</p>`;
+  return `<p class="caution compact" data-warn="unread">📬 עוד לא נפתחו: ${esc(parts.join(', ועוד '))}. כדאי לעבור עליהם קודם.</p>`;
 }
 /** הטלוויזיה דיווחה שאין לה קול, או שאין במחשב שלה קול עברי */
 export function tvWarn(view) {
@@ -120,7 +120,7 @@ function accusationRows(view, p) {
   return KEYS.map(
     ([k, , label]) =>
       `<div class="verdict" data-recap="${k}"><div><b>${label}:</b> <span dir="auto">${esc(text[k] || '—')}</span></div>
-      <div class="proof-list">${(p.proof?.[k] || []).map((id) => `<span class="proof-chip" dir="auto">📌 ${esc(title(id))}</span>`).join('') || '<span class="proof-chip none">בלי ראיה</span>'}</div></div>`,
+      <div class="proof-list">${(p.proof?.[k] || []).map((id) => `<span class="proof-chip" dir="auto">📌 ${esc(title(id))}</span>`).join('') || '<span class="proof-chip none">בלי הוכחה</span>'}</div></div>`,
   ).join('');
 }
 
@@ -294,8 +294,8 @@ export function endingHTML(view, ui = {}) {
     step < END_STEPS - 1
       ? `<div class="end-next"><button class="btn primary big" data-act="end-next">לחשוף: ${END_NEXT[step + 1]}</button><button class="linkbtn on-dark" data-act="end-all">לחשוף הכול בבת אחת</button></div>`
       : '';
-  // השלט יושב בתחתית המסך (דביק), בהישג האגודל, גם כשגוללים בין הכרטיסים
-  return `<div class="ending" data-scroll data-end-step="${step}"><div class="end-kicker">התיק נסגר</div>${cards.join('')}${next}${tvRemote(view, false)}</div>`;
+  // השלט יושב בתחתית המסך, מחוץ לאזור הגלילה: בהישג האגודל ולא מכסה כרטיסים וכפתורים
+  return `<div class="ending-wrap"><div class="ending" data-scroll data-end-step="${step}"><div class="end-kicker">התיק נסגר</div>${cards.join('')}${next}</div>${tvRemote(view, false)}</div>`;
 }
 
 function boardTab(view, ui) {
@@ -316,7 +316,7 @@ function boardTab(view, ui) {
   return (
     slots +
     filters +
-    (list.length ? '' : '<div class="empty">אין פריטים בסינון הזה.</div>') +
+    (list.length ? '' : '<div class="empty">אין ראיות בסינון הזה.</div>') +
     list
       .map((p) => {
         const sus = view.suspects.find((s) => s.id === p.link);
@@ -367,13 +367,13 @@ function actTab(view, ui) {
     <div class="row tv-row"><button class="btn small" data-act="tvcmd" data-k="intro">🔊 להקריא שוב את הפתיח</button><button class="btn small" data-act="tvcmd" data-k="recap">📺 להציג סיכום בטלוויזיה</button></div></div>${tvWarn(view)}`;
   if (!view.isLastAct) {
     // האזהרות (קצוות פתוחים, פריטים שלא נפתחו) מופיעות רק אחרי הלחיצה על ״מוכנים״, כחלק מהאישור
-    const warn = (view.actReady ? '' : '<p class="caution" data-warn="act">🧵 נראה שנשארו קצוות פתוחים במערכה הזו. אפשר לעבור בכל זאת, אבל אולי שווה עוד סיבוב.</p>') + unreadWarn(view.unreadNew);
+    const warn = (view.actReady ? '' : '<p class="caution compact" data-warn="act">🧵 נשארו קצוות פתוחים במערכה הזו. אפשר לעבור, אבל אולי שווה עוד סיבוב.</p>') + unreadWarn(view.unreadNew);
     const asking = ui.voteAsk && !view.votes[me] && warn;
     body += `<div class="card" data-vote-card>
       <h3>מעבר למערכה הבאה</h3>
-      <p class="hint-text">עוברים רק כששני הטלפונים מאשרים. אחר כך יש הפסקה להגשת המנה הבאה, והשעון עוצר.</p>
-      ${asking ? warn : ''}
-      <div class="ready-row"><span class="ready ${view.votes[me] ? 'on' : ''}">אני ${view.votes[me] ? '✓' : '…'}</span><span class="ready ${view.votes[them] ? 'on' : ''}">${esc(ROLE_NAME[them])} ${view.votes[them] ? '✓' : '…'}</span></div>
+      ${asking ? '' : '<p class="hint-text">עוברים רק כששני הטלפונים מאשרים. אחר כך יש הפסקה להגשת המנה הבאה, והשעון עוצר.</p>'}
+      ${asking ? `<div class="warns">${warn}</div>` : ''}
+      <div class="ready-row ${asking ? 'compact' : ''}"><span class="ready ${view.votes[me] ? 'on' : ''}">אני ${view.votes[me] ? '✓' : '…'}</span><span class="ready ${view.votes[them] ? 'on' : ''}">${esc(ROLE_NAME[them])} ${view.votes[them] ? '✓' : '…'}</span></div>
       ${
         asking
           ? '<button class="btn primary big" data-act="vote" data-on="1">לעבור בכל זאת</button><button class="btn ghost" data-act="vote-cancel">עוד סיבוב</button>'
@@ -473,7 +473,7 @@ function hintsTab(view, ui) {
 }
 
 function notifsTab(view, notifier) {
-  const list = [...(view.notifs || [])].reverse();
+  const list = dedupeNotifs(view.notifs).reverse();
   if (!list.length) return '<div class="empty"><span class="empty-icon">🔔</span>אין עדיין התראות.</div>';
   return list
     .map(
@@ -561,7 +561,7 @@ export function panelAction(act, d, env) {
       const mine = (view?.pinned || []).filter((p) => p.owner === ctx.role);
       if (view && mine.length >= view.boardSlots && mine[0]) {
         const old = mine[0];
-        toast(`כל המקומות שלך על הלוח תפוסים. הוותיקה ביותר: «${old.title.length > 40 ? old.title.slice(0, 39) + '…' : old.title}»`, 'err', {
+        toast(`כל המקומות שלי על הלוח תפוסים. הוותיקה ביותר: «${old.title.length > 40 ? old.title.slice(0, 39) + '…' : old.title}»`, 'offer', {
           label: 'להסיר אותה ולסמן',
           run: () => {
             ctx.act({ a: 'unpin', ev: old.id });
@@ -580,7 +580,10 @@ export function panelAction(act, d, env) {
       const warn = !view.actReady || (view.unreadNew && (view.unreadNew.victim > 0 || view.unreadNew.police > 0));
       if (!warn) return ctx.act({ a: 'vote', on: true }), true;
       ui.voteAsk = true;
-      return rerender(), true;
+      rerender();
+      // האזהרות מקצרות את הכרטיס, אבל מוודאים שהכפתורים נשארים בטווח הראייה
+      requestAnimationFrame(() => document.querySelector('[data-vote-card] .btn.primary')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }));
+      return true;
     }
     case 'vote-cancel':
       ui.voteAsk = false;
@@ -761,7 +764,7 @@ export function lockHTML(id, lock, now) {
   return `<div class="lockbox ${num ? 'num' : ''} ${wrong ? 'wrong' : ''}" data-lock="${esc(id)}">
     <div class="lock-icon">${IC.lock}</div>
     <p class="lock-prompt" dir="auto">${para(lock.prompt)}</p>
-    ${talkCue('הקוד מסתתר בטלפון השני. שאלו מי שמחזיק אותו.', 'lock-talk')}
+    ${talkCue('הקוד מסתתר בטלפון השני. שאלו את מי שמחזיק אותו.', 'lock-talk')}
     <input class="lock-input" data-keep="lock:${esc(id)}" data-lock-input type="text" inputmode="${num ? 'none' : 'text'}" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="go" dir="${num ? 'ltr' : 'auto'}" maxlength="${num ? 12 : 40}" placeholder="${num ? '• • • •' : 'הקוד'}" aria-label="קוד פתיחה" ${wait ? 'disabled' : ''}>
     <div class="lock-msg" data-dyn="lock">${msg}</div>
     ${num ? `<div class="keypad" dir="ltr">${KEYS_ROWS.map((k) => key(k)).join('')}${key('clear', 'ניקוי', 'fn')}${key('0')}${key('back', IC.bksp, 'fn', 'מחיקת ספרה')}</div>` : ''}
@@ -794,8 +797,15 @@ export function unlockAction(root, d, ctx) {
 
 /** מדווח לשרת כשאשף ההאשמה נפתח או נסגר בטלפון הזה (רק כשמשהו השתנה) */
 let draftSent = null;
-export function draftSync(ctx, view, open) {
-  const on = !!open && view?.phase === 'play' && !!view.accusation && !view.proposal && !view.paused;
+/** האשף נחשב ״מנוסח״ רק כשיש בו בחירה או הוכחה אמיתית (או שלוח ההוכחות פתוח), לא כשרק פתחו את הלשונית */
+function wizardTouched(p) {
+  const a = p?.acc;
+  return !!(p?.proofSheet || (a && (a.culprit || a.motive || a.method || KEYS.some(([k]) => a.proof?.[k]?.length))));
+}
+/** panelUi (רשות): מצב המטה בטלפון הזה. בלעדיו אין דיווח של ״מנסחים״ */
+export function draftSync(ctx, view, open, panelUi) {
+  const mine = view?.rejected && view.rejected.by === view.role; // מי שדחה את ההצעה לא מנסח כרגע
+  const on = !!open && wizardTouched(panelUi) && !mine && view?.phase === 'play' && !!view.accusation && !view.proposal && !view.paused && !introPending(view);
   if (on === draftSent || (!on && draftSent === null && view?.drafting !== view?.role)) return;
   if (ctx.act({ a: 'drafting', on }, { quiet: true })) draftSent = on;
 }

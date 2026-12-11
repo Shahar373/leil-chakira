@@ -14,12 +14,13 @@ WebSocket יחיד (עם `permessage-deflate` להודעות מעל 1KB). הלק
 | `{t:'beat', clock}` | שרת → לקוח | כל ~10 שניות (`BEAT_MS`). `clock` = שעון המשחק כרגע (מ"ש), לסנכרון השעון המקומי |
 | `{t:'vis', hidden}` | לקוח → שרת | הדף עבר לרקע / חזר למסך. נשלח גם מיד אחרי `hello` |
 
-- השרת זוכר את 64 ה-`seq` האחרונים לכל `role:cid` (ועד 32 לשוניות). פעולה שמגיעה שוב עם `seq` מוכר מקבלת `ack` עם `dup` ולא מוחלת. כך שליחה חוזרת אחרי ניתוק בטוחה גם אם הפעולה כבר הוחלה וה-`ack` אבד. הזיכרון לא שורד ריסטרט של השרת.
+- השרת זוכר את 64 ה-`seq` האחרונים לכל `role:cid` (ועד 32 לשוניות). פעולה שמגיעה שוב עם `seq` מוכר מקבלת `ack` עם `dup` ולא מוחלת. כך שליחה חוזרת אחרי ניתוק בטוחה גם אם הפעולה כבר הוחלה וה-`ack` אבד. הטבלה נשמרת יחד עם המצב (`seqs` ב-`state.json`), כך ששליחה חוזרת אחרי ריסטרט של השרת גם היא לא מוחלת שוב.
 - הלקוח שומר כל פעולה שנשלחה עד שמגיע `ack`. אחרי התחברות מחדש הוא שולח שוב, לפי הסדר, את כל מה שלא אושר (פעולות בנות יותר מ-10 דקות נזרקות).
 - פעולה בלי `ack` אחרי 5 שניות: טוסט "לא נשלח, מנסים שוב" (לא לפעולות רקע כמו `seen`), ו-`ping`.
 - `ping` בלי שום תשובה תוך 3 שניות, או 25 שניות בלי שום הודעה מהשרת: הלקוח סוגר את החיבור ופותח חדש. גם חזרה למסך (`visibilitychange`), `online` ו-`pageshow` שולחים `ping`.
 - בזמן ניתוק מוצג באנר "אין חיבור". פעולה שנלחצה כשהחיבור ידוע כסגור לא נשמרת בתור: הלקוח מציג "אין חיבור כרגע" והפעולה מחזירה `false`.
-- השהיה אוטומטית: אם אף טלפון (`victim`/`police`) לא מחובר ומוצג במשך 3 דקות (`AUTO_PAUSE_MS`) באמצע משחק, השרת מפעיל את פעולת `pause` הרגילה. אין חידוש אוטומטי.
+- השהיה אוטומטית: אם אף טלפון (`victim`/`police`) לא מחובר ומוצג במשך 3 דקות (`AUTO_PAUSE_MS`) באמצע משחק, השרת מפעיל את פעולת `pause` הרגילה. אין חידוש אוטומטי. טלפון ששלח פעולה (`act`) בתוך אותו פרק זמן נחשב נוכח גם בלי `vis` וגם אם החיבור שלו כבר נסגר (לקוח טקסט כמו `tools/playclient.js` מתחבר לכל פקודה מחדש).
+- כשהחיבור האחרון של טלפון נסגר, `drafting`/`holding` שלו מתאפסים (אחרת לחיצה ארוכה שנקטעה הייתה נשארת "מוחזקת").
 
 ## פעולות (טלפונים)
 
@@ -36,22 +37,37 @@ WebSocket יחיד (עם `permessage-deflate` להודעות מעל 1KB). הלק
 | `vote` | `on` | התחלה / מעבר מערכה. שני הטלפונים. במעבר מערכה ההצבעה השנייה פותחת `phase: 'interlude'` (הפסקה). `on:false` בהפסקה מחזיר למערכה |
 | `resume` | | בהפסקה בלבד: מתחיל את המערכה הבאה (״התיישבנו, ממשיכים״), ושולח לטלפון השני התראה להסתכל בטלוויזיה |
 | `drafting` | `on` | ״מנסח האשמה״: במערכה האחרונה, כשמסך ההאשמה פתוח ועוד אין הצעה. לא נכנס לביטול |
-| `hold` | `on` | הלחיצה הארוכה על אישור ההאשמה התחילה / נעזבה, כדי שהטלוויזיה תראה את החתימה מתמלאת. לא נכנס לביטול |
-| `endpage` | `dir: 1\|-1` | אחרי הסיום: עמוד הבא / הקודם בטלוויזיה. נעצר בעמוד האחרון (אין לולאה) |
+| `hold` | `on` | הלחיצה הארוכה על אישור ההאשמה התחילה / נעזבה, כדי שהטלוויזיה תראה את החתימה מתמלאת. לא נכנס לביטול. `on:true` בזמן השהיה נדחה |
+| `endpage` | `dir: 1\|-1` | אחרי הסיום: עמוד הבא / הקודם בטלוויזיה. נעצר בעמוד האחרון (אין לולאה). לפני שהטלוויזיה דיווחה כמה עמודים יש (`tvstatus pages`) נעצר אחרי 12 עמודים, ודיווח הטלוויזיה מחזיר את `endPage` לעמוד האחרון האמיתי |
 | `tvcmd` | `k: recap\|intro\|soundtest` | פקודה לטלוויזיה: סיכום, הקראה חוזרת של הפתיח, בדיקת קול |
 | `propose` | `culprit, motive, method, proof:{culprit:[ev], motive:[ev], method:[ev]}` | 1 או 2 ראיות מהלוח לכל טענה |
-| `approve` / `reject` | | |
+| `approve` / `reject` | | `approve` כשראיה מההוכחה כבר לא על הלוח: התיק לא נסגר, ההצעה נמחקת, המאשר מקבל טוסט והמגיש מקבל התראה (״ההאשמה חזרה אליכם״) להגיש מחדש |
 | `pause` | `on` | |
 
 פעולות של הטלוויזיה (`role: tv`): `tvstatus {sound: bool, voice: bool|null, pages}` (מצב הקול והקריינות ומספר עמודי הסיום; נשמר רק כשמשהו השתנה), `endpage {auto: true, from}` (מעבר אוטומטי כשאף אחד לא לחץ: מתקדם רק אם `from` הוא העמוד הנוכחי). כל פעולה אחרת מהטלוויזיה נדחית.
 
-פעולות ניהול נוספות במנוע: `applyAdmin(c, idx, state, {a:'tvcmd', k})` מחזיר `null` לפעולה לא מוכרת. `adminExtras(state)` מחזיר `{undoLabel, tv}` לתצוגת הניהול: `undoLabel` = סוג הצעד שהביטול יחזיר (בלי התוכן).
+## פעולות ניהול (`role: admin`, עמוד `/admin`)
+
+| פעולה | שדות | הערות |
+|---|---|---|
+| `reset` | `caseId?` | משחק חדש בתיק הזה (ברירת מחדל: התיק הנוכחי). תיק לא קיים: `error` |
+| `undo` | | מבטל את הצעד האחרון שאפשר לבטל (עד 5 אחורה, `undoable` בתשובת המנוע). ראו "ביטול" למטה |
+| `pause` | `on` | השהיה / המשך (רק במערכה, לא בלובי, בהפסקה או בסיום) |
+| `tvcmd` | `k: recap\|intro\|soundtest` | כמו הפעולה מהטלפון. עובר דרך `applyAdmin(c, idx, state, a)` במנוע, שמחזיר `null` לפעולה לא מוכרת |
+
+תצוגת הניהול: `{role:'admin', cases[{id,title}], caseId, title, phase, act, acts (מספר המערכות), paused, clock, undoCount, joinUrl, lanUrl, present{tv,victim,police}, undoLabel, tv{sound,voice}}`.
+`undoLabel` = סוג הצעד שהביטול יחזיר, בלי התוכן (`adminExtras(state)` במנוע). בלובי: ״מוכנות להתחלה״ או ״התחלת המשחק״.
+
+**ביטול:** רק החלטות השחקנים חוזרות לצילום שלפני הצעד. מה שנקבע מאז בזמן או בקבלה נשאר מהמצב החי: השעון, אירועים שירו (`fired`, `event:`), דגלי `open:`, מה שנקרא (`seen`), התראות, השהיה, `tv`, `tvCmd`, ניסיונות נעילה, ומונים רצים (`notifSeq`, `feedSeq`, `focusSeq`). ביטול של מעבר מערכה או שלב מחזיר גם את האירועים שירו בגללו. כל ביטול מעלה את `undoSeq` בתצוגה, והטלפונים מאפסים בעקבותיו את מעקב הקריאה שלהם (פריט יכול לחזור להיות "חדש").
+
+QR: ‎`/qr.svg?t=<טקסט>` מחזיר SVG של קוד QR לטקסט (עד 300 תווים; הטלוויזיה ועמוד הניהול בונים כך את קישורי הכניסה). מסך המארח משתמש ב-‎`/qr.svg?role=<role>&base=<כתובת>`, שבו הקישור נבנה בשרת.
 
 התראות על תוכן חדש: כשהודעה, תמונה, פתק או מסמך נעשים גלויים באמצע מערכה (אירוע, שחזור, פתיחת נעילה של השותף), הטלפון שלהם מקבל התראה עם `open` לפריט. תוכן שמופיע בתחילת מערכה לא מוכרז, כי פתיח המערכה מכסה אותו.
 
 ## התצוגה
 
-משותף לכולם: `gameId, title, subtitle, intro, dayLabels, joinUrl, lanUrl, phase (lobby|play|interlude|ended), act, acts[], actIntro, actReady, unreadNew{victim,police} (פריטים שהגיעו באמצע המשחק ועוד לא נפתחו, לאזהרה לפני מעבר מערכה), isLastAct, paused, clock, present, votes, budgetLeft, boardSlots, suspects[{id,name,short,gender,role,desc,emoji,color,breaks}], pinned[{id,title,short,owner,src,link}], focus, focusSuspect, focusSeq, proposal{by,culprit,motive,method,proof}, accusation{motives,methods}, hints[{id,suspect,levels,done}], hintCount, feed[{id,text,kind,by}], result, tv{sound,voice}, drafting, holding, rejected{by}, endPage, endPages`.
+משותף לכולם: `gameId, undoSeq, title, subtitle, intro, dayLabels, joinUrl, lanUrl, phase (lobby|play|interlude|ended), act, acts[], actIntro, actReady, unreadNew{victim,police} (פריטים שהגיעו באמצע המשחק ועוד לא נפתחו, לאזהרה לפני מעבר מערכה), isLastAct, paused, clock, present, votes, budgetLeft, boardSlots, suspects[{id,name,short,gender,role,desc,emoji,color,breaks}], pinned[{id,title,short,owner,src,link}], focus, focusSuspect, focusSeq, proposal{by,culprit,motive,method,proof}, accusation{motives,methods}, hints[{id,suspect,levels,done}], hintCount, feed[{id,text,kind,by}], result, tv{sound,voice}, drafting, holding, rejected{by}, endPage, endPages`.
+`timeScale` = האצת השעון בשרת (`TIME_SCALE`, לבדיקות), כדי שהשעון המקומי בלקוחות יתקדם באותו קצב. `undoSeq` = מונה ביטולים מעמוד הניהול (ראו "ביטול").
 `interlude` = הפסקה בין מערכות: השעון והאירועים עצורים, ורק `resume`, `vote on:false`, `seen`, `tvcmd` ופעולות קריאה מותרות. `hints[].phone` = הטלפון שהרמז מיועד לו, כשהוגדר. `drafting`/`holding` = התפקיד שמנסח האשמה / מחזיק את כפתור האישור, או `null`. `rejected.by` = מי דחה את ההצעה האחרונה (נמחק בהצעה הבאה).
 
 `suspects[].gender` הוא `"m"`, `"f"` או `null`. מקורו בשדה רשות `gender` ב-`suspects.json`. כשהוא קיים, הממשק מנסח לפי מגדר ("עוד לא נחקרה", "דנה מסרבת לדבר כרגע"); כשהוא חסר, הנוסח ניטרלי. טקסטי האפשרויות בהאשמה (`accusation.motives/methods`) חייבים להישאר ניטרליים כדי לא להסגיר את האשם.
@@ -62,9 +78,11 @@ WebSocket יחיד (עם `permessage-deflate` להודעות מעל 1KB). הלק
 `result` (אחרי הסיום): `correct{}, proofOk{}, score, proofScore, stars, ending{title,text}, guess{}, truth{culprit,motive,method,proof{k:[titles]}}, reveal, secrets[], stats{…, breaks, evening, endedAt, phones{victim,police:{pins,unlocks,hints,breaks}}}, missed{items, versions}`.
 `stars` (0 עד 3) מחושב בשרת: `ending.stars` מ-`epilogue.json` אם הוגדר, אחרת אשם שגוי = 0, הכול נכון ומוכח = 3, הכול נכון = 2, אחרת 1. `missed` = כמה פריטים לא נפתחו וכמה גרסאות לא נחשפו, מספרים בלבד. `stats.evening` = משך הערב במ"ש (מתחילת מערכה 1 עד הסיום).
 
-טלפון הקורבן: `notifs[]`, `phone{owner, chats[{id,name,emoji,type,sub,unread,lock?,messages[{id,key,isNew,me,name,color,day,time,kind,text,recovered,transcript,duration,image,pin{id,pinned}}]}], gallery[{id,key,day,time,deleted?,lock?|gone?|title,svg,emoji,bg,caption,pin,isNew}], notes[{id,key,title,time,lock?|body,pin,isNew}]}`.
+טלפון הקורבן: `notifs[]`, `phone{owner, chats[{id,name,emoji,type,sub,unread,lock?,messages[{id,key,isNew,late,me,name,color,day,time,kind,text,recovered,transcript,duration,image,pin{id,pinned}}]}], gallery[{id,key,day,time,deleted?,lock?|gone?|title,svg,emoji,bg,caption,pin,isNew,late}], notes[{id,key,time,lock?(+title)|gone?|title,body,pin,isNew,late}]}`.
+`gone: true` = פריט שנמחק ועוד לא שוחזר: מגיע רק המציין (בלי כותרת, תוכן או סימון). `late: true` = פריט שלא היה זמין בפתיחת המשחק (הגיע במערכה מאוחרת, באירוע או בשחזור); רק פריטים כאלה נספרים בתגי "חדש" ובאזהרת מעבר המערכה.
+`notifs` מוגבל ל-60 ההתראות האחרונות (לשני הטלפונים יחד).
 
-תיק המשטרה: `notifs[]`, `file{documents[{id,key,title,kind,meta,lock?|body,svg,pin,isNew}], suspects[{id, claims[{id,text}], questions[{id,text}], cooldownUntil, isNew, versionKey, transcript[...]}]}`.
+תיק המשטרה: `notifs[]`, `file{documents[{id,key,title,kind,meta,lock?|body,svg,pin,isNew,late}], suspects[{id, claims[{id,text}], questions[{id,text}], cooldownUntil, isNew, versionKey, transcript[...]}]}`.
 רשומות התמליל: `{k:'s', current, claims[{id,text,pin}]}`, `{k:'q', text, answer, pin}`, `{k:'c', ev, claim, r, text, left?, mute?}`.
 בהטחה שגויה (`r: 'miss'`) המחיר נרשם ברשומה: `left` = כמה שאלות נשארו אחריה (ירדה שאלה), או `mute: true` (התקציב היה ריק והחשוד השתתק). ברשומות ישנות שני השדות חסרים.
 `suspects[].isNew` נכבה כששולחים `seen` עם `versionKey`.
@@ -128,3 +146,17 @@ WebSocket יחיד (עם `permessage-deflate` להודעות מעל 1KB). הלק
 לא חלק מהפרוטוקול, אבל משפיע על מה שרואים: `lc:act:<role>:<gameId>` (כרטיס פתיחת המערכה נסגר; עד אז באנרי ההתראות מחכים),
 `lc:coach:*` (ההדרכה), `lc:known:<role>:<gameId>` = `{act, keys}`: הפריטים שהמכשיר כבר ראה. בכניסה למערכה חדשה הטלפון מציג
 ״חדש מאז שהחזקתם את הטלפון הזה״ עם מה שנוסף מאז (שימושי אחרי החלפת טלפונים בהפסקה).
+
+## סכמת התיק: שדות נוספים
+
+- `case.json` → `places`: אובייקט `{מזהה: שם}` של המקומות בתיק (חובה). `timeline[].place`, `solution.truth[].place` ו-`solution.crime.place` חייבים להיות מפתחות בו.
+- `case.json` → `acts[].ready` (רשות): תנאי בפורמט של `requires`. כשהוא לא מתקיים, `actReady` בתצוגה הוא `false` והטלפונים מציגים אזהרה ״נשארו קצוות פתוחים״ לפני מעבר מערכה (אפשר לעבור בכל זאת).
+- `victim-phone.json` → `contacts`: `{מזהה שולח: {name, color}}`. כל `messages[].from` שאינו `me` חייב להופיע בו.
+- `lock` (בצ׳אט, תמונה, פתק או מסמך): `{code, prompt, alt?}`. `alt` = מערך של קודים חלופיים (מחרוזות) שגם הם פותחים. ההשוואה מתעלמת מרווחים, מקפים, נקודות ואותיות גדולות.
+- `interrogations.json` → `budget`: מספר שלם (0 ומעלה) לכל מערכה, שאלות שמתווספות בתחילתה. `cooldownSec` (רשות, ברירת מחדל 120): כמה שניות משחק חשוד שותק אחרי הטחה שגויה כשהתקציב ריק.
+- לכל חשוד ב-`interrogations.json`: `deflect` (חובה): מערך משפטים קצרים לתגובה להטחה שגויה, בסבב. `claims[].lie` (חובה): `true`/`false`; רק משפט שקרי יכול להכיל `breaks`.
+- `events.json[]`: `to` = `victim` / `police` / `both` (מי מקבל את ההתראה), `title`/`body`/`icon` (רשות; בלי `title` האירוע שקט), `feed` (רשות, עד 60 תווים): שורה בבאנר בטלוויזיה, `open` (רשות): `{app: chat|gallery|note|doc|suspect|panel, id?, tab?}` לאן ההתראה פותחת.
+- `hints.json[].done` (חובה): תנאי בפורמט של `requires`. כשהוא מתקיים הנושא נחשב פתור, לא ניתנות בו רמות נוספות, והכרטיס מסומן `done` בתצוגה.
+- `solution.json`: `culprit`, `motive`, `method`, `proof{culprit,motive,method: [ev]}`, `crime{day?, from, to, place}` (חלון הזמן והמקום של האירוע), `truth[{suspect, day?, from, to, place}]` (איפה כל אחד היה באמת), `chain[{needs: [ev או דגל], yields}]` (שרשרת ההסקה; חייבת להגיע ל-`culprit`, `motive` ו-`method`), `clears[{suspect, kind, by: [ev או דגל]}]` (איך מנקים כל חף מפשע), `accomplices` (רשות): חשודים שלא צריך לנקות. משמש רק את הכלים ואת מסך הסיום, לא נשלח לטלפונים לפני הסיום.
+- `epilogue.json` → `endings[].when` (רשות): `{culprit?: bool, minScore?: 0-3, minProof?: 0-3}`. נבחר הסיום הראשון שכל התנאים שלו מתקיימים (ואם אין: האחרון).
+- טלוויזיה: ‎`?safe=N` = שוליים בטוחים באחוזים (ברירת מחדל 2.5, ‎`safe=0` מבטל, מקסימום 8).

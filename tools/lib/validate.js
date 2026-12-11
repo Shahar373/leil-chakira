@@ -25,7 +25,88 @@ export function validateCaseDir(dir) {
   return validateCase(c);
 }
 
+/**
+ * מבנה המכלים (מערך / אובייקט) בכל מקום שהבדיקות עוברות עליו. מכל מסוג שגוי (למשל hints: {})
+ * מדווח כשגיאה רגילה במקום לזרוק באמצע הבדיקה. מחזיר רשימת שגיאות (נתיבים בלבד).
+ */
+function checkShape(c) {
+  const errors = [];
+  const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
+  const want = (v, kind, where, required = false) => {
+    if (v === undefined || v === null) {
+      if (required) errors.push(`${where}: חסר`);
+      return kind === 'arr' ? [] : {};
+    }
+    const ok = kind === 'arr' ? Array.isArray(v) : isObj(v);
+    if (!ok) errors.push(`${where}: חייב להיות ${kind === 'arr' ? 'מערך' : 'אובייקט'}`);
+    return ok ? v : kind === 'arr' ? [] : {};
+  };
+  const items = (list, where, each) => want(list, 'arr', where).forEach((x, i) => (isObj(x) ? each?.(x, `${where}[${i}]`) : errors.push(`${where}[${i}]: חייב להיות אובייקט`)));
+  for (const [key, file] of Object.entries(CASE_FILES)) {
+    const arr = ['suspects', 'evidence', 'events', 'hints', 'timeline'].includes(key);
+    want(c[key], arr ? 'arr' : 'obj', file, key !== 'events' && key !== 'hints' && key !== 'timeline' && key !== 'evidence');
+  }
+  if (errors.length) return errors;
+  const m = c.meta;
+  items(m.acts, 'case.json acts');
+  want(m.places, 'obj', 'case.json places');
+  want(m.dayLabels, 'arr', 'case.json dayLabels');
+  const acc = want(m.accusation, 'obj', 'case.json accusation');
+  for (const k of ['motives', 'methods']) items(acc[k], `case.json accusation.${k}`);
+  items(c.suspects, 'suspects.json');
+  items(c.evidence, 'evidence.json');
+  const V = c.victim;
+  want(V.contacts, 'obj', 'victim-phone.json contacts');
+  items(V.chats, 'victim-phone.json chats', (ch, w) => items(ch.messages, `${w} messages`));
+  items(V.gallery, 'victim-phone.json gallery');
+  items(V.notes, 'victim-phone.json notes');
+  items(c.police.documents, 'police-file.json documents');
+  const I = c.interrogations;
+  want(I.budget, 'arr', 'interrogations.json budget');
+  for (const [sid, sus] of Object.entries(want(I.suspects, 'obj', 'interrogations.json suspects', true))) {
+    const w = `interrogations.json ${sid}`;
+    if (!isObj(sus)) {
+      errors.push(`${w}: חייב להיות אובייקט`);
+      continue;
+    }
+    want(sus.deflect, 'arr', `${w} deflect`);
+    items(sus.reactions, `${w} reactions`);
+    items(sus.questions, `${w} questions`);
+    items(sus.versions, `${w} versions`, (v, vw) => {
+      items(v.questions, `${vw} questions`);
+      items(v.claims, `${vw} claims`, (cl, cw) => {
+        items(cl.breaks, `${cw} breaks`);
+        items(cl.reactions, `${cw} reactions`);
+        want(cl.refutedBy, 'arr', `${cw} refutedBy`);
+      });
+    });
+  }
+  items(c.events, 'events.json');
+  items(c.hints, 'hints.json', (h, w) => want(h.levels, 'arr', `${w} levels`));
+  items(c.timeline, 'timeline.json');
+  const S = c.solution;
+  want(S.proof, 'obj', 'solution.json proof');
+  items(S.truth, 'solution.json truth');
+  items(S.chain, 'solution.json chain');
+  items(S.clears, 'solution.json clears');
+  want(S.accomplices, 'arr', 'solution.json accomplices');
+  items(c.epilogue.endings, 'epilogue.json endings');
+  items(c.epilogue.secrets, 'epilogue.json secrets');
+  return errors;
+}
+
 export function validateCase(c) {
+  const shape = checkShape(c || {});
+  if (shape.length) return { errors: shape, stats: {}, case: c };
+  try {
+    return validateBody(c);
+  } catch (e) {
+    // רשת ביטחון: מבנה שהבדיקות לא צפו. בלי תוכן מהתיק, רק סוג השגיאה
+    return { errors: [`הוולידטור נכשל על מבנה לא צפוי בתיק (${e?.name || 'Error'})`], stats: {}, case: c };
+  }
+}
+
+function validateBody(c) {
   const errors = [];
   const err = (where, msg) => errors.push(`${where}: ${msg}`);
   const isStr = (v) => typeof v === 'string' && v.length > 0;
@@ -104,6 +185,12 @@ export function validateCase(c) {
   };
 
   const lockIds = new Set();
+  // lock = { code, prompt, alt?: [קודים חלופיים] }
+  const checkLock = (lock, where) => {
+    if (!lock || typeof lock !== 'object') return err(where, 'lock חייב להיות אובייקט');
+    if (!isStr(lock.code) || !isStr(lock.prompt)) err(where, 'lock דורש code ו-prompt');
+    if (lock.alt !== undefined && !(isArr(lock.alt) && lock.alt.every(isStr))) err(where, 'lock.alt חייב להיות מערך של מחרוזות');
+  };
   const checkItem = (it, where, { time = false } = {}) => {
     claim(it.id, where);
     checkReq(it.requires, where);
@@ -111,7 +198,7 @@ export function validateCase(c) {
     if (time && !TIME.test(it.time || '')) err(where, 'time חייב להיות HH:MM');
     if (it.day !== undefined && !(Number.isInteger(it.day) && it.day >= 0)) err(where, 'day חייב להיות מספר שלם');
     if (it.lock !== undefined) {
-      if (!isStr(it.lock.code) || !isStr(it.lock.prompt)) err(where, 'lock דורש code ו-prompt');
+      checkLock(it.lock, where);
       lockIds.add(it.id);
     }
     if (it.deleted) {
@@ -132,7 +219,7 @@ export function validateCase(c) {
     claim(ch.id, w);
     checkReq(ch.requires, w);
     if (ch.lock !== undefined) {
-      if (!isStr(ch.lock.code) || !isStr(ch.lock.prompt)) err(w, 'lock דורש code ו-prompt');
+      checkLock(ch.lock, w);
       lockIds.add(ch.id);
     }
     if (!isArr(ch.messages) || !ch.messages.length) err(w, 'צ׳אט בלי הודעות');
@@ -171,6 +258,8 @@ export function validateCase(c) {
   // ---- חקירות ----
   const I = c.interrogations;
   if (!isArr(I.budget) || I.budget.length !== nActs) err('interrogations.json', 'budget חייב להכיל ערך לכל מערכה');
+  else if (!I.budget.every((b) => Number.isInteger(b) && b >= 0)) err('interrogations.json', 'budget: כל ערך חייב להיות מספר שלם, 0 ומעלה');
+  if (I.cooldownSec !== undefined && !(typeof I.cooldownSec === 'number' && Number.isFinite(I.cooldownSec) && I.cooldownSec > 0)) err('interrogations.json', 'cooldownSec חייב להיות מספר חיובי (שניות)');
   const verIds = new Set();
   const claimIds = new Set();
   const stats = { versions: 0, lies: 0, questions: 0 };

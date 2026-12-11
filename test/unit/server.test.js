@@ -97,7 +97,9 @@ after(async () => {
 
 test('כתובת פגומה מחזירה 400 והשרת ממשיך לעבוד', async () => {
   for (const p of ['/%E0%A4%A', '/%', '/a%00b.js', '/%E0%A4%A/x']) assert.equal((await get(A.port, p)).status, 400, p);
-  assert.equal((await get(A.port, '/')).status, 200);
+  // ‎/ מהמחשב עצמו מפנה למסך המארח (/host); מסך הכניסה הרגיל נשאר ב-‎/?entry=1
+  assert.equal((await get(A.port, '/')).status, 302);
+  assert.equal((await get(A.port, '/?entry=1')).status, 200);
   assert.equal(A.proc.exitCode, null);
   assert.equal((await get(A.port, '/../server/index.js')).status, 404); // נורמליזציה של URL: נשאר בתוך client
   assert.equal((await get(A.port, '/..%2fserver/index.js')).status, 403);
@@ -215,4 +217,70 @@ test('state.json פגום: השרת עולה מהגיבוי', async () => {
   assert.match(C1.stderr(), /פגום/);
   assert.ok(fs.readdirSync(data).some((x) => x.startsWith('state.json.bad-')));
   await tv.close();
+});
+
+test('אחרי ריסטרט: פעולה שנשלחת שוב עם seq מוכר לא מוחלת פעמיים, והחזקה של טלפון שהתנתק משתחררת', async () => {
+  const data = fs.mkdtempSync(path.join(os.tmpdir(), 'lc-srv-'));
+  const D0 = await startServer(8225, { DATA_DIR: data });
+  let vic = await client(D0.port, 'victim', 'V1');
+  let pol = await client(D0.port, 'police', 'P1');
+  vic.send({ t: 'act', a: { a: 'vote', on: true }, seq: 1 });
+  pol.send({ t: 'act', a: { a: 'vote', on: true }, seq: 1 });
+  let p = (await pol.next((m) => isState(m) && m.view.phase === 'play')).view;
+  const doc = p.file.documents.find((d) => d.pin);
+  pol.send({ t: 'act', a: { a: 'pin', ev: doc.pin.id }, seq: 2 });
+  await pol.next((m) => m.t === 'ack' && m.seq === 2);
+  p = (await pol.next((m) => isState(m) && m.view.pinned.some((x) => x.id === doc.pin.id))).view;
+  const sus = p.file.suspects[0];
+  const budget = p.budgetLeft;
+  // הטחה (שגויה או לא, היא נרשמת בתמליל) ורמז: שתי פעולות שאסור להחיל פעמיים
+  pol.send({ t: 'act', a: { a: 'confront', suspect: sus.id, claim: sus.claims[0].id, ev: doc.pin.id }, seq: 3 });
+  pol.send({ t: 'act', a: { a: 'hint' }, seq: 4 });
+  await pol.next((m) => m.t === 'ack' && m.seq === 4);
+  p = (await pol.next((m) => isState(m) && m.view.hintCount === 1)).view;
+  const logLen = p.file.suspects[0].transcript.length;
+  const left = p.budgetLeft;
+  assert.ok(left <= budget);
+  await vic.close();
+  await pol.close();
+  await new Promise((r) => (D0.proc.once('exit', r), D0.proc.kill('SIGTERM')));
+  // השרת עלה מחדש; הלשונית לא קיבלה ack לפני הניתוק ושולחת שוב
+  const D1 = await startServer(8225, { DATA_DIR: data });
+  pol = await client(D1.port, 'police', 'P1');
+  pol.send({ t: 'act', a: { a: 'confront', suspect: sus.id, claim: sus.claims[0].id, ev: doc.pin.id }, seq: 3 });
+  pol.send({ t: 'act', a: { a: 'hint' }, seq: 4 });
+  assert.deepEqual(await pol.next((m) => m.t === 'ack' && m.seq === 3), { t: 'ack', seq: 3, dup: true });
+  assert.deepEqual(await pol.next((m) => m.t === 'ack' && m.seq === 4), { t: 'ack', seq: 4, dup: true });
+  p = pol.lastState() || (await pol.next(isState)).view;
+  assert.equal(p.hintCount, 1, 'הרמז לא ניתן פעמיים');
+  assert.equal(p.budgetLeft, left, 'התקציב לא ירד פעמיים');
+  assert.equal(p.file.suspects[0].transcript.length, logLen, 'ההטחה לא נרשמה פעמיים');
+  // החזקת כפתור האישור: הטלפון מתנתק באמצע ומתחבר מלשונית חדשה. ההחזקה לא נשארת תקועה
+  vic = await client(D1.port, 'victim', 'V2');
+  let seqV = 10;
+  let seqP = 10;
+  for (let i = 0; i < 2; i++) {
+    vic.send({ t: 'act', a: { a: 'vote', on: true }, seq: ++seqV });
+    pol.send({ t: 'act', a: { a: 'vote', on: true }, seq: ++seqP });
+    await vic.next((m) => isState(m) && m.view.phase === 'interlude');
+    vic.send({ t: 'act', a: { a: 'resume' }, seq: ++seqV });
+    await vic.next((m) => isState(m) && m.view.phase === 'play' && m.view.act === i + 2);
+  }
+  let v = vic.lastState();
+  const msg = v.phone.chats.flatMap((c) => c.messages || []).find((m) => m.pin && !m.pin.pinned);
+  vic.send({ t: 'act', a: { a: 'pin', ev: msg.pin.id }, seq: ++seqV });
+  await vic.next((m) => m.t === 'ack' && m.seq === seqV);
+  const acc = v.accusation;
+  const ev = [msg.pin.id];
+  vic.send({ t: 'act', a: { a: 'propose', culprit: v.suspects[0].id, motive: acc.motives[0].id, method: acc.methods[0].id, proof: { culprit: ev, motive: ev, method: ev } }, seq: ++seqV });
+  await vic.next((m) => isState(m) && m.view.proposal);
+  pol.send({ t: 'act', a: { a: 'hold', on: true }, seq: ++seqP });
+  v = (await vic.next((m) => isState(m) && m.view.holding === 'police')).view;
+  await pol.close();
+  const pol2 = await client(D1.port, 'police', 'P2');
+  await pol2.next(isState);
+  await new Promise((r) => setTimeout(r, 200));
+  assert.equal(pol2.lastState().holding, null, 'ההחזקה שוחררה כשהטלפון התנתק');
+  assert.equal(vic.lastState().holding, null);
+  for (const c of [vic, pol2]) await c.close();
 });

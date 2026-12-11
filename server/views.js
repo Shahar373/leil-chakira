@@ -27,6 +27,8 @@ function common(c, idx, s, present, env) {
   const shown = (list) => (list.some(appeared) ? list.filter(appeared) : list);
   const view = {
     gameId: s.gameId,
+    // עולה בכל ביטול מעמוד הניהול: הטלפונים מאפסים את מה שכבר דיווחו כנקרא
+    undoSeq: s.undoSeq || 0,
     title: c.meta.title,
     subtitle: c.meta.subtitle || '',
     intro: c.meta.intro || '',
@@ -44,7 +46,8 @@ function common(c, idx, s, present, env) {
     drafting: s.drafting && present?.[s.drafting] ? s.drafting : null,
     holding: s.holding && present?.[s.holding] ? s.holding : null,
     rejected: s.rejected || null,
-    endPage: s.endPage || 0,
+    // עד שהטלוויזיה מדווחת כמה עמודים יש, הטלפונים יכולים לדפדף קדימה; לא מציגים עמוד שלא קיים
+    endPage: s.tv?.pages ? Math.min(s.endPage || 0, s.tv.pages - 1) : s.endPage || 0,
     endPages: s.tv?.pages || 0,
     actIntro: act?.intro || '',
     actReady: act ? met(act.ready, s) : true,
@@ -242,9 +245,11 @@ function victimView(c, idx, s) {
   const notes = (P.notes || [])
     .filter((n) => met(n.requires, s))
     .map((n) => {
-      const base = { id: n.id, key: n.id, title: n.title, time: n.time || '' };
-      if (!unlocked(n, s)) return { ...base, lock: lockInfo(n, s) };
-      return { ...base, body: n.body, pin: pinInfo(idx, s, n.id), isNew: !seen[n.id] || undefined, late: late(n) };
+      const base = { id: n.id, key: n.id, time: n.time || '' };
+      if (!unlocked(n, s)) return { ...base, title: n.title, lock: lockInfo(n, s) };
+      // פתק שנמחק ועוד לא שוחזר: רק המציין, בלי הכותרת והתוכן (כמו בגלריה)
+      if (!contentVisible(n, s)) return { ...base, deleted: true, gone: true };
+      return { ...base, title: n.title, deleted: n.deleted || undefined, body: n.body, pin: pinInfo(idx, s, n.id), isNew: !seen[n.id] || undefined, late: late(n, n.deleted && n.recover) };
     });
   return { owner: P.owner, wallpaper: P.wallpaper, chats, gallery, notes };
 }

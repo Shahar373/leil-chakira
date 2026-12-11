@@ -55,7 +55,7 @@ export function mount(root, ctx) {
         if (m.kind !== 'system' && m.kind !== 'deleted') out.push({ key: `m:${m.key}`, group: `c:${c.id}`, icon: '💬', label: c.name, unit: ['הודעה חדשה אחת', 'הודעות חדשות'], open: { app: 'chat', id: c.id } });
     }
     for (const g of v.phone.gallery) if (!g.lock && !g.gone) out.push({ key: `g:${g.key}`, group: `g:${g.id}`, icon: '🖼️', label: g.title, open: { app: 'gallery', id: g.id } });
-    for (const n of v.phone.notes) if (!n.lock) out.push({ key: `n:${n.key}`, group: `n:${n.id}`, icon: '📝', label: n.title, open: { app: 'note', id: n.id } });
+    for (const n of v.phone.notes) if (!n.lock && !n.gone) out.push({ key: `n:${n.key}`, group: `n:${n.id}`, icon: '📝', label: n.title, open: { app: 'note', id: n.id } });
     return out;
   });
   function checkSince() {
@@ -69,6 +69,10 @@ export function mount(root, ctx) {
     {
       // כרטיס פתיחת המערכה (או רשימת ״חדש מאז״) פתוח: הבאנרים מחכים עד שסוגרים אותו
       hold: () => introPending(view) || !!ui.panel.since,
+      // הפריט שההתראה מכריזה עליו כבר פתוח: אין צורך בבאנר
+      here: (n) => !!n.open?.id && ((n.open.app === 'chat' && ui.screen === 'chat') || (n.open.app === 'gallery' && ui.screen === 'photo') || (n.open.app === 'note' && ui.screen === 'note')) && ui.id === n.open.id,
+      // בזמן ההדרכה ההתראות לא קופצות מעל המסך
+      quiet: () => !!coach?.active,
       // המטה כבר פתוח: מחליפים לשונית במקום באנר שמכסה אותה
       intercept(n) {
         if (n.open?.app !== 'panel' || ui.screen !== 'panel' || view?.phase !== 'play' || ui.panel.proofSheet) return false;
@@ -363,7 +367,9 @@ export function mount(root, ctx) {
     return `<div class="vscreen app-notes">${statusBar()}${appbar('פתקים', plural(p.notes.length, 'פתק אחד', 'פתקים'), { big: true, actions: inert(IC.more, 'עוד') })}<div class="notes" data-scroll><div class="note-grid">${p.notes
       .map(
         (n, i) =>
-          `<button class="note-row nc${i % NOTE_COLORS} ${n.lock ? 'locked' : ''}" data-act="go" data-screen="note" data-id="${esc(n.id)}"><b dir="auto">${esc(n.title)}</b>${
+          n.gone
+            ? `<div class="note-row nc${i % NOTE_COLORS} locked"><b>פתק מחוק</b><span class="note-lock">${IC.trash}<span>נמחק</span></span><small><span dir="auto">${esc(n.time)}</span></small></div>`
+            : `<button class="note-row nc${i % NOTE_COLORS} ${n.lock ? 'locked' : ''}" data-act="go" data-screen="note" data-id="${esc(n.id)}"><b dir="auto">${esc(n.title)}</b>${
             n.lock ? `<span class="note-lock">${IC.lock}<span>נעול</span></span>` : `<span class="note-prev" dir="auto">${esc(n.body.slice(0, 160))}</span>`
           }<small><span dir="auto">${esc(n.time)}</span>${n.isNew ? '<i class="dot"></i>' : ''}${n.pin?.pinned ? '<i class="tpin">📌</i>' : ''}</small></button>`,
       )
@@ -373,7 +379,7 @@ export function mount(root, ctx) {
   function note(p) {
     const i = p.notes.findIndex((x) => x.id === ui.id);
     const n = p.notes[i];
-    if (!n) return (ui.screen = 'notes'), (ui.id = null), notes(p);
+    if (!n || n.gone) return (ui.screen = 'notes'), (ui.id = null), notes(p);
     if (n.lock) return `<div class="vscreen app-note nc${i % NOTE_COLORS}">${statusBar()}${appbar(n.title, 'פתק נעול')}<div class="note locked" data-scroll>${lockHTML(n.id, n.lock, clock.now())}</div></div>`;
     if (n.isNew) seen.add([n.key]);
     return `<div class="vscreen app-note nc${i % NOTE_COLORS}">${statusBar()}${appbar('פתקים', '')}<div class="note ${t.opened === n.id ? 'just-open' : ''}" data-scroll>${t.opened === n.id ? unlockBurst() : ''}<h2 dir="auto">${esc(n.title)}</h2><small>${n.time ? `נערך: ${esc(n.time)}` : ''}</small><p dir="auto">${tx(n.body)}</p></div><div class="actbar">${pinButton(n.pin)}</div></div>`;
@@ -397,7 +403,7 @@ export function mount(root, ctx) {
       }
     }
     for (const n of p.notes) {
-      if (n.lock) continue;
+      if (n.lock || n.gone) continue;
       if (snippet(n.body, q)) push('📝', `פתק · ${n.title}`, n.body, 'note', n.id);
       else push('📝', 'פתק', n.title, 'note', n.id);
     }
@@ -418,7 +424,7 @@ export function mount(root, ctx) {
   function render() {
     if (!view) return;
     // אשף ההאשמה פתוח בטלפון הזה: הטלפון השני והטלוויזיה רואים שמנסחים
-    draftSync(ctx, view, ui.screen === 'panel' && ui.panel.tab === 'act');
+    draftSync(ctx, view, ui.screen === 'panel' && ui.panel.tab === 'act', ui.panel);
     let html;
     let key = ui.screen + ':' + (ui.id || '');
     const opts = {};
@@ -459,6 +465,7 @@ export function mount(root, ctx) {
     }
     store.set('sessionStorage', UI_KEY, { gameId: view.gameId, ui });
     coach.sync(view);
+    notifier.sweep();
   }
 
   // ---------- הדרכה בתחילת המערכה הראשונה ----------
@@ -666,6 +673,8 @@ export function mount(root, ctx) {
         router.replace(route());
         t.enter = true;
       }
+      // ביטול מעמוד הניהול: פריט שכבר דווח כנקרא יכול לחזור להיות חדש, אז מדווחים שוב
+      if (prev && prev.gameId === v.gameId && (prev.undoSeq || 0) !== (v.undoSeq || 0)) seen.reset();
       if (v.phase === 'ended' && prev?.phase === 'play') sfx.drama();
       render();
       // נעילה: קוד שגוי מנער את השדה, קוד נכון חושף את התוכן

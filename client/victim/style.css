@@ -86,7 +86,7 @@ body.role-victim { background: #000; }
 /* ---------- הודעות: רשימת שיחות ---------- */
 .app-chats .appbar.big b { color: var(--app); }
 .fchips { flex: none; display: flex; gap: 8px; padding: 2px 14px 10px; overflow-x: auto; }
-.fchip { min-height: 40px; padding: 0 16px; border-radius: 20px; background: #f0f2f5; color: #54656f; font-size: .9375rem; font-weight: 500; white-space: nowrap; }
+.fchip { min-height: 44px; padding: 0 16px; border-radius: 20px; background: #f0f2f5; color: #54656f; font-size: .9375rem; font-weight: 500; white-space: nowrap; }
 .fchip.sel { background: #d8f5ec; color: #06705f; font-weight: 600; }
 .list { background: #fff; }
 .chat-row { display: flex; align-items: center; gap: 14px; width: 100%; min-height: 76px; padding: 10px 16px; }
@@ -141,7 +141,7 @@ body.role-victim { background: #000; }
 .msg.pinned .bubble { box-shadow: 0 1px .5px rgba(11,20,26,.13), 0 0 0 2.5px #ffd84a; }
 .msg[data-long] .bubble { -webkit-user-select: none; user-select: none; }
 .sender { font-size: .8125rem; font-weight: 700; margin-bottom: 1px; }
-.deleted { display: inline-flex; align-items: center; gap: 5px; font-style: italic; color: #8696a0; min-height: 32px; } .deleted svg { width: 16px; height: 16px; }
+.deleted { display: inline-flex; align-items: center; gap: 5px; font-style: italic; color: #8696a0; min-height: 44px; } .deleted svg { width: 16px; height: 16px; }
 .del-tip { display: block; margin: 6px 0 18px; padding: 7px 10px; border-radius: 10px; background: #23262d; color: #fff; font-size: .8125rem; font-style: normal; line-height: 1.4; max-width: 260px; animation: toast-in .2s var(--ease) both; }
 /* הודעה ששוחזרה: סימון של המעבדה, לא של האפליקציה */
 .bubble:has(> .recovered) { background: #fff8e6; outline: 1.5px dashed #d08700; outline-offset: -1.5px; }

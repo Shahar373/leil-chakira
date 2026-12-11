@@ -10,10 +10,11 @@ import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
 import qrcode from 'qrcode-generator';
 import { loadCase, listCases, buildIndex } from './caseLoader.js';
-import { newState, applyAction, applyAdmin } from './engine.js';
+import { newState, applyAction, applyAdmin, undoMerge, sanitizeState } from './engine.js';
 import { buildView, adminExtras } from './views.js';
 import { createStore } from './store.js';
 import { startScheduler } from './scheduler.js';
+import { createHostApi, listInterfaces, pickAddress, lanUrlOf, isLoopbackAddress } from './host.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const PORT = Number(process.env.PORT || 8080);
@@ -29,8 +30,9 @@ const AUTO_PAUSE_MS = Number(process.env.AUTO_PAUSE_MS || 3 * 60 * 1000);
 const SEQ_KEEP = 64; // כמה מספרי פעולה אחרונים זוכרים לכל לקוח, כדי ששליחה חוזרת לא תוחל פעמיים
 // הכתובת שמקודדת ב-QR. PUBLIC_URL (למשל כתובת ה-ts.net) גוברת; אחרת הלקוח משתמש בכתובת שלו,
 // ואם היא localhost (הטלוויזיה רצה על ה-Pi עצמו) נופלים לכתובת ה-LAN.
-const lanIp = Object.values(os.networkInterfaces()).flat().find((n) => n && n.family === 'IPv4' && !n.internal)?.address;
-const ENV = { publicUrl: (process.env.PUBLIC_URL || '').replace(/\/$/, '') || null, lanUrl: lanIp ? `http://${lanIp}:${PORT}` : null, timeScale: TIME_SCALE };
+// כשיש כמה כתובות (Wi-Fi, כבל, מתאמים וירטואליים) נבחרת הטובה ביותר; המארח יכול להחליף במסך /host.
+const lanIp = pickAddress(listInterfaces(os.networkInterfaces()));
+const ENV = { publicUrl: (process.env.PUBLIC_URL || '').replace(/\/$/, '') || null, lanUrl: lanUrlOf(lanIp, PORT), timeScale: TIME_SCALE };
 const ROLES = ['tv', 'victim', 'police', 'admin'];
 
 const store = createStore(path.join(DATA_DIR, 'state.json'));
@@ -51,7 +53,19 @@ function boot() {
   if (saved?.state?.caseId) {
     try {
       const { c, idx } = openCase(saved.state.caseId);
-      game = { c, idx, state: saved.state, undo: saved.undo || [] };
+      // התיק יכול להשתנות אחרי שהמשחק נשמר (עריכה, עדכון): מנקים הפניות למזהים שכבר לא קיימים
+      const fixes = sanitizeState(c, idx, saved.state);
+      if (fixes) console.error(`המצב השמור לא תאם את התיק: ${fixes} תיקונים`);
+      const undo = [];
+      for (const u of Array.isArray(saved.undo) ? saved.undo : []) {
+        try {
+          if (!u || typeof u !== 'object') continue;
+          sanitizeState(c, idx, u);
+          undo.push(u);
+        } catch {}
+      }
+      game = { c, idx, state: saved.state, undo };
+      restoreSeqs(saved.seqs);
       return;
     } catch (e) {
       console.error('לא ניתן לשחזר מצב שמור, מתחיל משחק חדש:', e.message);
@@ -60,7 +74,9 @@ function boot() {
   freshGame(DEFAULT_CASE);
 }
 
-const persist = () => store.save({ state: game.state, undo: game.undo });
+// seqs: הטבלה של פעולות שכבר טופלו נשמרת יחד עם המצב, כדי ששליחה חוזרת אחרי ריסטרט לא תוחל פעמיים
+const snapshot = () => ({ state: game.state, undo: game.undo, seqs: dumpSeqs() });
+const persist = () => store.save(snapshot());
 
 // ---------- HTTP ----------
 const MIME = {
@@ -139,13 +155,26 @@ function serveFile(req, res, file, pathname) {
 }
 
 function handleHttp(req, res) {
+  const url = new URL(req.url, 'http://x');
+  // מסך המארח וה-API שלו: רק מהמחשב שמריץ את השרת (אלא אם HOST_ALLOW_LAN=1)
+  if (hostApi.handle(req, res, url)) return;
   if (req.method !== 'GET' && req.method !== 'HEAD') {
     res.writeHead(405, { Allow: 'GET, HEAD' });
     return res.end();
   }
-  const url = new URL(req.url, 'http://x');
+  if (/^\/host(\/|$)/.test(url.pathname) && !hostApi.allowed(req)) {
+    res.writeHead(403, { 'Content-Type': 'text/plain; charset=utf-8' });
+    return res.end('מסך המארח נפתח רק מהמחשב שמריץ את המשחק. בטלפון סורקים את הקוד שעל המסך.');
+  }
+  // הדפדפן של המחשב עצמו, בלי תפקיד: מסך המארח. טלפונים ממשיכים לקבל את מסך הכניסה (וגם ‎/?entry=1)
+  if (url.pathname === '/' && !url.searchParams.has('role') && !url.searchParams.has('entry') && hostApi.isLocal(req)) {
+    res.writeHead(302, { Location: '/host/', 'Cache-Control': 'no-store' });
+    return res.end();
+  }
   if (url.pathname === '/qr.svg') {
-    const t = (url.searchParams.get('t') || '').slice(0, 300);
+    // ‎?role=victim&base=http://192.168.1.20:8080: הקישור נבנה בשרת, ו-base מתקבל רק אם הוא אחת מכתובות המחשב
+    const role = url.searchParams.get('role');
+    const t = (role ? hostApi.qrText(role, url.searchParams.get('base'), `http://${req.headers.host}`) || '' : url.searchParams.get('t') || '').slice(0, 300);
     const qr = qrcode(0, 'M');
     qr.addData(t);
     qr.make();
@@ -163,6 +192,23 @@ function handleHttp(req, res) {
   if (!path.extname(file)) file = path.join(file, 'index.html');
   serveFile(req, res, file, p);
 }
+
+const hostApi = createHostApi({
+  port: PORT,
+  casesDir: CASES_DIR,
+  env: ENV,
+  allowLan: process.env.HOST_ALLOW_LAN === '1',
+  getGame: () => game,
+  present: () => present(),
+  tvStatus: () => adminExtras(game.state).tv,
+  // אותה פעולת reset של עמוד הניהול (בלי לקוח: אין למי לשלוח שגיאה)
+  reset: (caseId) => handleAdmin({ ws: { readyState: 0 } }, { a: 'reset', caseId }),
+  onLanChange: () => broadcast(),
+  dataDir: DATA_DIR,
+  quit: () => shutdown(),
+  touch: () => (localSeen = performance.now()),
+  launcher: { active: process.env.LC_LAUNCHER === '1', keepAwake: process.env.LC_KEEP_AWAKE === '1', autoplay: process.env.LC_AUTOPLAY === '1' },
+});
 
 const server = http.createServer((req, res) => {
   try {
@@ -215,12 +261,19 @@ function broadcast() {
   for (const cl of clients) {
     if (!cl.role) continue;
     if (!cache[cl.role]) {
-      const view =
-        cl.role === 'admin' ? adminView() : buildView(cl.role, game.c, game.idx, game.state, pres, ENV);
-      cache[cl.role] = { view };
+      // תצוגה שנכשלת (מצב שלא תואם לתיק וכו׳) לא מפילה את השרת ולא עוצרת את שאר התפקידים
+      try {
+        const view =
+          cl.role === 'admin' ? adminView() : buildView(cl.role, game.c, game.idx, game.state, pres, ENV);
+        cache[cl.role] = { view };
+      } catch (e) {
+        console.error('שגיאה בבניית התצוגה של', cl.role, e);
+        cache[cl.role] = { failed: true };
+      }
     }
     // לא שולחים שוב תצוגה זהה (למשל: הטלוויזיה לא מתרנדרת כשטלפון רק סימן הודעה כנקראה)
     const entry = cache[cl.role];
+    if (entry.failed) continue;
     if (!entry.json) {
       const { clock, ...rest } = entry.view; // השעון לבדו לא מצדיק שליחה: הלקוח מקדם אותו בעצמו
       entry.key = JSON.stringify(rest);
@@ -247,10 +300,8 @@ function handleAdmin(cl, a) {
     case 'undo': {
       const prev = game.undo.pop();
       if (!prev) return send(cl, { t: 'error', text: 'אין מה לבטל' });
-      // מונים רצים לא חוזרים אחורה, כדי שהתראות חדשות לא ייבלעו בלקוחות
-      prev.notifSeq = Math.max(prev.notifSeq, game.state.notifSeq);
-      prev.feedSeq = Math.max(prev.feedSeq, game.state.feedSeq);
-      game.state = prev;
+      // רק החלטות השחקנים חוזרות אחורה. השעון, אירועים שירו, מה שנקרא, התראות, השהיה והטלוויזיה נשארים
+      game.state = undoMerge(prev, game.state);
       toastAll('הפעולה האחרונה בוטלה');
       break;
     }
@@ -310,6 +361,19 @@ function seenSeq(cl, seq) {
   if (h.order.length > SEQ_KEEP) h.set.delete(h.order.shift());
   return false;
 }
+/** הטבלה לשמירה עם המצב: { 'role:cid': [seq...] } (רק לקוחות עם מזהה לשונית) */
+function dumpSeqs() {
+  return Object.fromEntries([...handled].map(([k, h]) => [k, h.order]));
+}
+function restoreSeqs(saved) {
+  handled.clear();
+  if (!saved || typeof saved !== 'object') return;
+  for (const [k, order] of Object.entries(saved).slice(-32)) {
+    if (!Array.isArray(order)) continue;
+    const o = order.filter(Number.isSafeInteger).slice(-SEQ_KEEP);
+    handled.set(k, { set: new Set(o), order: o });
+  }
+}
 
 function onMessage(cl, m) {
   if (m.t === 'hello' && ROLES.includes(m.role)) {
@@ -324,6 +388,8 @@ function onMessage(cl, m) {
     return checkIdle();
   }
   if (m.t === 'act' && cl.role && m.a && typeof m.a === 'object') {
+    // טלפון שפועל נחשב נוכח להשהיה האוטומטית, גם אם מעולם לא שלח vis או שהחיבור קצר (למשל לקוח טקסט)
+    if (cl.role in lastActBy) lastActBy[cl.role] = performance.now();
     const seq = Number.isSafeInteger(m.seq) ? m.seq : null;
     if (seq !== null && seenSeq(cl, seq)) return send(cl, { t: 'ack', seq, dup: true });
     try {
@@ -334,8 +400,9 @@ function onMessage(cl, m) {
   }
 }
 
-wss.on('connection', (ws) => {
-  const cl = { ws, role: null, cid: null, hidden: false, alive: true };
+wss.on('connection', (ws, req) => {
+  // local: דפדפן של המחשב עצמו (מסך המארח או הטלוויזיה), בשביל כלב השמירה של המפעיל
+  const cl = { ws, role: null, cid: null, hidden: false, alive: true, local: isLoopbackAddress(req?.socket?.remoteAddress) };
   clients.add(cl);
   ws.on('pong', () => (cl.alive = true));
   ws.on('message', (raw) => {
@@ -355,9 +422,15 @@ wss.on('connection', (ws) => {
     }
   });
   ws.on('close', () => {
-    clients.delete(cl);
-    if (cl.role) broadcast();
-    checkIdle();
+    // אסור שסגירת חיבור תזרוק החוצה (uncaughtException מפיל את השרת)
+    try {
+      clients.delete(cl);
+      releaseRole(cl.role);
+      if (cl.role) broadcast();
+      checkIdle();
+    } catch (e) {
+      console.error('שגיאה בסגירת חיבור', e);
+    }
   });
   ws.on('error', () => {});
 });
@@ -381,17 +454,30 @@ setInterval(() => {
   checkIdle();
 }, BEAT_MS);
 
+// הטלפון האחרון של תפקיד התנתק: מי שהחזיק את כפתור האישור או ניסח האשמה כבר לא עושה את זה
+function releaseRole(role) {
+  if (!game || (role !== 'victim' && role !== 'police')) return;
+  if ([...clients].some((c) => c.role === role && c.ws.readyState <= 1)) return;
+  const s = game.state;
+  let changed = false;
+  for (const k of ['holding', 'drafting']) if (s[k] === role) (s[k] = null), (changed = true);
+  if (changed) persist();
+}
+
 // השהיה אוטומטית: אף טלפון לא מחובר ומוצג במשך AUTO_PAUSE_MS. בלי חידוש אוטומטי: טלפון ממשיך כרגיל
 let idleSince = null;
+const lastActBy = { victim: -Infinity, police: -Infinity }; // מתי כל טלפון שלח פעולה לאחרונה
 function checkIdle() {
   if (!game) return;
-  const active = [...clients].some((cl) => (cl.role === 'victim' || cl.role === 'police') && !cl.hidden && cl.ws.readyState === 1);
+  const now = performance.now();
+  const active =
+    [...clients].some((cl) => (cl.role === 'victim' || cl.role === 'police') && !cl.hidden && cl.ws.readyState === 1) ||
+    Object.values(lastActBy).some((t) => now - t < AUTO_PAUSE_MS);
   const s = game.state;
   if (active || s.phase !== 'play' || s.paused) {
     idleSince = null;
     return;
   }
-  const now = performance.now();
   if (idleSince === null) idleSince = now;
   if (now - idleSince < AUTO_PAUSE_MS) return;
   idleSince = null;
@@ -400,6 +486,24 @@ function checkIdle() {
   console.error('השהיה אוטומטית: שני הטלפונים לא פעילים');
   persist();
   broadcast();
+}
+
+// כלב שמירה למצב "אפליקציה" (המפעיל מגדיר HOST_WATCHDOG_MS): כשאף חלון במחשב עצמו לא מחובר זמן ממושך
+// (החלון נסגר), שומרים ויוצאים, כדי ששום דבר לא יישאר לרוץ ברקע. בלי המשתנה (Pi, פיתוח): לא פעיל.
+const WATCHDOG_MS = Number(process.env.HOST_WATCHDOG_MS || 0);
+const WATCHDOG_GRACE_MS = Number(process.env.HOST_WATCHDOG_GRACE_MS || Math.max(WATCHDOG_MS, 120000));
+let localSeen = null; // מתי נראה לאחרונה חלון מקומי
+if (WATCHDOG_MS > 0) {
+  const t0 = performance.now();
+  setInterval(() => {
+    const now = performance.now();
+    if ([...clients].some((cl) => cl.local && cl.ws.readyState === 1)) localSeen = now;
+    // עד שהחלון הראשון מתחבר נותנים לדפדפן זמן לעלות
+    const idle = localSeen === null ? now - t0 - WATCHDOG_GRACE_MS : now - localSeen - WATCHDOG_MS;
+    if (idle < 0) return;
+    console.log('חלון המשחק נסגר. שומרים ויוצאים');
+    shutdown();
+  }, Math.min(5000, Math.max(250, WATCHDOG_MS / 4))).unref();
 }
 
 // ---------- הפעלה ----------
@@ -415,18 +519,24 @@ const sched = startScheduler({
 });
 
 function shutdown() {
-  store.save({ state: game.state, undo: game.undo });
+  store.save(snapshot());
   store.flush();
   process.exit(0);
 }
 process.on('SIGTERM', shutdown);
 process.on('SIGINT', shutdown);
+// סגירת חלון המסוף, או בקשה מהמפעיל (scripts/start.mjs) דרך ערוץ ה-IPC: אותה יציאה מסודרת
+process.on('SIGHUP', shutdown);
+if (process.send) {
+  process.on('message', (m) => m === 'shutdown' && shutdown());
+  process.on('disconnect', shutdown);
+}
 // שגיאה לא צפויה: שומרים את המצב ויוצאים. systemd (Restart=on-failure) מעלה את השרת מחדש
 function crash(kind, e) {
   console.error(kind, e);
   try {
     if (game) {
-      store.save({ state: game.state, undo: game.undo });
+      store.save(snapshot());
       store.flush();
     }
   } catch (e2) {

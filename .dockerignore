@@ -1,0 +1,22 @@
+# לתמונה נכנסים רק package*.json, server/, client/ ו-cases/
+.git
+.gitignore
+.gitattributes
+.dockerignore
+Dockerfile
+node_modules
+data
+data-demo
+runtime
+test
+tools
+docs
+deploy
+scripts
+*.md
+*.bat
+*.command
+*.sh
+*.tmp
+# חומרי עבודה בתיקיית התיקים (לא תיקים למשחק)
+cases/_*

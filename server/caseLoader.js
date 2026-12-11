@@ -66,9 +66,16 @@ export function contentVisible(item, state) {
 export const pubId = (caseId, evId) => 'p' + crypto.createHash('sha1').update(`${caseId}|${evId}`).digest('hex').slice(0, 10);
 
 export const normCode = (s) => String(s ?? '').toLowerCase().replace(/[\s\-_.:/]/g, '');
+/** קיצור טקסט: חותכים בגבול מילה (ולעולם לא בתוך שעה או מספר), ומוסיפים … */
 const clip = (s, n = 160) => {
   s = String(s ?? '').replace(/\s+/g, ' ').trim();
-  return s.length > n ? s.slice(0, n - 1) + '…' : s;
+  if (s.length <= n) return s;
+  let cut = n - 1;
+  if (s[cut] !== ' ') {
+    const sp = s.lastIndexOf(' ', cut);
+    if (sp >= n * 0.5) cut = sp;
+  }
+  return s.slice(0, cut).replace(/[\s,;:·\-–(]+$/, '') + '…';
 };
 
 /**
