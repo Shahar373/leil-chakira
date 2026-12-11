@@ -45,12 +45,13 @@ test('pickPort: פורט תפוס מדלג לבא אחריו', async () => {
   assert.equal(await pickPort(8309, 5), 8309);
 });
 
-test('findBrowser: Chrome לפני Edge לפני Chromium, בנתיבי ההתקנה הרגילים', () => {
+test('findBrowser: ב-Windows Edge לפני Chrome (קריין עברי טבעי), במק Chrome, בנתיבי ההתקנה הרגילים', () => {
   const env = { ProgramFiles: 'C:\\Program Files', 'ProgramFiles(x86)': 'C:\\Program Files (x86)', LOCALAPPDATA: 'C:\\Users\\דנה\\AppData\\Local' };
   const edge = 'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe';
   const chromeUser = 'C:\\Users\\דנה\\AppData\\Local\\Google\\Chrome\\Application\\chrome.exe';
   assert.equal(findBrowser(env, 'win32', (f) => f === edge), edge);
-  assert.equal(findBrowser(env, 'win32', (f) => f === edge || f === chromeUser), chromeUser);
+  assert.equal(findBrowser(env, 'win32', (f) => f === edge || f === chromeUser), edge);
+  assert.equal(findBrowser(env, 'win32', (f) => f === chromeUser), chromeUser);
   assert.equal(findBrowser(env, 'win32', () => false), null);
   const macChrome = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
   assert.equal(findBrowser({ HOME: '/Users/x' }, 'darwin', (f) => f === macChrome), macChrome);

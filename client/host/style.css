@@ -124,6 +124,7 @@ button { font: inherit; color: inherit; }
 .h-netbox { display: flex; flex-direction: column; gap: .5rem; padding: .8rem 1rem; background: var(--paper2); border-radius: .3rem; box-shadow: inset 0 0 0 .08rem #d9d1b8; }
 .h-netbox b { font-weight: 800; } .h-addr { font-family: var(--type); direction: ltr; unicode-bidi: isolate; font-weight: 700; color: var(--blue); }
 .h-net-opts { display: flex; flex-direction: column; gap: .4rem; max-height: 13.4rem; overflow-y: auto; padding: .15rem; }
+.h-note { margin: .4rem 0 0; color: #2f6b3a; font-weight: 700; font-size: 1.4rem; }
 .h-net-opt { display: flex; align-items: center; gap: .8rem; padding: .45rem .9rem; border-radius: .4rem; background: #fff; box-shadow: inset 0 0 0 .1rem #d9d1b8; cursor: pointer; font-weight: 700; }
 .h-net-opt input { width: 1.5rem; height: 1.5rem; margin: 0; flex: none; accent-color: var(--red); }
 .h-net-opt.h-sel { box-shadow: inset 0 0 0 .16rem var(--red); background: #fdf0ee; }

@@ -135,6 +135,10 @@ function readSafe() {
 // Chrome משתיק אודיו והקראה עד מחווה של משתמש. במחשב שמריץ את Chrome עם --autoplay-policy=no-user-gesture-required
 // הקול עולה לבד גם אחרי טעינה מחדש. בלי הדגל: תווית על המסך עד לחיצה אחת או מקש.
 // onState() נקרא בכל שינוי (הקשר האודיו הושעה, נמצא או לא נמצא קול עברי), כדי לעדכן את התווית ולדווח לשרת.
+// קול עברי טוב ככל האפשר: קודם קולות ״Natural״ (העצביים של Edge, למשל Avri / Hila), אחר כך קולות רשת, ורק בסוף הקול המקומי הישן
+const heVoices = (all) => all.filter((v) => /^(he|iw)([-_]|$)/i.test(v.lang));
+const voiceScore = (v) => (/natural|neural/i.test(v.name) ? 8 : 0) + (/online|wavenet|premium|enhanced/i.test(v.name) ? 4 : 0) + (v.localService === false ? 2 : 0) + (/hila|avri/i.test(v.name) ? 1 : 0);
+const bestHebrewVoice = (all) => heVoices(all).sort((a, b) => voiceScore(b) - voiceScore(a))[0] || null;
 function makeSound(onState) {
   let ctx = null;
   let voice = null;
@@ -143,7 +147,7 @@ function makeSound(onState) {
   const pick = () => {
     try {
       const all = speechSynthesis.getVoices();
-      voice = all.find((v) => /^(he|iw)([-_]|$)/i.test(v.lang)) || null;
+      voice = bestHebrewVoice(all);
       if (all.length) voiceKnown = true;
     } catch {}
     report();

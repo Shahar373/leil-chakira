@@ -33,40 +33,31 @@
     {
       "title": "מערכה 1",
       "subtitle": "מנה ראשונה",
-      "intro": "בוקר יום רביעי, הרצל ארבע עשרה ברמת גן. עובד הניקיון מצא את צביקה אלמוג, יושב ראש ועד הבית, בחדר האשפה. לפי השכנים, הוא עוד הוציא את הפח בלילה. תתחילו מהטלפון שלו ומתיק המשטרה.",
+      "intro": "בוקר יום רביעי, הרצל ארבע עשרה. צביקה אלמוג, יושב ראש ועד הבית, נמצא מת בחדר האשפה. צריך לגלות מי הרג אותו, למה ואיך. תתחילו מהטלפון שלו ומתיק המשטרה.",
       "ready": {
-        "any": [
-          "ver:s1v3",
-          "ver:s7v3"
+        "all": [
+          "ver:s1v2"
         ]
       }
     },
     {
       "title": "מערכה 2",
       "subtitle": "מנה עיקרית",
-      "intro": "שוחזר הגיבוי של הטלפון: הודעות ישנות ופתקים, והתמונות בדרך. בתיק המשטרה מחכים יומן המעלית והממצאים הראשונים. תבדקו כל אליבי עד הסוף, גם את אלה שנראים הכי בטוחים.",
+      "intro": "מה שידוע עד עכשיו. צביקה הפסיק לענות לטלפון בערב, אבל שכנים אומרים שראו אותו מאוחר יותר עם הפח. הגיעו יומן המעלית וגיבוי הטלפון. מי באמת היה למטה, ומתי?",
       "ready": {
         "all": [
-          "ver:s6v3"
+          "ver:s6v2"
         ]
       }
     },
     {
       "title": "מערכה 3",
       "subtitle": "קינוח",
-      "intro": "המעבדה סיימה לבדוק את חלק המתכת מחדר האשפה, ובתיק המשטרה יגיעו עוד ממצאים. הרכיבו מי, למה ואיך, והצמידו לכל אחד מהם ראיות מהלוח."
+      "intro": "עכשיו ידוע שצביקה מת עוד לפני אחת עשרה, ושמישהו אחר הוציא את הפח במקומו. המעבדה סיימה לבדוק את חלק המתכת. נשאר לקבוע מי, למה ואיך, ולהצמיד ראיות מהלוח."
     }
   ],
   "accusation": {
     "motives": [
-      {
-        "id": "m1",
-        "text": "הסתרת מעילה בקופת הוועד"
-      },
-      {
-        "id": "m2",
-        "text": "עצירת החתימה על הפרויקט בבוקר"
-      },
       {
         "id": "m3",
         "text": "נקמה על שנים של מלחמת חניה"
@@ -74,10 +65,6 @@
       {
         "id": "m4",
         "text": "מניעת ביקור הפקח והדיווח על השיפוץ"
-      },
-      {
-        "id": "m5",
-        "text": "מניעת הפתיחה של תיק הדיירים"
       },
       {
         "id": "m6",
@@ -90,10 +77,6 @@
       {
         "id": "m8",
         "text": "חשש מפינוי מחדר הגג"
-      },
-      {
-        "id": "m9",
-        "text": "עסקה צדדית שהקורבן חזר בו ממנה"
       }
     ],
     "methods": [
@@ -112,20 +95,12 @@
       {
         "id": "h4",
         "text": "שק פסולת בניין שהופל עליו"
-      },
-      {
-        "id": "h5",
-        "text": "מכה בקופת הוועד"
-      },
-      {
-        "id": "h6",
-        "text": "משהו שהוכנס לכיבוד של האסיפה"
       }
     ]
   },
   "map": {
     "title": "הרצל 14, חתך",
-    "svg": "<svg viewBox='0 0 420 270' xmlns='http://www.w3.org/2000/svg' font-family='sans-serif' font-size='11' text-anchor='middle'><rect width='420' height='270' fill='#f3eee4'/><rect x='0' y='196' width='420' height='74' fill='#e4dccd'/><rect data-place='roof' x='300' y='12' width='80' height='28' fill='#fff' stroke='#4a4036' stroke-width='2'/><text x='340' y='30' fill='#4a4036'>חדר הגג</text><text data-place='roof' x='210' y='30' fill='#4a4036'>גג · דודי שמש</text><g fill='#fff' stroke='#4a4036' stroke-width='2'><rect data-place='flat8' x='150' y='40' width='105' height='32'/><rect x='285' y='40' width='115' height='32'/><rect data-place='flat6' x='150' y='72' width='105' height='32'/><rect x='285' y='72' width='115' height='32'/><rect data-place='flat4' x='150' y='104' width='105' height='32'/><rect x='285' y='104' width='115' height='32'/><rect data-place='flat2' x='150' y='136' width='105' height='32'/><rect x='285' y='136' width='115' height='32'/><rect data-place='flat1' x='150' y='168' width='105' height='32'/><rect data-place='lobby' x='285' y='168' width='115' height='32'/><rect data-place='shelter' x='150' y='200' width='105' height='40'/><rect data-place='garbage' x='255' y='200' width='70' height='40'/><rect data-place='parking' x='325' y='200' width='75' height='40' fill='#ece6da' stroke-dasharray='4 3'/></g><rect x='255' y='40' width='30' height='160' fill='#d8cfbf' stroke='#4a4036' stroke-width='2'/><text x='270' y='124' fill='#4a4036' font-size='10' transform='rotate(-90 270 124)'>מעלית ומדרגות</text><g fill='#4a4036'><text x='202' y='60'>8 · צביקה</text><text x='342' y='60'>9</text><text x='202' y='92'>6 · ריקי</text><text x='342' y='92'>7</text><text x='202' y='124'>4 · עידו ונועה</text><text x='342' y='124'>5</text><text x='202' y='156'>2 · פנינה</text><text x='342' y='156'>3</text><text x='202' y='188'>1 · שמוליק</text><text x='342' y='188'>לובי</text><text x='202' y='224'>מקלט</text><text x='290' y='218'>חדר</text><text x='290' y='231'>האשפה</text><text x='362' y='224'>חניה</text></g><rect data-place='garden' x='70' y='170' width='78' height='28' fill='#cfe3c0' stroke='#5c7a48' stroke-width='2'/><text x='109' y='188' fill='#3f5a30'>גינה · לימונים</text><text x='109' y='160' fill='#6b5f52' font-size='10'>חצר מערבית</text><rect data-place='street' x='4' y='200' width='140' height='20' fill='#cdc4b4'/><text x='74' y='214' fill='#4a4036'>מדרכה · רחוב הרצל</text><rect data-place='dumpster' x='10' y='228' width='60' height='26' fill='#9fb0a2' stroke='#4a4036' stroke-width='2'/><text x='40' y='245' fill='#22302a' font-size='10'>מכולה</text><text x='106' y='245' fill='#4a4036' font-size='10'>הרצל 16 ←</text></svg>"
+    "svg": "<svg viewBox='0 0 420 270' xmlns='http://www.w3.org/2000/svg' font-family='sans-serif' font-size='11' text-anchor='middle'><rect width='420' height='270' fill='#f3eee4'/><rect x='0' y='196' width='420' height='74' fill='#e4dccd'/><rect data-place='roof' x='300' y='12' width='80' height='28' fill='#fff' stroke='#4a4036' stroke-width='2'/><text x='340' y='30' fill='#4a4036'>חדר הגג</text><text data-place='roof' x='210' y='30' fill='#4a4036'>גג · דודי שמש</text><g fill='#fff' stroke='#4a4036' stroke-width='2'><rect data-place='flat8' x='150' y='40' width='105' height='32'/><rect x='285' y='40' width='115' height='32'/><rect data-place='flat6' x='150' y='72' width='105' height='32'/><rect x='285' y='72' width='115' height='32'/><rect data-place='flat4' x='150' y='104' width='105' height='32'/><rect x='285' y='104' width='115' height='32'/><rect data-place='flat2' x='150' y='136' width='105' height='32'/><rect x='285' y='136' width='115' height='32'/><rect data-place='flat1' x='150' y='168' width='105' height='32'/><rect data-place='lobby' x='285' y='168' width='115' height='32'/><rect data-place='shelter' x='150' y='200' width='105' height='40'/><rect data-place='garbage' x='255' y='200' width='70' height='40'/><rect data-place='parking' x='325' y='200' width='75' height='40' fill='#ece6da' stroke-dasharray='4 3'/></g><rect x='255' y='40' width='30' height='160' fill='#d8cfbf' stroke='#4a4036' stroke-width='2'/><text x='270' y='124' fill='#4a4036' font-size='10' transform='rotate(-90 270 124)'>מעלית ומדרגות</text><g fill='#4a4036'><text x='202' y='60'>8 · צביקה</text><text x='342' y='60'>9</text><text x='202' y='92'>6 · ריקי</text><text x='342' y='92'>7</text><text x='202' y='124'>4 · עידו</text><text x='342' y='124'>5</text><text x='202' y='156'>2 · פנינה</text><text x='342' y='156'>3</text><text x='202' y='188'>1 · שמוליק</text><text x='342' y='188'>לובי</text><text x='202' y='224'>מקלט</text><text x='290' y='218'>חדר</text><text x='290' y='231'>האשפה</text><text x='362' y='224'>חניה</text></g><rect data-place='garden' x='70' y='170' width='78' height='28' fill='#cfe3c0' stroke='#5c7a48' stroke-width='2'/><text x='109' y='188' fill='#3f5a30'>גינה · לימונים</text><text x='109' y='160' fill='#6b5f52' font-size='10'>חצר מערבית</text><rect data-place='street' x='4' y='200' width='140' height='20' fill='#cdc4b4'/><text x='74' y='214' fill='#4a4036'>מדרכה · רחוב הרצל</text><rect data-place='dumpster' x='10' y='228' width='60' height='26' fill='#9fb0a2' stroke='#4a4036' stroke-width='2'/><text x='40' y='245' fill='#22302a' font-size='10'>מכולה</text><text x='106' y='245' fill='#4a4036' font-size='10'>הרצל 16 ←</text></svg>"
   },
   "boardSlots": 20,
   "places": {
@@ -141,9 +116,6 @@
     "roof": "הגג",
     "garden": "הגינה",
     "street": "הרחוב",
-    "dumpster": "המכולה של הרצל 16",
-    "pharmacy": "סופר-פארם ביאליק",
-    "gas": "תחנת הדלק בז'בוטינסקי",
-    "away": "מחוץ לבניין"
+    "dumpster": "המכולה של הרצל 16"
   }
 }
