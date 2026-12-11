@@ -302,8 +302,8 @@ function openBoard(push = true) {
   st.menu = false;
   st.modal = null;
   st.drawer = false;
-  // הכתובת בחלון היא של הטלוויזיה: רענון טוען אותה ישירות, ו״אחורה״ מחזיר למסך ההכנה
-  if (push) history.pushState({ lcBoard: true }, '', boardUrl());
+  // הכתובת בחלון נשארת של מסך המארח (?board=1): רענון (F5) חוזר ללוח בתוך המארח, עם F2 וכפתור הסגירה; ״אחורה״ מחזיר למסך ההכנה
+  if (push) history.pushState({ lcBoard: true }, '', '/host/?board=1');
   render();
 }
 function closeBoard() {
@@ -697,5 +697,10 @@ root.addEventListener('change', onChange);
 // ---------- התחלה ----------
 keepAwake();
 presence();
+if (qs.get('board') === '1') {
+  // רענון בזמן משחק: חוזרים ישר ללוח. ״אחורה״ מכאן מוביל למסך ההכנה
+  history.replaceState(null, '', '/host/');
+  openBoard(true);
+}
 poll();
 setInterval(poll, POLL_MS);

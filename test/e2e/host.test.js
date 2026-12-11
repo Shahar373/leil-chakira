@@ -1,5 +1,5 @@
 // E2E: מסך המארח (/host) על תיק ההדגמה. עוברים על האשף, שני "טלפונים" מתחברים והסטטוס מתהפך ל״מחובר״ ול״מוכן״,
-// פותחים את התיק (הטלוויזיה נטענת בתוך החלון, והכתובת היא ‎/?role=tv&safe=…), חוזרים עם F2, מתחילים משחק חדש וסוגרים.
+// פותחים את התיק (הטלוויזיה נטענת בתוך החלון, והכתובת היא ‎/host/?board=1, כך שרענון חוזר ללוח), חוזרים עם F2, מתחילים משחק חדש וסוגרים.
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
@@ -173,7 +173,7 @@ test('בודקים מסך וקול: בדיקת קול, שוליים ומצב ה�
   assert.equal(await host.evaluate(() => window.isSecureContext), true);
 });
 
-test('מתחילים: סיכום, ו״לפתוח את התיק״ מעלה את הטלוויזיה בכתובת ‎/?role=tv&safe=…', async () => {
+test('מתחילים: סיכום, ו״לפתוח את התיק״ מעלה את הטלוויזיה בכתובת ‎/host/?board=1, ורענון חוזר ללוח', async () => {
   await host.click('.h-nav [data-a=next]');
   assert.equal(await stepNo(), '3');
   const rows = host.locator('.h-sum li');
@@ -186,15 +186,22 @@ test('מתחילים: סיכום, ו״לפתוח את התיק״ מעלה את �
   await host.click('[data-a=open]');
   await host.waitForSelector('iframe.h-board');
   const u = new globalThis.URL(host.url());
-  assert.equal(u.pathname + u.search, '/?role=tv&safe=5');
+  assert.equal(u.pathname + u.search, '/host/?board=1');
   // הטלוויזיה האמיתית רצה בתוך החלון ומחוברת לשרת
   await host.waitForFunction(() => fetch('/api/host/info', { cache: 'no-store' }).then((r) => r.json()).then((j) => j.presence.tv), null, { timeout: 10000 });
-  const frame = host.frames().find((f) => f !== host.mainFrame());
+  let frame = host.frames().find((f) => f !== host.mainFrame());
   // מסך הכניסה מקצר את הכתובת ל-‎/?role=tv; השוליים עוברים בכתובת הטעינה וב-localStorage
   assert.equal(await host.locator('iframe.h-board').getAttribute('src'), '/?role=tv&safe=5');
   assert.equal(new globalThis.URL(frame.url()).searchParams.get('role'), 'tv');
   await frame.waitForSelector('#root *');
   assert.equal(await frame.evaluate(() => document.body.classList.contains('role-tv')), true);
+  // רענון (F5) בזמן משחק: חוזרים ללוח בתוך המארח, ו-F2 עדיין עובד
+  await host.reload();
+  await host.waitForSelector('iframe.h-board');
+  assert.equal(new globalThis.URL(host.url()).pathname, '/host/');
+  await host.waitForFunction(() => fetch('/api/host/info', { cache: 'no-store' }).then((r) => r.json()).then((j) => j.presence.tv), null, { timeout: 10000 });
+  frame = host.frames().find((f) => f !== host.mainFrame());
+  await frame.waitForSelector('#root *');
   // F2: תפריט המארח, וחזרה למסך ההכנה בלי לטעון מחדש
   await host.keyboard.press('F2');
   await host.waitForSelector('.h-menu');
