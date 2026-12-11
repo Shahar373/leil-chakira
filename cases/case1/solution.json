@@ -3,7 +3,7 @@
   "motive": "m6",
   "method": "h2",
   "proof": {
-    "culprit": ["ev_31", "ev_36", "ev_12"],
+    "culprit": ["ev_31", "ev_36", "ev_12", "ev_39"],
     "motive": ["ev_33", "ev_13", "ev_17"],
     "method": ["ev_28", "ev_31", "ev_12", "ev_15"]
   },
