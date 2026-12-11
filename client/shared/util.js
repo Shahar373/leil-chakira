@@ -361,13 +361,18 @@ export const textSize = {
   },
 };
 
+// קול עברי טוב ככל האפשר: קודם קולות ״Natural״ (העצביים של Edge, למשל Avri / Hila), אחר כך קולות רשת, ורק בסוף הקול המקומי הישן
+const heVoices = (all) => all.filter((v) => /^(he|iw)([-_]|$)/i.test(v.lang));
+const voiceScore = (v) => (/natural|neural/i.test(v.name) ? 8 : 0) + (/online|wavenet|premium|enhanced/i.test(v.name) ? 4 : 0) + (v.localService === false ? 2 : 0) + (/hila|avri/i.test(v.name) ? 1 : 0);
+export const bestHebrewVoice = (all) => heVoices(all).sort((a, b) => voiceScore(b) - voiceScore(a))[0] || null;
+
 // ---------- הקראת תמלול (אופציונלי, רק אם יש קול עברי) ----------
 export const tts = {
   voice: null,
   init() {
     if (!('speechSynthesis' in window)) return;
     const pick = () => {
-      this.voice = speechSynthesis.getVoices().find((v) => /^(he|iw)([-_]|$)/i.test(v.lang)) || null;
+      this.voice = bestHebrewVoice(speechSynthesis.getVoices());
     };
     pick();
     speechSynthesis.addEventListener?.('voiceschanged', pick);

@@ -142,6 +142,10 @@ function presence() {
 }
 
 // ---------- קול: כמו בטלוויזיה (צליל קצר + משפט ב-speechSynthesis עם קול עברי) ----------
+// קול עברי טוב ככל האפשר: קודם קולות ״Natural״ (העצביים של Edge, למשל Avri / Hila), אחר כך קולות רשת, ורק בסוף הקול המקומי הישן
+const heVoices = (all) => all.filter((v) => /^(he|iw)([-_]|$)/i.test(v.lang));
+const voiceScore = (v) => (/natural|neural/i.test(v.name) ? 8 : 0) + (/online|wavenet|premium|enhanced/i.test(v.name) ? 4 : 0) + (v.localService === false ? 2 : 0) + (/hila|avri/i.test(v.name) ? 1 : 0);
+const bestHebrewVoice = (all) => heVoices(all).sort((a, b) => voiceScore(b) - voiceScore(a))[0] || null;
 const sound = (() => {
   let ctx = null;
   let voice = null;
@@ -149,7 +153,7 @@ const sound = (() => {
   const pick = () => {
     try {
       const all = speechSynthesis.getVoices();
-      voice = all.find((v) => /^(he|iw)([-_]|$)/i.test(v.lang)) || null;
+      voice = bestHebrewVoice(all);
       if (all.length) known = true;
     } catch {}
   };
@@ -179,6 +183,13 @@ const sound = (() => {
     /** true / false, או null כשעוד לא ידוע */
     get voiceOk() {
       return known ? !!voice : null;
+    },
+    /** שם הקול שנבחר, והאם הוא קול ״טבעי״ (עצבי) */
+    get voiceName() {
+      return voice ? voice.name : '';
+    },
+    get voiceNatural() {
+      return !!voice && voiceScore(voice) >= 4;
     },
     async test() {
       try {
@@ -429,6 +440,15 @@ function checkHtml(kind) {
         noVoice
           ? `<p class="h-warn" data-voice="missing">אין במחשב הזה קול עברי. הצלילים יעבדו כרגיל, והפתיחים והסיום יוצגו על המסך כטקסט, בלי הקראה.${how}</p>`
           : '<p>הטלוויזיה משמיעה צלילים ומקריאה את פתיח כל מערכה ואת הסיום. בודקים שהקול יוצא מהטלוויזיה, ולא מהרמקול של המחשב.</p>'
+      }
+      ${
+        !noVoice && sound.voiceName
+          ? sound.voiceNatural
+            ? `<p class="h-note" data-voice="natural">קריין: ${esc(sound.voiceName.replace(/^Microsoft\s+/, '').replace(/\s+-\s+.*$/, ''))} ✓</p>`
+            : `<p class="h-warn" data-voice="basic">הקריין כרגע הוא הקול הבסיסי של המחשב (${esc(sound.voiceName.replace(/\s+-\s+.*$/, ''))}), והוא נשמע רובוטי. ${
+                WINDOWS ? 'קריין טבעי (אברי או הילה) יש רק בדפדפן Edge, וצריך חיבור לאינטרנט. סוגרים את המשחק ופותחים שוב מהצלמית: היא נפתחת ב-Edge.' : 'קריין טבעי יותר: פותחים את המשחק בדפדפן Edge עם חיבור לאינטרנט.'
+              }</p>`
+          : ''
       }
       <div class="h-check-row"><button class="h-btn h-small ${st.sound === 'ok' || st.sound === 'novoice' ? 'h-line' : 'h-primary'}" data-a="sound">להשמיע בדיקה</button><span class="h-res" data-res="${soundRes()}" data-sound="${st.sound}">${SOUND_TEXT[st.sound]}</span></div>`;
   }

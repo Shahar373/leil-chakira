@@ -160,13 +160,13 @@ function onPath(names) {
   for (const n of names) for (const d of dirs) if (fs.existsSync(path.join(d, n))) return path.join(d, n);
   return null;
 }
-/** Chrome, ואם אין: Edge (קיים בכל Windows), ואז Chromium. LC_BROWSER גובר */
+/** ב-Windows: Edge קודם (קיים בכל Windows, ורק בו יש קולות עבריים טבעיים: Avri / Hila), אחריו Chrome ו-Chromium. במק ובלינוקס: Chrome קודם. LC_BROWSER גובר */
 export function findBrowser(env = process.env, platform = process.platform, exists = fs.existsSync) {
   if (env.LC_BROWSER && exists(env.LC_BROWSER)) return env.LC_BROWSER;
   let list = [];
   if (platform === 'win32') {
     const bases = [env.ProgramFiles, env['ProgramFiles(x86)'], env.LOCALAPPDATA, env.ProgramW6432].filter(Boolean);
-    for (const rel of ['Google\\Chrome\\Application\\chrome.exe', 'Microsoft\\Edge\\Application\\msedge.exe', 'Chromium\\Application\\chrome.exe']) {
+    for (const rel of ['Microsoft\\Edge\\Application\\msedge.exe', 'Google\\Chrome\\Application\\chrome.exe', 'Chromium\\Application\\chrome.exe']) {
       for (const b of bases) list.push(path.win32.join(b, rel));
     }
   } else if (platform === 'darwin') {
